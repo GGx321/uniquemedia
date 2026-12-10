@@ -3,11 +3,14 @@ export function RunButton({
   running,
   onClick,
   onStop,
+  label = "Уникализировать",
 }: {
   disabled: boolean;
   running: boolean;
   onClick: () => void;
   onStop: () => void;
+  /** What Run does, in the words of the mode it starts. */
+  label?: string;
 }) {
   if (running) {
     return (
@@ -18,7 +21,7 @@ export function RunButton({
   }
   return (
     <button className="run-btn" disabled={disabled} onClick={onClick}>
-      Уникализировать
+      {label}
     </button>
   );
 }

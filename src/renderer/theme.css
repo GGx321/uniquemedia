@@ -415,8 +415,9 @@ select.input option {
   -webkit-mask-image: radial-gradient(120% 120% at 50% 50%, #000 25%, transparent 75%);
   mask-image: radial-gradient(120% 120% at 50% 50%, #000 25%, transparent 75%);
 }
-/* soft breathing glow on idle */
-.dropzone:not(.has-source):not(:hover) {
+/* soft breathing glow on idle — not while focused: the animation's
+   box-shadow would hide the focus ring */
+.dropzone:not(.has-source):not(:hover):not(.is-over):not(:focus-visible) {
   animation: dz-breathe 4.5s ease-in-out infinite;
 }
 @keyframes dz-breathe {
@@ -431,7 +432,7 @@ select.input option {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dropzone:not(.has-source):not(:hover) {
+  .dropzone:not(.has-source):not(:hover):not(.is-over):not(:focus-visible) {
     animation: none;
   }
 }
@@ -443,6 +444,33 @@ select.input option {
 }
 .dropzone:hover .dropzone-icon {
   transform: translateY(-2px) scale(1.05);
+}
+
+/* A drag in progress lights the zone the way hover does: :hover does not
+   follow a drag, so the zone tracks it as .is-over. */
+.dropzone.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 14px 38px -12px var(--accent-glow), 0 0 0 1px var(--accent-soft);
+}
+.dropzone:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* The metadata mode's empty zone: the same face, as a <button> so Tab and
+   Enter reach it. Its lines are spans, so they are made blocks here. */
+.dropzone-multi {
+  display: block;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.dropzone-multi .dropzone-icon,
+.dropzone-multi .dropzone-hint,
+.dropzone-multi .dropzone-sub {
+  display: block;
 }
 
 /* corner crop-marks (video-lab detail) */
@@ -479,7 +507,8 @@ select.input option {
   border-bottom: 1.5px solid;
   border-right: 1.5px solid;
 }
-.dropzone:hover .crop-mark {
+.dropzone:hover .crop-mark,
+.dropzone.is-over .crop-mark {
   border-color: var(--accent-2);
   opacity: 1;
 }
@@ -828,6 +857,14 @@ input[type="range"]:active::-webkit-slider-thumb {
 .switch:focus-visible {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+/* locked while a batch runs (the metadata mode's CapCut mark) */
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.adv-row:has(.switch:disabled) {
+  cursor: not-allowed;
+}
 
 /* ── three-way identity: a segmented control in the switch's register ── */
 /* The one adv-row that is not a label: its controls are buttons, and the
@@ -875,6 +912,69 @@ input[type="range"]:active::-webkit-slider-thumb {
 .seg-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* Locked while a batch runs: the chosen one still says which mode is running,
+   the others go quiet and stop answering hover. */
+.seg-btn:disabled {
+  cursor: not-allowed;
+}
+.seg-btn:disabled:not([aria-checked="true"]) {
+  color: var(--faint);
+}
+/* the inline control (the identity row) has no sliding pill to dim, so its
+   chosen button dims itself */
+.seg:not(.seg-block) .seg-btn[aria-checked="true"]:disabled {
+  opacity: 0.6;
+}
+
+/* ── the mode switch: the segmented control at full width ── */
+/* The app's first choice, so it takes the column's width and the Run button's
+   gradient, which slides from one half to the other instead of blinking. The
+   chosen button turns transparent and lets the sliding pill show through. */
+.mode-switch {
+  flex: none;
+}
+.seg-block {
+  position: relative;
+  display: flex;
+  width: 100%;
+  padding: 3px;
+}
+.seg-block::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 4px);
+  border-radius: 99px;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent-deep));
+  box-shadow: 0 4px 16px -6px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.32s var(--ease), filter 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.seg-block:has(.seg-btn:nth-child(2)[aria-checked="true"])::before {
+  transform: translateX(calc(100% + 2px));
+}
+.seg-block:has(.seg-btn:disabled)::before {
+  filter: saturate(0.5) brightness(0.8);
+  box-shadow: none;
+}
+.seg-block .seg-btn {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+}
+.seg-block .seg-btn[aria-checked="true"] {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-block::before {
+    transition: none;
+  }
 }
 
 /* ── «Искажение»: live preview of the tilt ── */
@@ -1397,6 +1497,60 @@ input[type="range"]:active::-webkit-slider-thumb {
   }
 }
 
+/* ── a metadata batch's cards: queued, and failed ── */
+/* A queued card is the batch's outline: dimmed and still (no sheen, nothing to
+   play), coming up to full strength once its file starts. */
+.copy-card.is-pending .copy-thumb-frame,
+.copy-card.is-pending .copy-name {
+  opacity: 0.5;
+}
+.copy-thumb-frame,
+.copy-name {
+  transition: opacity 0.3s var(--ease);
+}
+.copy-thumb-frame.is-pending .copy-thumb.placeholder::after,
+.copy-thumb-frame.is-error .copy-thumb.placeholder::after {
+  animation: none;
+  display: none;
+}
+/* A failed one keeps the card's shape and says so in red at its edges only —
+   the badge and the reason carry the message, not a red slab. */
+.copy-card.is-error {
+  border-color: rgba(255, 90, 82, 0.22);
+}
+.copy-card.is-error:hover {
+  border-color: rgba(255, 90, 82, 0.36);
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.6), 0 22px 44px -22px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(255, 90, 82, 0.1);
+}
+.copy-thumb-frame.is-error {
+  border-color: rgba(255, 90, 82, 0.3);
+}
+.copy-thumb-frame.is-error .copy-thumb.placeholder {
+  background: linear-gradient(160deg, rgba(255, 90, 82, 0.14), var(--bg-elev) 72%);
+}
+.copy-thumb-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--danger);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.copy-thumb-mark svg {
+  filter: drop-shadow(0 0 8px rgba(255, 90, 82, 0.35));
+}
+.copy-error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 .copy-body {
   flex: 1;
   min-width: 0;
@@ -1517,4 +1671,313 @@ input[type="range"]:active::-webkit-slider-thumb {
 }
 .ghost-btn:active {
   transform: scale(0.96);
+}
+
+/* ══════════════════════════════════════════════════════════
+   METADATA MODE — many files, one setting, one render each
+   ══════════════════════════════════════════════════════════ */
+/* For a screen reader only: the mode switch's label, which the two words on
+   its buttons already make plain to the eye. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The column's content in this mode shrinks to fit rather than scrolling the
+   column: the file list gives up the room, so Run stays on screen however
+   long the batch. */
+.meta-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.meta-panel > .run-btn,
+.meta-panel > .mode-note,
+.meta-panel > .meta-box,
+.meta-panel > .dropzone {
+  flex: none;
+}
+
+/* what the mode does, in one line under the switch */
+.mode-note {
+  margin: 0;
+  padding: 1px 0 1px 11px;
+  border-left: 2px solid rgba(124, 108, 255, 0.4);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ── the file list: a panel with its own scroll ── */
+.file-batch {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.file-batch.is-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft), 0 14px 38px -14px var(--accent-glow);
+}
+.file-batch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 38px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+}
+.file-batch-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--accent-2);
+  background: var(--accent-soft);
+  border: 1px solid rgba(124, 108, 255, 0.28);
+  border-radius: 99px;
+  padding: 1px 8px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+/* «Очистить»: a quiet word until it is about to empty the list */
+.text-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  transition: color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.text-btn:hover {
+  color: var(--danger);
+  background: rgba(255, 90, 82, 0.08);
+}
+.text-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* while the batch runs, in place of «Очистить»: why the controls are gone */
+.file-batch-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.file-batch-state::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 8px var(--accent-glow);
+  animation: state-pulse 1.4s ease-in-out infinite;
+}
+@keyframes state-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .file-batch-state::before {
+    animation: none;
+  }
+}
+
+.file-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+}
+/* A long list never shrinks below three and a half rows: the half row is the
+   sign there is more to scroll. A short one stays as tall as its rows. */
+.file-batch.is-long .file-list {
+  min-height: 124px;
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border-radius: 7px;
+  animation: row-in 0.24s var(--ease) both;
+  transition: background 0.14s var(--ease);
+}
+.file-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+@media (prefers-reduced-motion: reduce) {
+  .file-row {
+    animation: none;
+  }
+}
+.file-idx {
+  flex: none;
+  min-width: 2ch;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+/* the stem takes the ellipsis; the extension stays, it tells the kind */
+.file-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.file-stem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-ext {
+  flex: none;
+  color: var(--muted);
+}
+.file-remove {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--faint);
+  opacity: 0.45;
+  transition: opacity 0.14s var(--ease), color 0.14s var(--ease), background 0.14s var(--ease);
+}
+.file-row:hover .file-remove,
+.file-remove:focus-visible {
+  opacity: 1;
+}
+.file-remove:hover {
+  color: var(--danger);
+  background: rgba(255, 90, 82, 0.1);
+}
+.file-remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* the add strip: the dropzone's dashed edge, folded into the list's foot */
+.file-add {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  border: 0;
+  border-top: 1px dashed var(--border);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+}
+.file-add:hover,
+.file-batch.is-over .file-add {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.file-add:focus-visible {
+  outline: none;
+  background: var(--accent-soft);
+}
+.file-add-sub {
+  color: var(--faint);
+  letter-spacing: 0.05em;
+}
+
+/* ── the one setting: the identity row and, for iPhone, the CapCut mark ── */
+/* The .advanced box's face without its clip: the identity row comes first
+   here, and its tip has to open upward past the box's top edge. */
+.meta-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 13px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+.adv-label-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.adv-hint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
 }

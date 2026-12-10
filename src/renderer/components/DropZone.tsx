@@ -68,7 +68,8 @@ export function DropZone({
   );
 }
 
-function UploadGlyph() {
+/** Shared with the metadata mode's many-file zone, which wears the same face. */
+export function UploadGlyph() {
   return (
     <svg className="dropzone-icon" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path d="M12 16V4m0 0L7 9m5-5 5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />

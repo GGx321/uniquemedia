@@ -85,22 +85,27 @@ function tiltTransform(axis: TiltAxis, strength: number): string {
 }
 
 /** A segmented control in the identity row's register: a radiogroup of
- *  buttons, labelled by the text beside it. */
-function Segmented<M extends string>({
+ *  buttons, labelled by the text beside it. Also the app's mode switch, which
+ *  is why it can be locked (while a batch runs) and widened (`className`). */
+export function Segmented<M extends string>({
   labelId,
   modes,
   labels,
   value,
   onChange,
+  disabled = false,
+  className,
 }: {
   labelId: string;
   modes: readonly M[];
   labels: Record<M, string>;
   value: M;
   onChange: (mode: M) => void;
+  disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="seg" role="radiogroup" aria-labelledby={labelId}>
+    <div className={className ? `seg ${className}` : "seg"} role="radiogroup" aria-labelledby={labelId}>
       {modes.map((m) => (
         <button
           key={m}
@@ -108,6 +113,7 @@ function Segmented<M extends string>({
           role="radio"
           aria-checked={value === m}
           className="seg-btn"
+          disabled={disabled}
           onClick={() => onChange(m)}
         >
           {labels[m]}
@@ -178,14 +184,18 @@ function FirstFrameRow({
  * keyboard focus alike: the glyph is a real button, so Tab reaches it, and
  * `aria-describedby` ties the text to it for a screen reader. Positioned
  * against the row and spanning its width, so it cannot run past the panel
- * edge that `.advanced` clips at.
+ * edge that `.advanced` clips at. Shared with the metadata mode, so the
+ * choice reads the same in both places.
  */
-function IdentityRow({
+export function IdentityRow({
   value,
   onChange,
+  disabled = false,
 }: {
   value: IdentityMode;
   onChange: (identity: IdentityMode) => void;
+  /** Locks the choice, not the ⓘ: what the modes mean stays readable. */
+  disabled?: boolean;
 }) {
   const labelId = useId();
   const tipId = useId();
@@ -224,6 +234,7 @@ function IdentityRow({
         labels={IDENTITY_LABELS}
         value={value}
         onChange={onChange}
+        disabled={disabled}
       />
     </div>
   );
