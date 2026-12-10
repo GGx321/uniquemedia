@@ -11,6 +11,7 @@ import {
   posterFrameForHost,
   probeForHost,
   runBatchForHost,
+  runMetadataBatchForHost,
   type BatchHost,
 } from "./handlers";
 import { CH } from "./ipc";
@@ -477,4 +478,61 @@ test("an unreadable file yields a null poster frame", async () => {
   makeTestHeif(heif);
 
   expect(await posterFrameForHost(heif, stubBackends())).toBeNull();
+});
+
+// ── the metadata-only batch handler ─────────────────────────────────────────
+
+async function runStubbedMetaBatch(req: unknown, behaviour: ConstructorParameters<typeof BatchStub>[2] = {}): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  const host: BatchHost = {
+    backends: {
+      video: new BatchStub(videoInfo, () => new Uint8Array(64 * 64), behaviour),
+      photo: new BatchStub(photoInfo, () => new Uint8Array(64 * 64), behaviour),
+    },
+    send: (channel, payload) => sent.push({ channel, payload }),
+    signal: new AbortController().signal,
+    nowMs: () => 1_780_000_000_000,
+    concurrency: 1,
+  };
+  await runMetadataBatchForHost(req, host);
+  return sent;
+}
+
+test("a metadata batch where file 2 fails reports its card, the failure, and a count of one", async () => {
+  const a = join(dir, "meta-a.jpg");
+  const b = join(dir, "meta-b.jpg");
+  makeTestPhoto(a);
+  makeTestPhoto(b);
+  const outDir = join(dir, "meta-out");
+  const sent = await runStubbedMetaBatch(
+    { inputs: [a, b], opts: { identity: "iphone", capcutMark: false }, outDir },
+    { failRenderOf: (output) => output.endsWith("meta-b.jpg") }
+  );
+  const done = sent.filter((s) => s.channel === CH.evtCopyDone);
+  const failed = sent.filter((s) => s.channel === CH.evtCopyError);
+  expect(done.map((s) => s.payload)).toEqual([{ index: 0, path: join(outDir, "meta-a.jpg"), thumb: "thumb-1" }]);
+  expect(failed.map((s) => indexOf(s.payload))).toEqual([1]);
+  expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 1, total: 2 } });
+});
+
+test("a metadata batch with a bad payload sends one error and renders nothing", async () => {
+  const bad: unknown[] = [
+    { inputs: [], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "x") },
+    { inputs: [""], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "x") },
+    { inputs: [join(dir, "meta-a.jpg")], opts: { identity: undefined, capcutMark: false }, outDir: join(dir, "x") },
+    { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "bogus", capcutMark: false }, outDir: join(dir, "x") },
+    { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "iphone", capcutMark: "yes" }, outDir: join(dir, "x") },
+    { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "iphone", capcutMark: false }, outDir: "" },
+  ];
+  for (const req of bad) {
+    const sent = await runStubbedMetaBatch(req);
+    expect(sent.map((s) => s.channel)).toEqual([CH.evtError]);
+  }
+});
+
+test("an absent capcutMark reads as off and the batch goes ahead", async () => {
+  const a = join(dir, "meta-c.jpg");
+  makeTestPhoto(a);
+  const sent = await runStubbedMetaBatch({ inputs: [a], opts: { identity: "clean" }, outDir: join(dir, "meta-out2") });
+  expect(sent[sent.length - 1].channel).toBe(CH.evtBatchDone);
 });

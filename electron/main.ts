@@ -9,6 +9,7 @@ import {
   posterFrameForHost,
   probeForHost,
   runBatchForHost,
+  runMetadataBatchForHost,
   type StartRequest,
 } from "./handlers";
 import { CH } from "./ipc";
@@ -20,6 +21,9 @@ let abortController: AbortController | null = null;
 // The route of the batch currently in flight, so Stop kills the executor that
 // is actually running rather than both of them.
 let activeRoute: MediaRoute | null = null;
+// A metadata batch can mix clips and stills, so while one runs Stop has to
+// reach both backends rather than a single route.
+let metaRunning = 0; // a counter: overlapping batches must not disarm each other
 let win: BrowserWindow | null = null;
 
 function createWindow() {
@@ -50,6 +54,15 @@ ipcMain.handle(CH.pickFile, async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 
+// The multi-select dialog of a metadata batch; an empty list means cancelled.
+ipcMain.handle(CH.pickFiles, async (): Promise<string[]> => {
+  const r = await dialog.showOpenDialog({
+    properties: ["openFile", "multiSelections"],
+    filters: PICKER_FILTERS,
+  });
+  return r.canceled ? [] : r.filePaths;
+});
+
 // The cover for the photo first frame: stills only, checked as it is chosen
 // so a file the build cannot open is named now rather than at Run.
 ipcMain.handle(CH.pickCover, async () => {
@@ -75,7 +88,15 @@ ipcMain.handle(CH.chooseOutDir, async () => {
 
 ipcMain.handle(CH.openFile, (_e, path: string) => shell.openPath(path));
 ipcMain.handle(CH.reveal, (_e, path: string) => shell.showItemInFolder(path));
-ipcMain.handle(CH.cancel, () => { abortController?.abort(); activeRoute?.executor.cancel(); });
+ipcMain.handle(CH.cancel, () => {
+  abortController?.abort();
+  if (metaRunning > 0) {
+    backends.video.cancel();
+    backends.photo.cancel();
+  } else {
+    activeRoute?.executor.cancel();
+  }
+});
 
 /**
  * Where frame mode reads its backgrounds. Unpackaged, the repo's own pack
@@ -114,6 +135,22 @@ ipcMain.handle(CH.start, async (_e, req: StartRequest) => {
     concurrency: Math.max(1, cpus().length - 1), // leave one core free
     onRoute: (route) => { activeRoute = route; },
   });
+});
+
+ipcMain.handle(CH.startMeta, async (_e, req: unknown) => {
+  abortController = new AbortController();
+  metaRunning++;
+  try {
+    await runMetadataBatchForHost(req, {
+      backends,
+      send,
+      signal: abortController.signal,
+      nowMs: Date.now,
+      concurrency: Math.max(1, cpus().length - 1), // leave one core free
+    });
+  } finally {
+    metaRunning--;
+  }
 });
 
 app.whenReady().then(() => {

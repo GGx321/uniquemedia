@@ -2,14 +2,16 @@ import { join, basename } from "node:path";
 import { mkdirSync } from "node:fs";
 import {
   outputName,
+  resolveIdentityMode,
   routeForInput,
   uniquifyRoute,
   type Backends,
   type MediaRoute,
 } from "../src/node/mediaRoute";
 import { assertStillCover } from "../src/node/mediaRoute";
+import { rewriteMetadataBatch } from "../src/node/metadataBatch";
 import { assertDurationAllowed } from "../src/core/util";
-import type { MediaInfo, StartOptions } from "../src/core/types";
+import type { MediaInfo, MetaOptions, StartOptions } from "../src/core/types";
 import { CH, type CoverPick } from "./ipc";
 
 /**
@@ -190,5 +192,93 @@ export async function runBatchForHost(req: StartRequest, host: BatchHost): Promi
     send(CH.evtError, { message: err instanceof Error ? err.message : String(err) });
   } finally {
     host.onRoute?.(null);
+  }
+}
+
+/** An own property of an IPC payload, or undefined: a payload naming
+ *  `__proto__` must not reach the prototype chain. */
+function field(source: object, key: string): unknown {
+  return Object.getOwnPropertyDescriptor(source, key)?.value;
+}
+
+/**
+ * Reads the payload of a metadata batch as the untrusted value it is: the
+ * renderer is a separate process and an IPC argument is whatever it sent.
+ * Throws a sentence for the first thing wrong, which the caller reports.
+ */
+function parseMetaRequest(raw: unknown): { inputs: string[]; opts: MetaOptions; outDir: string } {
+  if (typeof raw !== "object" || raw === null) throw new Error("Metadata batch: the request is not an object.");
+  const inputs = field(raw, "inputs");
+  const opts = field(raw, "opts");
+  const outDir = field(raw, "outDir");
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    throw new Error("Metadata batch: pick at least one file.");
+  }
+  const paths: string[] = [];
+  for (const input of inputs) {
+    if (typeof input !== "string" || input === "") throw new Error("Metadata batch: a file path is empty.");
+    paths.push(input);
+  }
+  if (typeof outDir !== "string" || outDir === "") throw new Error("Metadata batch: no output folder.");
+  if (typeof opts !== "object" || opts === null) throw new Error("Metadata batch: the options are missing.");
+  const identity = field(opts, "identity");
+  if (typeof identity !== "string") throw new Error("Metadata batch: the metadata mode is missing.");
+  const capcutMark = field(opts, "capcutMark");
+  if (capcutMark !== undefined && typeof capcutMark !== "boolean") {
+    throw new Error("Metadata batch: capcutMark must be true or false.");
+  }
+  return {
+    inputs: paths,
+    // Parsed, not trusted: an unknown mode would otherwise ship as `engine`.
+    opts: {
+      identity: resolveIdentityMode(identity, "engine"),
+      capcutMark: capcutMark ?? false,
+    },
+    outDir,
+  };
+}
+
+/**
+ * Runs a metadata-only batch for the desktop host: every input rendered once,
+ * 1:1, with the chosen identity. Same contract as `runBatchForHost` — every
+ * outcome is an event, nothing is thrown — except that a file which fails is
+ * its own `evtCopyError` and the batch carries on.
+ *
+ * `req` is `unknown` rather than `MetaStartRequest`: it is validated here, and
+ * a typed parameter would invite skipping that.
+ */
+export async function runMetadataBatchForHost(req: unknown, host: BatchHost): Promise<void> {
+  const { send } = host;
+  // Settled before the batch is summed up, for the reason `runBatchForHost`
+  // gives: the thumbnail is awaited and the batch does not await the callback.
+  const reports: Promise<void>[] = [];
+  try {
+    const { inputs, opts, outDir } = parseMetaRequest(req);
+    mkdirSync(outDir, { recursive: true });
+    const now = host.nowMs();
+    const count = inputs.length;
+    const results = await rewriteMetadataBatch(inputs, opts, host.backends, {
+      outDir,
+      seedBase: now % 1e6,
+      nowMs: now,
+      concurrency: host.concurrency,
+      signal: host.signal,
+      onProgress: (index, fraction) => send(CH.evtProgress, { index, count, fraction }),
+      onFileError: (index, message) => send(CH.evtCopyError, { index, message }),
+      onFileDone: (r) => {
+        const backend = r.kind === "video" ? host.backends.video : host.backends.photo;
+        reports.push(
+          backend
+            .extractThumbnail(r.outputPath)
+            .catch(() => "")
+            .then((thumb) => send(CH.evtCopyDone, { index: r.index, path: r.outputPath, thumb }))
+        );
+      },
+    });
+    await Promise.allSettled(reports);
+    send(CH.evtBatchDone, { passed: results.length, total: count });
+  } catch (err) {
+    await Promise.allSettled(reports);
+    send(CH.evtError, { message: err instanceof Error ? err.message : String(err) });
   }
 }
