@@ -86,6 +86,14 @@ export const IDENTITY_MODES = ["engine", "iphone", "clean"] as const;
 
 export type IdentityMode = (typeof IDENTITY_MODES)[number];
 
+/** The settings of a metadata-only batch: nothing but what a file says about
+ *  itself. The picture and the sound go through unchanged. */
+export interface MetaOptions {
+  identity: IdentityMode;
+  /** Video `iphone` only: also stamp a CapCut export mark. Ignored otherwise. */
+  capcutMark: boolean;
+}
+
 /**
  * What the first frame of a video copy is.
  *
