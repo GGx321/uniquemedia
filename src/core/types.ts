@@ -12,6 +12,10 @@ export interface MediaInfo {
    *  the video probe; absent on a still and on an info built by hand, which
    *  the graph reads as BT.709, limited range, 8-bit — the form it ships. */
   color?: VideoColor;
+  /** The source's frame rate, when the probe states one. Absent on a still and
+   *  on an info built by hand; the metadata-only batch keeps it so a 1:1 copy
+   *  does not change the cadence. */
+  fps?: number;
 }
 
 /**

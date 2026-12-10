@@ -154,3 +154,27 @@ test("a colour tag of the wrong type is no tag at all", () => {
 test("a stream entry that is not an object states no colour either", () => {
   expect(colourOf(parseFfprobeJson('{"streams":[42]}').streams[0])).toEqual(["", "", "", "", ""]);
 });
+
+test("reads the average frame rate as a rational", () => {
+  const { streams } = parseFfprobeJson(
+    '{"streams":[{"codec_type":"video","avg_frame_rate":"30000/1001","r_frame_rate":"60/1"}]}'
+  );
+  expect(streams[0].frameRate).toBeCloseTo(29.97, 2);
+});
+
+test("falls back to the container's frame rate when the average is unknown", () => {
+  const { streams } = parseFfprobeJson(
+    '{"streams":[{"codec_type":"video","avg_frame_rate":"0/0","r_frame_rate":"25/1"}]}'
+  );
+  expect(streams[0].frameRate).toBe(25);
+});
+
+test("reports a missing, zero-over-zero, non-numeric or non-positive frame rate as null", () => {
+  for (const rate of ['"0/0"', '"abc"', '"30/0"', '"-5/1"', '"0/1"', "7", "null"]) {
+    const { streams } = parseFfprobeJson(
+      `{"streams":[{"codec_type":"video","avg_frame_rate":${rate},"r_frame_rate":${rate}}]}`
+    );
+    expect(streams[0].frameRate).toBeNull();
+  }
+  expect(parseFfprobeJson('{"streams":[{"codec_type":"video"}]}').streams[0].frameRate).toBeNull();
+});

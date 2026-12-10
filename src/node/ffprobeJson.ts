@@ -21,6 +21,9 @@ export interface ProbeStream {
   colorTransfer: string; // "bt709", "arib-std-b67", "smpte2084", ...
   colorPrimaries: string; // "bt709", "bt2020", ...
   colorRange: string; // "tv" | "pc"
+  /** Frames per second, from `avg_frame_rate` and then `r_frame_rate`; null
+   *  when neither is a usable positive rate (ffprobe writes "0/0" for none). */
+  frameRate: number | null;
 }
 
 export interface ProbeResult {
@@ -55,6 +58,19 @@ function asFiniteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A rational such as "30000/1001". Anything that is not two finite numbers
+ *  with a positive quotient is no rate at all — "0/0" is how ffprobe says so. */
+function asFrameRate(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const [num, den, ...rest] = value.split("/");
+  if (rest.length > 0) return null;
+  const n = asFiniteNumber(num);
+  const d = den === undefined ? 1 : asFiniteNumber(den);
+  if (n === null || d === null || d === 0) return null;
+  const rate = n / d;
+  return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
 export function parseFfprobeJson(stdout: string): ProbeResult {
   let parsed: unknown;
   try {
@@ -79,10 +95,12 @@ export function parseFfprobeJson(stdout: string): ProbeResult {
               colorTransfer: asString(own(raw, "color_transfer")),
               colorPrimaries: asString(own(raw, "color_primaries")),
               colorRange: asString(own(raw, "color_range")),
+              frameRate: asFrameRate(own(raw, "avg_frame_rate")) ?? asFrameRate(own(raw, "r_frame_rate")),
             }
           : {
               codecType: "", codecName: "", width: null, height: null, durationSec: null,
               pixFmt: "", colorSpace: "", colorTransfer: "", colorPrimaries: "", colorRange: "",
+              frameRate: null,
             }
       )
     : [];

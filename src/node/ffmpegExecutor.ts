@@ -66,6 +66,7 @@ export function videoInfoFromProbe(probe: ProbeResult, input: string): MediaInfo
       primaries: video.colorPrimaries,
       range: video.colorRange,
     },
+    ...(video.frameRate !== null ? { fps: video.frameRate } : {}),
   };
 }
 

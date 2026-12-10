@@ -117,3 +117,15 @@ test("takes the duration from the format block, not the longest stream", () => {
   });
   expect(info(longerAudio).durationSec).toBe(4.008);
 });
+
+test("carries the source frame rate onto the info when the stream states one", () => {
+  const rated = JSON.stringify({
+    streams: [{ codec_type: "video", codec_name: "h264", width: "640", height: "480", avg_frame_rate: "30000/1001" }],
+    format: { duration: "2.000000" },
+  });
+  expect(info(rated).fps).toBeCloseTo(29.97, 2);
+});
+
+test("leaves the frame rate off the info when the stream does not state one", () => {
+  expect(info(full).fps).toBeUndefined();
+});
