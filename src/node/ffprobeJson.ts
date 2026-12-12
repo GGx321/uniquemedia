@@ -24,6 +24,9 @@ export interface ProbeStream {
   /** Frames per second, from `avg_frame_rate` and then `r_frame_rate`; null
    *  when neither is a usable positive rate (ffprobe writes "0/0" for none). */
   frameRate: number | null;
+  /** Hz, from `sample_rate`; null unless it is a positive whole number (ffprobe
+   *  omits it or writes "N/A" for a stream it could not read). */
+  sampleRate: number | null;
 }
 
 export interface ProbeResult {
@@ -71,6 +74,12 @@ function asFrameRate(value: unknown): number | null {
   return Number.isFinite(rate) && rate > 0 ? rate : null;
 }
 
+/** A sample rate is a whole number of Hz; anything else is no rate. */
+function asSampleRate(value: unknown): number | null {
+  const n = asFiniteNumber(value);
+  return n !== null && Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export function parseFfprobeJson(stdout: string): ProbeResult {
   let parsed: unknown;
   try {
@@ -96,11 +105,12 @@ export function parseFfprobeJson(stdout: string): ProbeResult {
               colorPrimaries: asString(own(raw, "color_primaries")),
               colorRange: asString(own(raw, "color_range")),
               frameRate: asFrameRate(own(raw, "avg_frame_rate")) ?? asFrameRate(own(raw, "r_frame_rate")),
+              sampleRate: asSampleRate(own(raw, "sample_rate")),
             }
           : {
               codecType: "", codecName: "", width: null, height: null, durationSec: null,
               pixFmt: "", colorSpace: "", colorTransfer: "", colorPrimaries: "", colorRange: "",
-              frameRate: null,
+              frameRate: null, sampleRate: null,
             }
       )
     : [];

@@ -129,3 +129,34 @@ test("carries the source frame rate onto the info when the stream states one", (
 test("leaves the frame rate off the info when the stream does not state one", () => {
   expect(info(full).fps).toBeUndefined();
 });
+
+// ── audio sample rate ───────────────────────────────────────────────────────
+
+const withAudio = (audio: Record<string, unknown>): string =>
+  JSON.stringify({
+    streams: [
+      { codec_type: "video", codec_name: "h264", width: "640", height: "480" },
+      { codec_type: "audio", codec_name: "aac", ...audio },
+    ],
+    format: { duration: "2.000000" },
+  });
+
+test("reads the first audio stream's sample rate, which ffprobe writes as a string", () => {
+  expect(info(withAudio({ sample_rate: "44100" })).audioSampleRate).toBe(44100);
+});
+
+test.each(["N/A", "0", "-48000", "abc", ""])("a sample rate of %p is no rate at all", (bad) => {
+  expect("audioSampleRate" in info(withAudio({ sample_rate: bad }))).toBe(false);
+});
+
+test("a missing sample rate is absent, not undefined-valued", () => {
+  expect("audioSampleRate" in info(withAudio({}))).toBe(false);
+});
+
+test("a payload with no audio stream carries no sample rate", () => {
+  const silent = JSON.stringify({
+    streams: [{ codec_type: "video", codec_name: "h264", width: "640", height: "480" }],
+    format: { duration: "2.000000" },
+  });
+  expect("audioSampleRate" in info(silent)).toBe(false);
+});

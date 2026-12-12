@@ -16,6 +16,11 @@ export interface MediaInfo {
    *  on an info built by hand; the metadata-only batch keeps it so a 1:1 copy
    *  does not change the cadence. */
   fps?: number;
+  /** The first audio stream's sample rate in Hz, when the probe states a usable
+   *  one. Absent on a still, on a clip without audio and on an info built by
+   *  hand. The graph never resamples, so the output AAC keeps this rate, and the
+   *  `iphone` identity writes it as the movie timescale the way CapCut does. */
+  audioSampleRate?: number;
 }
 
 /**

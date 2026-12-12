@@ -199,6 +199,28 @@ const DEFAULT_AUDIO_KBPS = 192;
 /** VBV window in seconds: `-bufsize` is `-maxrate` times this. */
 const VBV_WINDOW_SEC = 2;
 
+/** Macroblocks in the encoded frame: what H.264 levels are measured in. Sized
+ *  the way the graph sizes its output — a frame box and the fixed formats are
+ *  EXPORT_DIMS; `original` is the source cropped to even dimensions. (A
+ *  rotate's `ow=rotw` can add a pixel or two to that; it moves the count by a
+ *  macroblock row at most, and only at the very edge of the 4.1 window.) */
+function outputMacroblocks(recipe: Recipe, info: MediaInfo): number {
+  const fixed = recipe.exportFormat !== "original" || recipe.frame
+    ? EXPORT_DIMS[recipe.exportFormat === "original" ? "reels" : recipe.exportFormat]
+    : null;
+  const w = fixed?.w ?? Math.trunc(info.width / 2) * 2;
+  const h = fixed?.h ?? Math.trunc(info.height / 2) * 2;
+  return Math.ceil(w / 16) * Math.ceil(h / 16);
+}
+
+/** MB counts bounding level 4.1 for the frames CapCut writes it for: above 720p
+ *  (3600 MBs, level 3.1's frame cap) up to 1920x1080 (8192, level 4.1's cap). */
+const LEVEL_41_MIN_MBS_EXCLUSIVE = 3600;
+const LEVEL_41_MAX_MBS = 8192;
+
+/** Keyframe spacing of a CapCut-for-Mac export, in frames, at 30 and 59.94 fps. */
+const CAPCUT_KEYFRAME_INTERVAL = 30;
+
 /**
  * `zscale` says whether the running ffmpeg has the zscale filter, which the
  * conversion of a non-BT.709 source uses (see `sourceToBt709`). Both bundled
@@ -237,6 +259,7 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     ...(recipe.frame ? ["-i", recipe.frame.background] : []),
   ];
   const args: string[] = [...inputs, "-filter_complex", complex, "-map", "[outv]"];
+  const iphone = recipe.identity === "iphone";
 
   if (info.hasAudio) {
     args.push("-map", "[outa]", "-c:a", "aac", "-b:a", `${aBitrate}k`);
@@ -246,7 +269,14 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
 
   args.push("-c:v", "libx264", "-preset", preset);
 
-  if (recipe.identity === "iphone") args.push("-profile:v", "high");
+  if (iphone) {
+    args.push("-profile:v", "high");
+    // CapCut writes level 4.1 for every 1080p-class frame, at 59.94 fps too
+    // (above the level's macroblock rate — x264 warns and still writes 41).
+    // Left to itself x264 picks the lowest level that fits, which differs.
+    const mbs = outputMacroblocks(recipe, info);
+    if (mbs > LEVEL_41_MIN_MBS_EXCLUSIVE && mbs <= LEVEL_41_MAX_MBS) args.push("-level:v", "4.1");
+  }
 
   // What the graph made the picture, stated for every identity: the tags are
   // not an identity, they say how to read the numbers. Left out, the encoder
@@ -267,11 +297,23 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     "-pix_fmt", "yuv420p",
     "-r", String(fps),
     "-fps_mode", "cfr",
-    "-g", String(gop),
-    "-keyint_min", String(keyintMin),
-    "-movflags", "+faststart",
-    "-map_metadata", "-1"
   );
+  if (iphone) {
+    // A CapCut export has a keyframe every 30 frames, strictly periodic: no
+    // scene-cut IDRs (`-sc_threshold 0`) and no spread between a min and a max
+    // GOP, so the recipe's own gop/keyintMin are ignored here. `-keyint_min`
+    // stays under x264's clamp (it caps min at keyint/2 + 1 = 16) so it is not
+    // silently rewritten, and is low enough to never hold a keyframe back.
+    args.push(
+      "-g", String(CAPCUT_KEYFRAME_INTERVAL),
+      "-keyint_min", "16",
+      "-sc_threshold", "0",
+    );
+    // No faststart: CapCut writes ftyp, wide, mdat, moov — moov last.
+  } else {
+    args.push("-g", String(gop), "-keyint_min", String(keyintMin), "-movflags", "+faststart");
+  }
+  args.push("-map_metadata", "-1");
 
   if (recipe.identity !== "engine") {
     // `-map_metadata -1` above strips what the SOURCE carried; ffmpeg's own
@@ -299,7 +341,7 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     args.push("-bsf:v", "filter_units=remove_types=6");
   }
 
-  if (recipe.identity === "iphone") {
+  if (iphone) {
     // What the file says instead: Apple's handler names and compressor name,
     // in the QuickTime container an iPhone writes. `clean` says nothing and
     // stays in the MP4 the output extension asks for.
@@ -310,6 +352,11 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
       // from the frame rate (12800 for 15 fps), which no iPhone-made file has.
       "-video_track_timescale", "600",
     );
+    // The movie timescale CapCut writes is the audio track's sample rate (the
+    // graph never resamples, so the AAC keeps the source's); 600 with no audio.
+    // With audio of an unknown rate nothing is better than a guess.
+    if (!info.hasAudio) args.push("-movie_timescale", "600");
+    else if (info.audioSampleRate !== undefined) args.push("-movie_timescale", String(info.audioSampleRate));
     if (info.hasAudio) {
       args.push("-metadata:s:a", "handler_name=Core Media Audio");
     }

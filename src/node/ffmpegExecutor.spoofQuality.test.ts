@@ -15,11 +15,16 @@ import type { MediaInfo, Recipe } from "../core/types";
  * that quietly re-tuned the encode would break it while every metadata test
  * stayed green.
  *
- * So the same recipe is rendered in engine, iphone and clean mode and the
- * coded video is compared packet by packet. The recipe is hand-built with no
- * `noise` in it: the noise filter seeds itself from the clock, so two renders
- * of a sampled recipe never match byte for byte and could not prove anything
- * here.
+ * So the same recipe is rendered in engine, iphone and clean mode. `clean`
+ * only adds bitexact and SEI stripping, so it claims byte-identity against the
+ * plain render (coded video packets compared one by one). `iphone` moves
+ * keyframes on purpose (`-g 30 -keyint_min 16 -sc_threshold 0`, like a real
+ * CapCut export), so its byte-identity claim is made against an engine render
+ * at the same keyframe spacing (`control`). If `-sc_threshold 0` ever started
+ * to change this clip (a scene cut firing), the comparison would fail loudly.
+ * The recipe is hand-built with no `noise` in it: the noise
+ * filter seeds itself from the clock, so two renders of a sampled recipe never
+ * match and could not prove anything here.
  */
 
 const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
@@ -51,6 +56,7 @@ let dir: string;
 let plain: string;
 let spoofed: string;
 let clean: string;
+let control: string;
 const exec = new FfmpegExecutor();
 
 /** Sizes of every packet of the first stream of `type`, in file order. */
@@ -64,6 +70,14 @@ function packetSizes(file: string, type: "v" | "a"): number[] {
   return r.stdout.trim().split("\n").map(Number);
 }
 
+/** `r` with only the encode step's params replaced; every other step is kept as is. */
+function withEncodeParams(r: Recipe, params: Record<string, number | boolean | string>): Recipe {
+  return {
+    ...r,
+    video: r.video.map((op) => (op.id === "encode" ? { ...op, params: { ...op.params, ...params } } : op)),
+  };
+}
+
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 
 beforeAll(async () => {
@@ -73,33 +87,40 @@ beforeAll(async () => {
   plain = join(dir, "plain.mp4");
   spoofed = join(dir, "spoofed.mov");
   clean = join(dir, "clean.mp4");
+  control = join(dir, "control.mp4");
   await exec.render(input, info, recipe, plain);
   await exec.render(input, info, { ...recipe, identity: "iphone" }, spoofed);
   await exec.render(input, info, { ...recipe, identity: "clean" }, clean);
+  // Engine identity at CapCut's keyframe spacing: what iphone must match byte for byte.
+  await exec.render(input, info, withEncodeParams(recipe, { gop: 30, keyintMin: 16 }), control);
 }, 90_000);
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-test("spoof leaves every coded video packet after the first byte-identical", () => {
-  const off = packetSizes(plain, "v");
+test("iphone leaves every coded video packet after the first byte-identical to engine at CapCut's keyframe spacing", () => {
+  const off = packetSizes(control, "v");
   const on = packetSizes(spoofed, "v");
   expect(on.length).toBe(off.length);
   expect(on.slice(1)).toEqual(off.slice(1));
 });
 
-test("spoof shrinks the first video packet by the SEI and nothing more", () => {
-  const off = packetSizes(plain, "v");
+test("iphone shrinks the first video packet by the SEI and nothing more", () => {
+  const off = packetSizes(control, "v");
   const on = packetSizes(spoofed, "v");
   const removed = off[0] - on[0];
+  // The SEI size as measured on the GOP-60 pair; the same bytes must go here.
+  const seiOnPlainPair = packetSizes(plain, "v")[0] - packetSizes(clean, "v")[0];
   console.log(
-    `[spoof-quality] video bytes off=${sum(off)} on=${sum(on)} (SEI removed: ${removed} B); ` +
-      `audio bytes off=${sum(packetSizes(plain, "a"))} on=${sum(packetSizes(spoofed, "a"))}`
+    `[spoof-quality] iphone SEI removed: ${removed} B (clean pair: ${seiOnPlainPair} B); ` +
+      `video bytes control=${sum(off)} iphone=${sum(on)}; ` +
+      `audio bytes plain=${sum(packetSizes(plain, "a"))} iphone=${sum(packetSizes(spoofed, "a"))}`
   );
   expect(removed).toBeGreaterThan(0);
   expect(removed).toBeLessThan(SEI_MAX_BYTES);
+  expect(removed).toBe(seiOnPlainPair);
 });
 
-test("spoof leaves the audio packet count and size where they were", () => {
+test("iphone leaves the audio packet count and size where they were", () => {
   // `bitexact` only drops the `Lavc` FIL element from the first AAC frame;
   // the bit reservoir then settles within a few bytes over the whole stream.
   const off = packetSizes(plain, "a");

@@ -53,12 +53,13 @@ export function videoInfoFromProbe(probe: ProbeResult, input: string): MediaInfo
   if (!video || video.width === null || video.height === null) {
     throw new Error(`Cannot probe ${input}: no video stream with usable dimensions.`);
   }
+  const audio = probe.streams.find((s) => s.codecType === "audio");
   return {
     kind: "video",
     durationSec: probe.formatDurationSec ?? 0,
     width: video.width,
     height: video.height,
-    hasAudio: probe.streams.some((s) => s.codecType === "audio"),
+    hasAudio: audio !== undefined,
     color: {
       pixFmt: video.pixFmt,
       space: video.colorSpace,
@@ -67,6 +68,7 @@ export function videoInfoFromProbe(probe: ProbeResult, input: string): MediaInfo
       range: video.colorRange,
     },
     ...(video.frameRate !== null ? { fps: video.frameRate } : {}),
+    ...(audio?.sampleRate != null ? { audioSampleRate: audio.sampleRate } : {}),
   };
 }
 

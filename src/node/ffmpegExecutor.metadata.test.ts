@@ -217,3 +217,95 @@ test("the video media timescale is 600", () => {
   expect(probed.videoTimeBase).toBe("1/600");
   expect(perTrack(output, "MediaTimeScale").some((t) => t.value === "600")).toBe(true);
 });
+
+// ── CapCut container parity: box order, timescale, level, keyframes ───────
+
+interface Box {
+  type: string;
+  start: number;
+  /** Offset of the first payload byte. */
+  body: number;
+  end: number;
+}
+
+/** The boxes laid end to end in `bytes[from, to)`. */
+function boxesIn(bytes: Buffer, from: number, to: number): Box[] {
+  const out: Box[] = [];
+  for (let at = from; at + 8 <= to; ) {
+    const size = bytes.readUInt32BE(at);
+    if (size < 8) break;
+    out.push({ type: bytes.toString("latin1", at + 4, at + 8), start: at, body: at + 8, end: Math.min(at + size, to) });
+    at += size;
+  }
+  return out;
+}
+
+/** Follows a path of box types down from the file's top level. */
+function boxAt(bytes: Buffer, path: string[], within: Box[] = boxesIn(bytes, 0, bytes.length)): Box | undefined {
+  const [head, ...rest] = path;
+  const box = within.find((b) => b.type === head);
+  if (!box || rest.length === 0) return box;
+  return boxAt(bytes, rest, boxesIn(bytes, box.body, box.end));
+}
+
+/** The `trak` whose `hdlr` subtype is `vide` or `soun`. */
+function trakOf(bytes: Buffer, subtype: "vide" | "soun"): Box {
+  const moov = boxAt(bytes, ["moov"]);
+  const traks = moov ? boxesIn(bytes, moov.body, moov.end).filter((b) => b.type === "trak") : [];
+  const trak = traks.find((t) => {
+    const hdlr = boxAt(bytes, ["mdia", "hdlr"], boxesIn(bytes, t.body, t.end));
+    return hdlr !== undefined && bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12) === subtype;
+  });
+  if (!trak) throw new Error(`no ${subtype} track`);
+  return trak;
+}
+
+/** Timescale of an `mvhd` / `mdhd` (version 0: 4 bytes of flags, 2 times, then it). */
+const timescaleAt = (bytes: Buffer, box: Box | undefined): number =>
+  box ? bytes.readUInt32BE(box.body + 12) : -1;
+
+test("a copy ends in moov, with the movie timescale equal to the audio sample rate, level 4.1 and a keyframe every 30 frames", async () => {
+  const input = join(dir, "reels_in.mp4");
+  const output = join(dir, "reels_out.mov");
+  makeTestClip(input);
+  const info = await exec.probe(input);
+  const recipe = sampleRecipe(
+    {
+      strength: 1.0,
+      exportFormat: "reels",
+      keepTrendAudio: false,
+      allowMirror: false,
+      targetDistance: 90,
+      identity: "iphone",
+      edgeMode: "auto",
+      distortion: false,
+      distortionAxis: "h",
+      distortionStrength: 0,
+      firstFrame: { mode: "off" },
+    },
+    SEED_A,
+    1
+  );
+  await exec.render(input, info, recipe, output);
+  await exec.applyIdentity(output, "iphone", sampleDeviceProfile(SEED_A, NOW_MS), false);
+  const bytes = readFileSync(output);
+
+  expect(boxesIn(bytes, 0, bytes.length).map((b) => b.type)).toEqual(["ftyp", "wide", "mdat", "moov"]);
+
+  const audioRate = timescaleAt(bytes, boxAt(bytes, ["mdia", "mdhd"], boxesIn(bytes, trakOf(bytes, "soun").body, trakOf(bytes, "soun").end)));
+  expect(audioRate).toBe(info.audioSampleRate ?? -2);
+  expect(timescaleAt(bytes, boxAt(bytes, ["moov", "mvhd"]))).toBe(audioRate);
+
+  const video = trakOf(bytes, "vide");
+  const stbl = (type: string): Box | undefined =>
+    boxAt(bytes, ["mdia", "minf", "stbl", type], boxesIn(bytes, video.body, video.end));
+  const avc1 = stbl("stsd");
+  const avcC = avc1 ? bytes.indexOf("avcC", avc1.body, "latin1") : -1;
+  expect(bytes[avcC + 4 + 3]).toBe(41); // configurationVersion, profile, compat, then level_idc
+
+  const stss = stbl("stss");
+  const count = stss ? bytes.readUInt32BE((stss.body) + 4) : 0;
+  const syncs = Array.from({ length: count }, (_, i) => bytes.readUInt32BE((stss?.body ?? 0) + 8 + i * 4));
+  expect(syncs.length).toBeGreaterThanOrEqual(2);
+  expect(syncs).toEqual(syncs.map((_, i) => 1 + 30 * i));
+}, 60_000);
