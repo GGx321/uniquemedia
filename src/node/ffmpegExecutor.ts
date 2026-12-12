@@ -10,9 +10,8 @@ import type { RenderExecutor } from "../core/executor";
 import type { IdentityMode, MediaInfo, Recipe } from "../core/types";
 import type { DeviceProfile } from "../core/deviceProfile";
 import { parseProgressFraction } from "./ffmpegProgress";
-import { exiftool } from "exiftool-vendored";
 import { capcutArtworkJson, capcutVideoId } from "./capcutMark";
-import { markAppleContainer, scrubMovSignature, stampMovCreationTimes } from "./movSignature";
+import { markAppleContainer, matchAppleMoovLayout, scrubMovSignature, stampMovCreationTimes } from "./movSignature";
 
 const FFMPEG = (ffmpegPath as string).replace("app.asar", "app.asar.unpacked");
 const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
@@ -234,24 +233,14 @@ export class FfmpegExecutor implements RenderExecutor {
   }
 
   async applyDeviceMetadata(output: string, profile: DeviceProfile, capcutMark = false): Promise<void> {
-    // Without the CapCut mark there is no exiftool pass: the reference this mode replicates carries no Make,
-    // Model, Software or GPS (the CapCut export stripped them), so there is
-    // nothing to write — and exiftool would add a Keys/meta box the reference
-    // does not have. With the mark, exiftool runs FIRST: it rewrites and
-    // reorders the file (and adds the Keys/meta box), so the byte patches must
-    // come after it. Everything below is an in-place byte patch with no reflow,
-    // so the three are independent of each other.
+    // The reference this mode replicates carries no Make, Model, Software or GPS (the CapCut export stripped
+    // them), so there is nothing for exiftool to write, and no Keys/meta box is added unless the CapCut mark
+    // is on. That mark (`com.apple.quicktime.artwork`) is written by us, not by exiftool: exiftool rewrites
+    // the file with moov first and drops `wide`, which breaks the reference box order (ftyp, wide, mdat, moov).
     //
     // The `ftyp` minor version and the `avc1` vendor are hardcoded by the muxer
     // (0x200 and `FFMP`) and are zeroed. The compressor name is `H.264` on this
     // path (set at encode time) and is left alone.
-    if (capcutMark) {
-      await exiftool.write(
-        output,
-        {},
-        { writeArgs: ["-overwrite_original", `-Keys:Artwork=${capcutArtworkJson(capcutVideoId(profile.creationUtcMs))}`] }
-      );
-    }
     await scrubMovSignature(output);
     // bitexact left the header times at zero; each copy gets its own capture
     // time, and the modification a couple of seconds after it.
@@ -259,5 +248,10 @@ export class FfmpegExecutor implements RenderExecutor {
     await stampMovCreationTimes(output, created, new Date(created.getTime() + 2000));
     // Apple handler vendor, `und` language, ditherCopy video header.
     await markAppleContainer(output);
+    // Last, because it grows and shrinks boxes: the data handler (`alis` / "Core Media Data Handler"), `tapt`,
+    // no `pasp`, Apple's `stbl` order and the artwork meta. That used to be a residual — growing a box inside a
+    // moov that sits before mdat shifts every chunk offset — but the muxer now leaves moov LAST, so nothing points
+    // into or past it and it can be rebuilt in place without touching a byte before it.
+    await matchAppleMoovLayout(output, capcutMark ? capcutArtworkJson(capcutVideoId(profile.creationUtcMs)) : undefined);
   }
 }

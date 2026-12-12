@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { FfmpegExecutor } from "./ffmpegExecutor";
-import { capcutVideoId } from "./capcutMark";
+import { capcutArtworkJson, capcutVideoId } from "./capcutMark";
 import { makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
 import { sampleDeviceProfile } from "../core/deviceProfile";
@@ -12,9 +12,11 @@ import ffprobeStatic from "ffprobe-static";
 
 /**
  * The optional CapCut mark adds a `com.apple.quicktime.artwork` Keys entry to
- * the `iphone` video output. exiftool has to write it (it creates the meta
- * box) and it rewrites the file, so it runs before the byte patches; these
- * tests render for real and check both the mark and that the patches survived.
+ * the `iphone` video output. We write the meta box ourselves as the last child
+ * of the rebuilt moov (exiftool would move moov to the front and drop `wide`);
+ * exiftool is only the reader here, and reading the key back is the proof the
+ * boxes are well-formed. These tests render for real and check the mark, the
+ * box order and that the byte patches survived.
  */
 
 const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
@@ -139,7 +141,7 @@ test("with the mark off there is no Keys box and no artwork tag", () => {
   expect(artworkOf(outOf("42-off"))).toBeUndefined();
 });
 
-// exiftool rewrote the file; the byte patches ran after it and must all hold.
+// The mark is written last; every earlier patch must still hold.
 
 test("with the mark on, creation_time is still the profile's instant", () => {
   const created = probeTags(outOf("42-on"), "format").creation_time ?? "";
@@ -166,4 +168,43 @@ test("with the mark on, the video header still uses ditherCopy with an 0x8000 Op
   expect(modes.map((m) => m.value)).toEqual(["ditherCopy"]);
   const colours = exifLines(outOf("42-on"), "OpColor").filter((e) => /^Track\d+$/.test(e.group));
   expect(colours.map((c) => c.value)).toEqual(["32768 32768 32768"]);
+});
+
+// ── layout: the mark must not cost the file its Apple box order ────────────
+
+interface TopBox {
+  type: string;
+  start: number;
+  size: number;
+}
+
+function topBoxes(bytes: Buffer, from = 0, to = bytes.length, prefix = 0): TopBox[] {
+  const out: TopBox[] = [];
+  for (let at = from + prefix; at + 8 <= to; ) {
+    const size = bytes.readUInt32BE(at);
+    out.push({ type: bytes.toString("latin1", at + 4, at + 8), start: at, size });
+    at += size;
+  }
+  return out;
+}
+
+test("with the mark on the top level is still ftyp, wide, mdat, moov", () => {
+  const bytes = readFileSync(outOf("42-on"));
+  expect(topBoxes(bytes).map((b) => b.type)).toEqual(["ftyp", "wide", "mdat", "moov"]);
+});
+
+test("with the mark on, moov ends in a meta whose hdlr is 34 bytes", () => {
+  const bytes = readFileSync(outOf("42-on"));
+  const moov = topBoxes(bytes).at(-1);
+  if (!moov) throw new Error("no moov");
+  const meta = topBoxes(bytes, moov.start + 8, moov.start + moov.size).at(-1);
+  if (!meta) throw new Error("no meta");
+  expect(meta.type).toBe("meta");
+  const hdlr = topBoxes(bytes, meta.start + 8, meta.start + meta.size)[0];
+  expect([hdlr.type, hdlr.size]).toEqual(["hdlr", 34]);
+});
+
+test("with the mark on, exiftool reads the artwork JSON back unchanged", () => {
+  const hit = exifLines(outOf("42-on"), "Keys:Artwork").find((e) => e.tag === "Artwork");
+  expect(hit?.value).toBe(capcutArtworkJson(capcutVideoId(sampleDeviceProfile(42, NOW_MS).creationUtcMs)));
 });

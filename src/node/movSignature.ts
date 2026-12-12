@@ -189,8 +189,8 @@ export function findMovSignatureFields(bytes: Uint8Array): MovSignaturePatch[] {
 /**
  * Zeroes ffmpeg's signature fields in `path` in place and reports what it
  * touched. The whole file is read to walk it — it is at most the 50 MB the
- * encode is capped to, and exiftool has just streamed all of it anyway — but
- * the write is one field's worth of bytes at its offset, never a rewrite.
+ * encode is capped to — but the write is one field's worth of bytes at its
+ * offset, never a rewrite.
  */
 export async function scrubMovSignature(path: string): Promise<MovSignaturePatch[]> {
   const patches = findMovSignatureFields(await readFile(path));
@@ -389,4 +389,259 @@ export async function markAppleContainer(path: string): Promise<void> {
     }
   }
   await applyWrites(path, writes);
+}
+
+/**
+ * ── Apple's moov layout ──────────────────────────────────────────────────────
+ *
+ * The remaining container differences from a CapCut/iPhone export are not fixed
+ * fields: a data handler whose name is longer, a `tapt` box that does not
+ * exist, a `pasp` that must go, boxes in another order. Each changes the size of
+ * the `moov`, and in a file whose `moov` sits BEFORE `mdat` that shifts every
+ * chunk offset. With `moov` LAST nothing points into or past it, so the whole
+ * box can be rebuilt in memory and written back at its own start — the bytes
+ * before it, `mdat` included, are never touched.
+ */
+
+/** A parsed box: a leaf keeps its payload, a container keeps `prefix` (the
+ *  payload bytes before its first child) and its children. */
+interface MovNode {
+  type: string;
+  prefix: Buffer;
+  children: MovNode[] | null;
+  data: Buffer;
+}
+
+/** Containers the rebuild looks into, and how many payload bytes precede their
+ *  children: `stsd`/`dref` are full boxes with an entry count, `avc1` is a
+ *  QuickTime video sample entry (6 reserved, index, 70 bytes of description). */
+const CONTAINER_PREFIX: Record<string, number> = {
+  moov: 0, trak: 0, edts: 0, mdia: 0, minf: 0, dinf: 0, stbl: 0, tapt: 0, dref: 8, stsd: 8, avc1: 78,
+};
+
+const STBL_ORDER = ["stsd", "sgpd", "sbgp", "stts", "ctts", "cslg", "stss", "sdtp", "stsc", "stsz", "stz2", "stco", "co64"];
+/** Where the fields the edits touch sit in a `tkhd` body, by version. */
+const TKHD_LAYOUT: Record<number, { alternateGroup: number; width: number; length: number }> = {
+  0: { alternateGroup: 34, width: 76, length: 84 },
+  1: { alternateGroup: 46, width: 88, length: 96 },
+};
+const TKHD_FLAGS = 0x00000f;
+const DATA_HANDLER_NAME = "Core Media Data Handler";
+const ARTWORK_KEY = "com.apple.quicktime.artwork";
+
+const leaf = (type: string, data: Buffer): MovNode => ({ type, prefix: Buffer.alloc(0), children: null, data });
+const container = (type: string, prefix: Buffer, children: MovNode[]): MovNode => ({ type, prefix, children, data: Buffer.alloc(0) });
+const u32be = (n: number): Buffer => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n);
+  return b;
+};
+
+/** Parses `[start, end)` into nodes; unlike `boxesIn` it refuses 64-bit and
+ *  size-0 boxes, which cannot be re-serialised without changing their form. */
+function parseNodes(bytes: Buffer, start: number, end: number): MovNode[] {
+  const nodes: MovNode[] = [];
+  let at = start;
+  while (at < end) {
+    if (at + 8 > end) throw new Error(`MOV box header at byte ${at} runs past the end of its parent`);
+    const size = bytes.readUInt32BE(at);
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (size === 0 || size === 1) throw new Error(`MOV box '${type}' at byte ${at} uses a ${size === 1 ? "64-bit" : "to-end-of-file"} size; refusing to rebuild moov`);
+    if (size < 8 || at + size > end) throw new Error(`MOV box '${type}' at byte ${at} (size ${size}) runs past the end of its parent`);
+    const body = at + 8;
+    const boxEnd = at + size;
+    const prefixLength = CONTAINER_PREFIX[type];
+    if (prefixLength === undefined) {
+      nodes.push(leaf(type, bytes.subarray(body, boxEnd)));
+    } else {
+      if (body + prefixLength > boxEnd) throw new Error(`MOV box '${type}' at byte ${at} is too short for its header`);
+      nodes.push(container(type, bytes.subarray(body, body + prefixLength), parseNodes(bytes, body + prefixLength, boxEnd)));
+    }
+    at = boxEnd;
+  }
+  return nodes;
+}
+
+function serialiseNode(node: MovNode): Buffer {
+  const body = node.children ? Buffer.concat([node.prefix, ...node.children.map(serialiseNode)]) : node.data;
+  const size = 8 + body.length;
+  if (size > 0xffffffff) throw new Error(`MOV box '${node.type}' outgrew a 32-bit size`);
+  return Buffer.concat([u32be(size), Buffer.from(node.type, "latin1"), body]);
+}
+
+const kidsOf = (node: MovNode): MovNode[] => node.children ?? [];
+const firstKid = (node: MovNode | undefined, type: string): MovNode | undefined => node && kidsOf(node).find((k) => k.type === type);
+const pathTo = (node: MovNode | undefined, ...types: string[]): MovNode | undefined =>
+  types.reduce<MovNode | undefined>((cur, t) => firstKid(cur, t), node);
+
+/** Every chunk offset must lie before `moovStart`: only then does rebuilding the
+ *  moov in place leave all of them valid. */
+function checkChunkOffsets(trak: MovNode, moovStart: number): void {
+  const stbl = pathTo(trak, "mdia", "minf", "stbl");
+  if (!stbl) return;
+  for (const table of kidsOf(stbl).filter((k) => k.type === "stco" || k.type === "co64")) {
+    const width = table.type === "stco" ? 4 : 8;
+    if (table.data.length < 8) throw new Error(`MOV '${table.type}' is too short to hold its entry count`);
+    const count = table.data.readUInt32BE(4);
+    if (8 + count * width !== table.data.length) throw new Error(`MOV '${table.type}' entry count does not match its size`);
+    for (let i = 0; i < count; i++) {
+      const offset = width === 4 ? table.data.readUInt32BE(8 + i * 4) : Number(table.data.readBigUInt64BE(8 + i * 8));
+      if (offset >= moovStart) throw new Error(`MOV '${table.type}' offset ${offset} points into or past the moov at byte ${moovStart}; refusing to rebuild it`);
+    }
+  }
+}
+
+function editTkhd(tkhd: MovNode): void {
+  const layout = TKHD_LAYOUT[tkhd.data[0]];
+  if (!layout) throw new Error(`MOV 'tkhd' has unknown version ${tkhd.data[0]}; refusing to rebuild moov`);
+  if (tkhd.data.length < layout.length) throw new Error("MOV 'tkhd' is too short for its version");
+  const data = Buffer.from(tkhd.data);
+  data.writeUInt32BE(((data[0] << 24) | TKHD_FLAGS) >>> 0, 0);
+  data.writeUInt16BE(0, layout.alternateGroup);
+  tkhd.data = data;
+}
+
+function editDataHandler(hdlr: MovNode): void {
+  if (hdlr.data.length < 24) throw new Error("MOV data handler 'hdlr' is too short");
+  const name = Buffer.concat([Buffer.from([DATA_HANDLER_NAME.length]), Buffer.from(DATA_HANDLER_NAME, "latin1")]);
+  const head = Buffer.from(hdlr.data.subarray(0, 24));
+  head.write("alis", 8, "latin1");
+  head.write("appl", 12, "latin1");
+  hdlr.data = Buffer.concat([head, name]);
+}
+
+function editDref(dref: MovNode): void {
+  for (const entry of kidsOf(dref)) {
+    if (entry.type !== "url ") continue;
+    // Only the self-contained form (flags 1, no location) maps onto Apple's `alis` entry.
+    if (entry.data.length !== 4 || (entry.data.readUInt32BE(0) & 0xffffff) !== 1) {
+      throw new Error("MOV 'dref' has a 'url ' entry with a location; refusing to rebuild moov");
+    }
+    entry.type = "alis";
+  }
+}
+
+const isSquarePasp = (pasp: MovNode): boolean => {
+  if (pasp.data.length < 8) throw new Error("MOV 'pasp' is too short to hold its spacing");
+  return pasp.data.readUInt32BE(0) === pasp.data.readUInt32BE(4);
+};
+
+/** `clef`/`prof`/`enof`: version/flags 0, then width and height as 16.16, copied from the `tkhd`. */
+function makeTapt(tkhd: MovNode): MovNode {
+  const layout = TKHD_LAYOUT[tkhd.data[0]];
+  const size = tkhd.data.subarray(layout.width, layout.width + 8);
+  const aperture = (type: string): MovNode => leaf(type, Buffer.concat([Buffer.alloc(4), size]));
+  return container("tapt", Buffer.alloc(0), [aperture("clef"), aperture("prof"), aperture("enof")]);
+}
+
+/** The `moov/meta` the CapCut export carries: a QuickTime `meta` (no version/flags) with `hdlr(mdta)`, `keys`, `ilst`. */
+function makeArtworkMeta(json: string): MovNode {
+  const key = Buffer.concat([u32be(8 + ARTWORK_KEY.length), Buffer.from("mdta", "latin1"), Buffer.from(ARTWORK_KEY, "latin1")]);
+  const hdlr = leaf("hdlr", Buffer.concat([Buffer.alloc(8), Buffer.from("mdta", "latin1"), Buffer.alloc(12), Buffer.alloc(2)]));
+  const keys = leaf("keys", Buffer.concat([Buffer.alloc(4), u32be(1), key]));
+  // The item's type field is the 1-based key index, not a fourcc.
+  const data = leaf("data", Buffer.concat([u32be(1), u32be(0), Buffer.from(json, "utf8")]));
+  const item = container(String.fromCharCode(0, 0, 0, 1), Buffer.alloc(0), [data]);
+  return container("meta", Buffer.alloc(0), [hdlr, keys, container("ilst", Buffer.alloc(0), [item])]);
+}
+
+function sortStbl(stbl: MovNode): void {
+  const rank = (type: string): number => {
+    const i = STBL_ORDER.indexOf(type);
+    return i === -1 ? STBL_ORDER.length : i;
+  };
+  // Array.prototype.sort is stable, so unknown children keep their relative order.
+  stbl.children = kidsOf(stbl).slice().sort((a, b) => rank(a.type) - rank(b.type));
+}
+
+function editMoov(moov: MovNode, artworkJson: string | undefined): void {
+  const traks = kidsOf(moov).filter((k) => k.type === "trak");
+  if (traks.length === 0) throw new Error("MOV has no trak box; refusing to rebuild moov");
+  for (const trak of traks) {
+    const tkhd = firstKid(trak, "tkhd");
+    if (!tkhd) throw new Error("MOV 'trak' has no tkhd; refusing to rebuild moov");
+    editTkhd(tkhd);
+
+    const minf = pathTo(trak, "mdia", "minf");
+    const dataHandler = minf && firstKid(minf, "hdlr");
+    if (dataHandler && dataHandler.data.toString("latin1", 4, 8) === "dhlr") editDataHandler(dataHandler);
+    const dref = pathTo(minf, "dinf", "dref");
+    if (dref) editDref(dref);
+
+    const stbl = pathTo(minf, "stbl");
+    const avc1 = pathTo(stbl, "stsd", "avc1");
+    const pasp = firstKid(avc1, "pasp");
+    const square = !pasp || isSquarePasp(pasp);
+    if (avc1 && pasp && square) avc1.children = kidsOf(avc1).filter((k) => k !== pasp);
+    if (stbl) sortStbl(stbl);
+
+    const media = pathTo(trak, "mdia", "hdlr");
+    const isVideo = media !== undefined && media.data.toString("latin1", 8, 12) === "vide";
+    if (isVideo && avc1 && square && !firstKid(trak, "tapt")) {
+      const at = kidsOf(trak).indexOf(tkhd) + 1;
+      trak.children = [...kidsOf(trak).slice(0, at), makeTapt(tkhd), ...kidsOf(trak).slice(at)];
+    }
+  }
+  if (artworkJson !== undefined) {
+    moov.children = [...kidsOf(moov).filter((k) => k.type !== "meta"), makeArtworkMeta(artworkJson)];
+  }
+}
+
+/**
+ * Rebuilds the trailing `moov` of `path` into the layout of an Apple/CapCut
+ * export: tkhd flags 0xF and alternate group 0, an `alis` / "Core Media Data
+ * Handler" data handler, a `tapt` on the video track, no square `pasp`, and the
+ * `stbl` children in Apple's order. With `artworkJson` the moov also ends in the
+ * `com.apple.quicktime.artwork` meta box — written here, not by exiftool, which
+ * moves the moov to the front of the file and drops `wide`.
+ *
+ * Refuses (throws, file untouched) unless the file starts with `ftyp`, `moov` is
+ * the last top-level box, no box inside it has a 64-bit or to-end-of-file size,
+ * and every chunk offset lies before it. The new moov is built and re-parsed
+ * before a byte is written; the write is the moov alone, at its own start, run to
+ * completion (or an error), followed by a truncate. Running it again changes nothing.
+ */
+export async function matchAppleMoovLayout(path: string, artworkJson?: string): Promise<void> {
+  const bytes = await readFile(path);
+  const top = [...boxesIn(bytes, 0, bytes.length)];
+  if (top[0]?.type !== "ftyp") throw new Error("MOV does not start with a ftyp box; refusing to rebuild moov");
+  const last = top[top.length - 1];
+  if (last.type !== "moov") throw new Error("MOV has no trailing moov (it is not the last box); refusing to rebuild it");
+  if (top.filter((b) => b.type === "moov").length !== 1) throw new Error("MOV has more than one moov; refusing to rebuild it");
+
+  const parsed = parseNodes(bytes, last.start, last.end);
+  const moov = parsed[0];
+  if (parsed.length !== 1 || moov.type !== "moov" || last.body !== last.start + 8) {
+    throw new Error("MOV moov has a 64-bit size; refusing to rebuild it");
+  }
+  for (const trak of kidsOf(moov).filter((k) => k.type === "trak")) checkChunkOffsets(trak, last.start);
+
+  editMoov(moov, artworkJson);
+  const rebuilt = serialiseNode(moov);
+
+  // Self-check: the result must parse as exactly one moov and re-serialise to itself.
+  const reparsed = parseNodes(rebuilt, 0, rebuilt.length);
+  if (reparsed.length !== 1 || reparsed[0].type !== "moov" || !serialiseNode(reparsed[0]).equals(rebuilt)) {
+    throw new Error("rebuilt moov failed its self-check; the file was not changed");
+  }
+  for (const trak of kidsOf(reparsed[0]).filter((k) => k.type === "trak")) checkChunkOffsets(trak, last.start);
+
+  if (rebuilt.equals(bytes.subarray(last.start))) return;
+  const handle = await open(path, "r+");
+  try {
+    // A pwrite may legally write fewer bytes than asked, and the moov always grows on the first run, so the
+    // write extends the file. Truncating after a short write would "succeed" (sparse zeros) and leave a moov
+    // whose tail is zeros reported as done: write until every byte is out, and fail loudly on no progress.
+    let written = 0;
+    while (written < rebuilt.length) {
+      const { bytesWritten } = await handle.write(rebuilt, written, rebuilt.length - written, last.start + written);
+      if (bytesWritten <= 0) {
+        throw new Error(`short write of the rebuilt moov: ${written} of ${rebuilt.length} bytes written; the file is incomplete`);
+      }
+      written += bytesWritten;
+    }
+    await handle.truncate(last.start + rebuilt.length);
+  } finally {
+    await handle.close();
+  }
 }

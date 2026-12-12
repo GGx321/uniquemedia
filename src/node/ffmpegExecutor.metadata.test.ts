@@ -309,3 +309,35 @@ test("a copy ends in moov, with the movie timescale equal to the audio sample ra
   expect(syncs.length).toBeGreaterThanOrEqual(2);
   expect(syncs).toEqual(syncs.map((_, i) => 1 + 30 * i));
 }, 60_000);
+
+// ── Apple's moov layout (matchAppleMoovLayout, the last step of the identity) ──
+
+test("every data handler is alis / Core Media Data Handler, so the muxer's url / DataHandler residual is gone", () => {
+  const bytes = readFileSync(copyOf(SEED_A).output);
+  for (const sub of ["vide", "soun"] as const) {
+    const trak = trakOf(bytes, sub);
+    const hdlr = boxAt(bytes, ["mdia", "minf", "hdlr"], boxesIn(bytes, trak.body, trak.end));
+    expect(hdlr && bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12)).toBe("alis");
+    expect(hdlr && bytes.toString("latin1", hdlr.body + 25, hdlr.end)).toBe("Core Media Data Handler");
+  }
+  expect(bytes.includes("DataHandler", 0, "latin1")).toBe(false);
+});
+
+test("both tracks have tkhd flags 0x00000F and the audio alternate group is 0", () => {
+  const bytes = readFileSync(copyOf(SEED_A).output);
+  for (const sub of ["vide", "soun"] as const) {
+    const trak = trakOf(bytes, sub);
+    const tkhd = boxAt(bytes, ["tkhd"], boxesIn(bytes, trak.body, trak.end));
+    expect(tkhd && bytes.readUInt32BE(tkhd.body) & 0xffffff).toBe(0x00000f);
+    if (sub === "soun") expect(tkhd && bytes.readUInt16BE(tkhd.body + 34)).toBe(0);
+  }
+});
+
+test("the video trak has a tapt after its tkhd and its avc1 has no pasp", () => {
+  const bytes = readFileSync(copyOf(SEED_A).output);
+  const trak = trakOf(bytes, "vide");
+  const types = boxesIn(bytes, trak.body, trak.end).map((b) => b.type);
+  expect(types.slice(0, 2)).toEqual(["tkhd", "tapt"]);
+  expect(bytes.subarray(trak.body, trak.end).includes("pasp", 0, "latin1")).toBe(false);
+  expect(bytes.subarray(trak.body, trak.end).includes("avcC", 0, "latin1")).toBe(true);
+});
