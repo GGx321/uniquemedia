@@ -115,6 +115,15 @@ test("a source deeper than 8 bits is dithered down to 8", () => {
   );
 });
 
+test("an AV1 source with no pixel format stated is converted, since it may be 10-bit", () => {
+  const av1 = { ...SDR709, pixFmt: "", depthUnknown: true };
+  expect(sourceToBt709(hd(av1), true)).toBe(`${tags("bt709", "bt709", "bt709", "tv")},zscale=${SDR_OUT}`);
+});
+
+test("an AV1 source that states its 8-bit pixel format is left alone", () => {
+  expect(sourceToBt709(hd({ ...SDR709, depthUnknown: true }), true)).toBeNull();
+});
+
 test("an RGB source is converted to BT.709 YUV rather than left to swscale's BT.601 default", () => {
   expect(sourceToBt709(hd({ ...UNTAGGED, pixFmt: "rgb24" }), true)).toContain(`color_primaries=bt709:color_trc=bt709:range=pc,zscale=${SDR_OUT}`);
 });

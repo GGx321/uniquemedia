@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
+import { MediaFileError } from "./mediaFileError";
 import { rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
-import ffmpegPath from "ffmpeg-static";
-import { FFPROBE } from "./ffmpegRun";
 import { buildArgs } from "../core/filterGraph";
 import { sourceToBt709 } from "../core/colour";
+import { audioLagSec, copyLengthSec, footageSec } from "../core/timeline";
+import { FFMPEG, FFPROBE, runBinary } from "./ffmpegRun";
 import { parseFfprobeJson, type ProbeResult } from "./ffprobeJson";
 import type { RenderExecutor } from "../core/executor";
 import type { IdentityMode, MediaInfo, Recipe } from "../core/types";
@@ -12,24 +13,6 @@ import type { DeviceProfile } from "../core/deviceProfile";
 import { parseProgressFraction } from "./ffmpegProgress";
 import { capcutArtworkJson, capcutVideoId } from "./capcutMark";
 import { markAppleContainer, matchAppleMoovLayout, scrubMovSignature, stampMovCreationTimes } from "./movSignature";
-
-const FFMPEG = (ffmpegPath as string).replace("app.asar", "app.asar.unpacked");
-
-function run(bin: string, args: string[]): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args);
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    child.stdout.on("data", (d) => out.push(d));
-    child.stderr.on("data", (d) => err.push(d));
-    child.on("error", reject);
-    child.on("close", (code) =>
-      code === 0
-        ? resolve(Buffer.concat(out))
-        : reject(new Error(`${bin} exited ${code}: ${Buffer.concat(err).toString().slice(-500)}`))
-    );
-  });
-}
 
 /**
  * Turns a parsed ffprobe payload into the `MediaInfo` the video pipeline runs
@@ -49,16 +32,26 @@ function run(bin: string, args: string[]): Promise<Buffer> {
 export function videoInfoFromProbe(probe: ProbeResult, input: string): MediaInfo {
   const video = probe.streams.find((s) => s.codecType === "video");
   if (!video || video.width === null || video.height === null) {
-    throw new Error(`Cannot probe ${input}: no video stream with usable dimensions.`);
+    throw new MediaFileError("no-video", `Cannot probe ${input}: no video stream with usable dimensions.`);
   }
   const audio = probe.streams.find((s) => s.codecType === "audio");
+  const durationSec = probe.formatDurationSec ?? 0;
+  const pictureSec = video.durationSec ?? video.tagDurationSec;
+  // ffmpeg turns a clip with a rotation upright when it decodes it, so the
+  // frames every filter sees have the display's sides, not the coded ones.
+  const lag = audio ? audioLagSec(video.startSec, audio.startSec) : undefined;
+  const turned = video.rotation === 90 || video.rotation === 270;
   return {
     kind: "video",
-    durationSec: probe.formatDurationSec ?? 0,
-    width: video.width,
-    height: video.height,
+    durationSec,
+    // Only a picture that ends before the container does is worth stating;
+    // one that matches it is what `durationSec` already says.
+    ...(pictureSec !== null && pictureSec > 0 && pictureSec < durationSec ? { pictureSec } : {}),
+    width: turned ? video.height : video.width,
+    height: turned ? video.width : video.height,
     hasAudio: audio !== undefined,
     color: {
+      ...(video.pixFmt === "" && video.codecName === "av1" ? { depthUnknown: true } : {}),
       pixFmt: video.pixFmt,
       space: video.colorSpace,
       transfer: video.colorTransfer,
@@ -67,6 +60,8 @@ export function videoInfoFromProbe(probe: ProbeResult, input: string): MediaInfo
     },
     ...(video.frameRate !== null ? { fps: video.frameRate } : {}),
     ...(audio?.sampleRate != null ? { audioSampleRate: audio.sampleRate } : {}),
+    ...(audio?.channels != null ? { audioChannels: audio.channels } : {}),
+    ...(lag !== undefined ? { audioLagSec: lag } : {}),
   };
 }
 
@@ -98,9 +93,12 @@ export function cachedFilters(list: () => Promise<Buffer>): () => Promise<Set<st
  * failing on an unknown filter name. A binary that cannot even list its
  * filters reports none, and its render fails on its own.
  */
-export const ffmpegFilters = cachedFilters(() => run(FFMPEG, ["-hide_banner", "-filters"]));
+export const ffmpegFilters = cachedFilters(() => runBinary(FFMPEG, ["-hide_banner", "-filters"]));
 
 const hasZscale = async (): Promise<boolean> => (await ffmpegFilters()).has("zscale");
+
+/** How far before the end an explicitly requested frame is kept. */
+const LAST_FRAME_MARGIN_SEC = 0.1;
 
 export class FfmpegExecutor implements RenderExecutor {
   private active = new Map<ReturnType<typeof spawn>, string>(); // child -> output path
@@ -132,10 +130,10 @@ export class FfmpegExecutor implements RenderExecutor {
     await rm(path, { force: true });
   }
 
-  async probe(input: string): Promise<MediaInfo> {
-    const raw = await run(FFPROBE, [
+  async probe(input: string, signal?: AbortSignal): Promise<MediaInfo> {
+    const raw = await runBinary(FFPROBE, [
       "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", input,
-    ]);
+    ], signal);
     const info = videoInfoFromProbe(parseFfprobeJson(raw.toString()), input);
     // Here rather than at the first render: a source this ffmpeg cannot bring
     // to BT.709 (HDR without zscale) stops the batch before any copy starts.
@@ -155,6 +153,9 @@ export class FfmpegExecutor implements RenderExecutor {
     if (onProgress) args.push("-progress", "pipe:1", "-nostats");
     args.push(output);
 
+    // Progress is read against the copy's own length: a delay or a pause makes
+    // it longer than the source, and the bar would run past full.
+    const lengthSec = copyLengthSec(recipe, info);
     return new Promise<void>((resolve, reject) => {
       const child = spawn(FFMPEG, args);
       this.active.set(child, output);
@@ -162,7 +163,7 @@ export class FfmpegExecutor implements RenderExecutor {
       child.stderr.on("data", (d) => err.push(d));
       if (onProgress) {
         child.stdout.on("data", (d) => {
-          const f = parseProgressFraction(d.toString(), info.durationSec);
+          const f = parseProgressFraction(d.toString(), lengthSec);
           if (f !== null) onProgress(f);
         });
       }
@@ -175,15 +176,22 @@ export class FfmpegExecutor implements RenderExecutor {
     });
   }
 
-  async extractGrayFrames(input: string, count: number): Promise<Uint8Array[]> {
-    const { durationSec } = await this.probe(input);
+  async extractGrayFrames(input: string, count: number, timesSec?: number[], signal?: AbortSignal): Promise<Uint8Array[]> {
+    // The picture's length, not the container's: a sound that outlasts the
+    // picture leaves nothing to read past it. Equal to the container's length
+    // for every clip whose picture runs as long.
+    const durationSec = footageSec(await this.probe(input, signal));
     const frames: Uint8Array[] = [];
-    for (let i = 0; i < count; i++) {
-      const t = (durationSec * (i + 0.5)) / count;
-      const buf = await run(FFMPEG, [
+    // Explicit moments are kept inside the file: a time past its end reads
+    // nothing, and the last frame is as good as the one just after it.
+    const moments =
+      timesSec?.map((t) => Math.min(Math.max(0, t), Math.max(0, durationSec - LAST_FRAME_MARGIN_SEC))) ??
+      Array.from({ length: count }, (_, i) => (durationSec * (i + 0.5)) / count);
+    for (const t of moments) {
+      const buf = await runBinary(FFMPEG, [
         "-ss", t.toFixed(3), "-i", input, "-frames:v", "1",
         "-vf", "scale=64:64,format=gray", "-f", "rawvideo", "-",
-      ]);
+      ], signal);
       if (buf.length < 64 * 64) {
         throw new Error(
           `extractGrayFrames: expected 4096 bytes at t=${t.toFixed(3)}s, got ${buf.length}`
@@ -194,9 +202,9 @@ export class FfmpegExecutor implements RenderExecutor {
     return frames;
   }
 
-  async extractThumbnail(input: string): Promise<string> {
-    const buf = await run(FFMPEG, [
-      "-ss", "0.5", "-i", input, "-frames:v", "1",
+  async extractThumbnail(input: string, atSec = 0.5): Promise<string> {
+    const buf = await runBinary(FFMPEG, [
+      "-ss", String(atSec), "-i", input, "-frames:v", "1",
       "-vf", "scale=-2:180", "-f", "image2pipe", "-vcodec", "mjpeg", "-",
     ]);
     return "data:image/jpeg;base64," + buf.toString("base64");
@@ -204,8 +212,8 @@ export class FfmpegExecutor implements RenderExecutor {
 
   async warmup(): Promise<void> {
     await Promise.allSettled([
-      run(FFMPEG, ["-version"]),
-      run(FFPROBE, ["-version"]),
+      runBinary(FFMPEG, ["-version"]),
+      runBinary(FFPROBE, ["-version"]),
     ]);
   }
 

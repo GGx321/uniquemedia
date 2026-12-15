@@ -2,6 +2,7 @@ import { makeRng, type Rng } from "./rng";
 import { PARAMS } from "./presets";
 import { round, clamp } from "./util";
 import { samplePhotoRecipe } from "./photo/sampler";
+import { bannerFit, planTimeline } from "./timeline";
 import {
   EXPORT_DIMS,
   type ExportFormat,
@@ -9,7 +10,9 @@ import {
   type FrameSpec,
   type Operation,
   type Recipe,
+  type ResolvedBanner,
   type ResolvedCopyOptions,
+  type SpeedSegment,
 } from "./types";
 
 function dev(rng: Rng, key: keyof typeof PARAMS, scalar: number, oneSided = false): number {
@@ -94,7 +97,7 @@ function middleHalfOffset(rng: Rng, free: number): number {
  * canvas is the export format's size, and `original` has none, so it becomes
  * reels (9:16).
  */
-function drawFrame(
+export function drawFrame(
   opts: ResolvedCopyOptions,
   canvasFormat: Exclude<ExportFormat, "original">,
   seed: number
@@ -111,10 +114,69 @@ function drawFrame(
   const h = evenRound(H * scale);
   const x = middleHalfOffset(rng, W - w);
   const y = middleHalfOffset(rng, H - h);
-  return { background: pick(rng, backgrounds), w, h, x, y, fit: opts.exportFormat === "original" };
+  const delaySec = opts.frame.delaySec ?? 0;
+  return {
+    background: pick(rng, backgrounds), w, h, x, y, fit: opts.exportFormat === "original",
+    ...(delaySec > 0 ? { delaySec } : {}),
+  };
 }
 
-export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity = 1): Recipe {
+/**
+ * The user-controlled distortion, as the operation it adds to a recipe, or
+ * undefined when it is off. Its own stream, so switching it on or off moves no
+ * other draw, and its size ignores the visual-change budget: the slider is an
+ * absolute setting. Shared with the recipe of a copy that is not uniquified,
+ * which keeps this and the frame as they are.
+ */
+export function drawTilt(opts: ResolvedCopyOptions, seed: number): Operation | undefined {
+  if (!opts.distortion || opts.distortionStrength <= 0) return undefined;
+  const rngT = makeRng((seed ^ TILT_RNG_SALT) >>> 0);
+  const nominal = clamp(opts.distortionStrength, 0, 1) * MAX_TILT;
+  const axis = opts.distortionAxis;
+  const draw = () => (rngT() < 0.5 ? -1 : 1) * nominal * (0.7 + 0.3 * rngT());
+  const h = axis === "h" || axis === "both" ? round(draw(), 4) : 0;
+  const v = axis === "v" || axis === "both" ? round(draw(), 4) : 0;
+  return { id: "tilt", params: { h, v } };
+}
+
+/**
+ * Brings the drawn speeds back to a banner that fits the footage's nominal
+ * length. The draw can shorten the footage by a few percent, enough to leave a
+ * banner that ends with the footage hanging past it; every segment's speed is
+ * then scaled by the same factor, down, until the footage is as long as the
+ * banner needs. Nothing else moves and nothing is padded. Speeds are cut to
+ * four decimals downwards so the cut never shortens what was just lengthened.
+ */
+function fitSpeedsToBanner(
+  segments: SpeedSegment[],
+  footageSec: number,
+  introSec: number,
+  banner: ResolvedBanner
+): SpeedSegment[] {
+  const nominal = planTimeline({
+    introSec,
+    mainSec: footageSec,
+    banner: { atSec: banner.atSec, durationSec: banner.info.durationSec, pauseVideo: banner.pauseVideo },
+  });
+  if (!bannerFit(nominal).fits) return segments;
+  const drawn = segments.reduce((sum, seg) => sum + (seg.fraction * footageSec) / seg.speed, 0);
+  // A pausing banner needs the footage to run past its start; a plain one to
+  // reach its end.
+  const needed = banner.pauseVideo ? banner.atSec - introSec + PAUSE_START_MARGIN_SEC : banner.atSec + banner.info.durationSec - introSec;
+  if (drawn >= needed) return segments;
+  const k = drawn / needed;
+  return segments.map((seg) => ({ ...seg, speed: Math.floor(seg.speed * k * 1e4) / 1e4 }));
+}
+
+/** How far past a pausing banner's start the footage is kept, so the pause
+ *  point is never the very last frame. */
+const PAUSE_START_MARGIN_SEC = 0.05;
+
+/**
+ * `footageSec` is the source's duration. It is only read when there is a
+ * banner, to keep one that fits the footage fitting after the speeds are drawn.
+ */
+export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity = 1, footageSec?: number): Recipe {
   const rng = makeRng(seed);
   const s = opts.strength * intensity;
 
@@ -146,15 +208,8 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
   // no other draw, and its size ignores `s`: the slider is an absolute setting,
   // not part of the visual-change budget. It sits before `noise` so the grain
   // stays the last spatial op.
-  if (opts.distortion && opts.distortionStrength > 0) {
-    const rngT = makeRng((seed ^ TILT_RNG_SALT) >>> 0);
-    const nominal = clamp(opts.distortionStrength, 0, 1) * MAX_TILT;
-    const axis = opts.distortionAxis;
-    const draw = () => (rngT() < 0.5 ? -1 : 1) * nominal * (0.7 + 0.3 * rngT());
-    const h = axis === "h" || axis === "both" ? round(draw(), 4) : 0;
-    const v = axis === "v" || axis === "both" ? round(draw(), 4) : 0;
-    video.push({ id: "tilt", params: { h, v } });
-  }
+  const tilt = drawTilt(opts, seed);
+  if (tilt) video.push(tilt);
 
   video.push({ id: "noise", params: { strength: Math.round(dev(rng, "noise", s, true)) } });
 
@@ -171,7 +226,7 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
   const segCount = pick(rng, SEGMENT_COUNTS);
   const weights = Array.from({ length: segCount }, () => 0.5 + rng());
   const weightSum = weights.reduce((a, b) => a + b, 0);
-  const segments = weights.map((w) => ({
+  const drawnSegments = weights.map((w) => ({
     fraction: w / weightSum,
     speed: round(clamp(dev(rng, "speed", s), 0.9, 1.1)),
   }));
@@ -193,6 +248,10 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
   const exportFormat: ExportFormat =
     opts.frame && opts.exportFormat === "original" ? "reels" : opts.exportFormat;
   const frame = drawFrame(opts, exportFormat === "original" ? "reels" : exportFormat, seed);
+  const segments =
+    opts.banner && footageSec !== undefined
+      ? fitSpeedsToBanner(drawnSegments, footageSec, opts.frame?.delaySec ?? 0, opts.banner)
+      : drawnSegments;
 
   return {
     seed,
@@ -202,6 +261,8 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
     identity: opts.identity,
     firstFrame: firstFrameOf(opts, seed, intensity),
     ...(frame ? { frame } : {}),
+    ...(opts.banner ? { banner: opts.banner } : {}),
+    ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
     segments,
     video: [...video, { id: "encode", params: { crf, fps, gop, keyintMin, preset, audioKbps } }],
     audio,

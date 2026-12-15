@@ -160,3 +160,52 @@ test("a payload with no audio stream carries no sample rate", () => {
   });
   expect("audioSampleRate" in info(silent)).toBe(false);
 });
+
+// ── sound that starts after the picture ─────────────────────────────────────
+
+const startTimes = (video: string | undefined, audio: string | undefined): string =>
+  JSON.stringify({
+    streams: [
+      { codec_type: "video", codec_name: "h264", width: "320", height: "240", duration: "5.0", ...(video ? { start_time: video } : {}) },
+      { codec_type: "audio", codec_name: "aac", duration: "4.5", ...(audio ? { start_time: audio } : {}) },
+    ],
+    format: { duration: "5.0" },
+  });
+
+test("states how late the sound starts when it starts after the picture", () => {
+  expect(info(startTimes("0.000000", "0.476009")).audioLagSec).toBeCloseTo(0.476, 3);
+});
+
+test("measures the lateness from the picture's own start, not from zero", () => {
+  expect(info(startTimes("1.400000", "1.876009")).audioLagSec).toBeCloseTo(0.476, 3);
+});
+
+test("says nothing about a sound that starts within AAC priming of the picture", () => {
+  expect("audioLagSec" in info(startTimes("0.000000", "0.046440"))).toBe(false);
+});
+
+test("says nothing about a sound that starts with, or before, the picture", () => {
+  expect("audioLagSec" in info(startTimes("0.000000", "0.000000"))).toBe(false);
+  expect("audioLagSec" in info(startTimes("0.066667", "0.000000"))).toBe(false);
+});
+
+test("says nothing when a stream does not state its start", () => {
+  expect("audioLagSec" in info(startTimes(undefined, "0.5"))).toBe(false);
+  expect("audioLagSec" in info(startTimes("0.0", undefined))).toBe(false);
+});
+
+test("an AV1 stream with no pixel format stated is marked as of unknown depth", () => {
+  const av1 = JSON.stringify({
+    streams: [{ codec_type: "video", codec_name: "av1", width: "1920", height: "1080" }],
+    format: { duration: "2.000000" },
+  });
+  expect(info(av1).color?.depthUnknown).toBe(true);
+});
+
+test("an AV1 stream that states its pixel format is not marked", () => {
+  const av1 = JSON.stringify({
+    streams: [{ codec_type: "video", codec_name: "av1", pix_fmt: "yuv420p10le", width: "1920", height: "1080" }],
+    format: { duration: "2.000000" },
+  });
+  expect(info(av1).color?.depthUnknown).toBeUndefined();
+});

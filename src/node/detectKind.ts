@@ -3,7 +3,7 @@ import { open } from "node:fs/promises";
 import { FFPROBE } from "./ffmpegRun";
 import { longestDuration, parseFfprobeJson } from "./ffprobeJson";
 import type { MediaKind } from "../core/types";
-
+import { MediaFileError, problemOfSystemError } from "./mediaFileError";
 
 /**
  * ISO-BMFF brands that mean "this is a HEIF still", as they appear in the
@@ -31,32 +31,59 @@ const IMAGE_CODECS = new Set(["mjpeg", "png", "webp", "bmp", "tiff", "jpeg2000"]
  */
 const STILL_MAX_DURATION_SEC = 0.5;
 
-function runFfprobe(input: string): Promise<{ code: number; stdout: string; stderr: string }> {
+const STOPPED = "Остановлено.";
+
+function runFfprobe(input: string, signal?: AbortSignal): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error(STOPPED));
     const child = spawn(FFPROBE, [
       "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", input,
     ]);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
+    // Rejects at once: a read of a stuck disk can outlast its SIGKILL.
+    const onAbort = () => { child.kill("SIGKILL"); reject(new Error(STOPPED)); };
+    signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => err.push(d));
-    child.on("error", reject);
-    child.on("close", (code) =>
+    child.on("error", (e) => { signal?.removeEventListener("abort", onAbort); reject(e); });
+    child.on("close", (code) => {
+      signal?.removeEventListener("abort", onAbort);
       resolve({
         code: code ?? -1,
         stdout: Buffer.concat(out).toString(),
         stderr: Buffer.concat(err).toString(),
-      })
+      });
+    });
+  });
+}
+
+/** `promise`, or a rejection as soon as `signal` fires. A handle that arrives
+ *  after that is closed, so nothing is left open. */
+function raceStop<T extends { close(): Promise<void> }>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new Error(STOPPED));
+      promise.then((late) => late.close(), () => {});
+    };
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (err) => { signal.removeEventListener("abort", onAbort); reject(err); }
     );
   });
 }
 
 /** Reads the `ftyp` brands off the head of the file. Returns an empty list when
  *  the file does not start with an ISO-BMFF `ftyp` box (a JPEG, a PNG, ...). */
-async function readFtypBrands(input: string): Promise<string[]> {
+async function readFtypBrands(input: string, signal?: AbortSignal): Promise<string[]> {
   const head = Buffer.alloc(64);
   let read = 0;
-  const handle = await open(input, "r");
+  // Opening a file on a stuck disk blocks and cannot be cancelled, so the wait
+  // for it is what gives up; the open itself ends whenever the disk answers.
+  const opening = open(input, "r");
+  const handle = await (signal ? raceStop(opening, signal) : opening);
   try {
     ({ bytesRead: read } = await handle.read(head, 0, head.length, 0));
   } finally {
@@ -81,25 +108,28 @@ async function readFtypBrands(input: string): Promise<string[]> {
  * that tells the user nothing about what to do. This is checked before probing
  * so that the actionable message is what surfaces.
  */
-export async function detectMediaKind(input: string): Promise<MediaKind> {
+export async function detectMediaKind(input: string, signal?: AbortSignal): Promise<MediaKind> {
   let brands: string[];
   try {
-    brands = await readFtypBrands(input);
+    brands = await readFtypBrands(input, signal);
   } catch (err) {
-    throw new Error(
+    throw new MediaFileError(
+      problemOfSystemError(err),
       `Cannot read ${input}: ${err instanceof Error ? err.message : String(err)}`
     );
   }
   if (brands.some((b) => HEIF_BRANDS.has(b))) {
-    throw new Error(
+    throw new MediaFileError(
+      "heif",
       `${input} is a HEIC/HEIF image, which this build cannot open: the bundled ` +
         `ffmpeg has no HEIF demuxer. Convert it to JPEG or PNG and try again.`
     );
   }
 
-  const { code, stdout, stderr } = await runFfprobe(input);
+  const { code, stdout, stderr } = await runFfprobe(input, signal);
   if (code !== 0) {
-    throw new Error(
+    throw new MediaFileError(
+      "unreadable",
       `Cannot identify ${input}: ffprobe could not read it. ${stderr.trim().slice(-300)}`.trim()
     );
   }
@@ -109,7 +139,7 @@ export async function detectMediaKind(input: string): Promise<MediaKind> {
   const video = streams.find((s) => s.codecType === "video");
   if (!video) {
     if (streams.some((s) => s.codecType === "audio")) return "video";
-    throw new Error(`Cannot identify ${input}: it contains no video or image stream.`);
+    throw new MediaFileError("no-media", `Cannot identify ${input}: it contains no video or image stream.`);
   }
   if (streams.some((s) => s.codecType === "audio")) return "video";
   if (!IMAGE_CODECS.has(video.codecName)) return "video";

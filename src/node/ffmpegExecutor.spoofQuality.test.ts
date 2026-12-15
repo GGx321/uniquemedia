@@ -58,15 +58,23 @@ let clean: string;
 let control: string;
 const exec = new FfmpegExecutor();
 
-/** Sizes of every packet of the first stream of `type`, in file order. */
+/** Sizes of every packet of the first stream of `type`, in file order. JSON, not CSV:
+ *  the CSV writer's row shape for packets differs between ffprobe versions. */
 function packetSizes(file: string, type: "v" | "a"): number[] {
   const r = spawnSync(
     FFPROBE,
-    ["-v", "error", "-select_streams", type, "-show_entries", "packet=size", "-of", "csv=p=0", file],
+    ["-v", "error", "-select_streams", type, "-show_entries", "packet=size", "-of", "json", file],
     { encoding: "utf8" }
   );
   expect(r.status).toBe(0);
-  return r.stdout.trim().split("\n").map(Number);
+  const parsed: unknown = JSON.parse(r.stdout);
+  const packets = typeof parsed === "object" && parsed !== null && "packets" in parsed ? parsed.packets : undefined;
+  if (!Array.isArray(packets)) throw new Error("ffprobe printed no packets array");
+  return packets.map((p: unknown) => {
+    const size = typeof p === "object" && p !== null && "size" in p ? Number(p.size) : NaN;
+    if (!Number.isFinite(size)) throw new Error("a packet states no size");
+    return size;
+  });
 }
 
 /** `r` with only the encode step's params replaced; every other step is kept as is. */

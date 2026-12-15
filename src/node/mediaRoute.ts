@@ -1,8 +1,12 @@
 import { FfmpegExecutor } from "./ffmpegExecutor";
+import { MAX_FRAME_DELAY_SEC } from "../core/limits";
 import { PhotoExecutor } from "./photoExecutor";
 import { detectMediaKind } from "./detectKind";
 import { uniquify } from "../core/pipeline";
 import { sampleRecipe } from "../core/sampler";
+import { plainPhotoRecipe, plainRecipe } from "../core/passthrough";
+import { footageSec, sampleMoments } from "../core/timeline";
+import { resolveBanner } from "./banner";
 import { samplePhotoRecipe } from "../core/photo/sampler";
 import type { RenderExecutor } from "../core/executor";
 import { shouldPreserveEdges } from "../core/photo/edges";
@@ -13,6 +17,7 @@ import type {
   ExportFormat,
   FirstFrameMode,
   IdentityMode,
+  MediaInfo,
   MediaKind,
   Recipe,
   ResolvedCopyOptions,
@@ -21,6 +26,7 @@ import type {
   VerifyResult,
 } from "../core/types";
 import type {
+  ResolvedBanner,
   ResolvedCover,
   ResolvedFirstFrame,
 } from "../core/types";
@@ -32,7 +38,8 @@ import type { PhotoRecipe, ResolvedEdge, ResolvedPhotoOptions } from "../core/ph
  * executors satisfy it, so the host never has to ask whether a method is there.
  */
 export interface MediaBackend<R> extends RenderExecutor<R> {
-  extractThumbnail(input: string): Promise<string>;
+  /** `atSec` is where a clip is read; a still has no time and ignores it. */
+  extractThumbnail(input: string, atSec?: number): Promise<string>;
   cancel(): void;
   warmup(): Promise<void>;
   /** Required here, optional on `RenderExecutor`: a host backend owns real
@@ -64,7 +71,7 @@ export interface VideoRoute {
    *  of `firstFrame: "photo"` is probed and its edge mode decided here, the
    *  same way a photo batch's is, before the sampler ever sees it. */
   stills: PhotoBackend;
-  sampleRecipe: (opts: ResolvedCopyOptions, seed: number, intensity: number) => Recipe;
+  sampleRecipe: (opts: ResolvedCopyOptions, seed: number, intensity: number, footageSec?: number) => Recipe;
   framesPerCopy: number;
   outputExtension: ".mp4";
   defaultExportFormat: ExportFormat;
@@ -88,7 +95,8 @@ export type MediaRoute = VideoRoute | PhotoRoute;
 export interface RouteCopyResult {
   index: number;
   outputPath: string;
-  verify: VerifyResult;
+  /** Absent for a copy that was not verified (see `UniquifyConfig.skipVerification`). */
+  verify?: VerifyResult;
 }
 
 export interface RouteBatchConfig {
@@ -114,6 +122,11 @@ export interface RouteBatchConfig {
   onCopyDone?: (result: RouteCopyResult) => void;
   /** The inter-copy check after the last copy, as `done` of `total` settled. */
   onPostPass?: (done: number, total: number) => void;
+  /** What belongs to the whole batch, resolved once by `resolveBatchShared` and
+   *  reused for every file; absent, this call resolves it itself. */
+  shared?: BatchShared;
+  /** The source's probe when the host has made it already (see `UniquifyConfig.info`). */
+  info?: MediaInfo;
 }
 
 /** A still is a single frame; asking for more would compare it against itself. */
@@ -250,10 +263,11 @@ export function resolveFirstFrameMode(
 export async function resolveEdge(
   executor: PhotoBackend,
   input: string,
-  mode: EdgeMode
+  mode: EdgeMode,
+  signal?: AbortSignal
 ): Promise<ResolvedEdge> {
   const preserve =
-    mode === "auto" ? shouldPreserveEdges((await executor.extractGrayFrames(input, 1))[0]) : mode === "fit";
+    mode === "auto" ? shouldPreserveEdges((await executor.extractGrayFrames(input, 1, undefined, signal))[0]) : mode === "fit";
   if (!preserve) return { mode: "crop" };
   return { mode: "fit", padColor: await executor.sampleEdgeColor(input) };
 }
@@ -296,7 +310,8 @@ export async function assertStillCover(coverPath: string): Promise<void> {
 async function resolveCover(
   stills: PhotoBackend,
   coverPath: string | null | undefined,
-  edgeMode: EdgeMode
+  edgeMode: EdgeMode,
+  signal?: AbortSignal
 ): Promise<ResolvedCover> {
   if (!coverPath) {
     throw new Error(
@@ -305,8 +320,8 @@ async function resolveCover(
     );
   }
   await assertStillCover(coverPath);
-  const info = await stills.probe(coverPath);
-  const edge = await resolveEdge(stills, coverPath, edgeMode);
+  const info = await stills.probe(coverPath, signal);
+  const edge = await resolveEdge(stills, coverPath, edgeMode, signal);
   return { path: coverPath, edge, info };
 }
 
@@ -320,17 +335,76 @@ async function resolveCover(
  * unknown string would otherwise fall through `!== "photo"` and ship as off.
  */
 async function resolveFirstFrame(
-  route: VideoRoute,
-  opts: StartOptions
+  stills: PhotoBackend,
+  opts: StartOptions,
+  signal?: AbortSignal
 ): Promise<ResolvedFirstFrame> {
   const mode = resolveFirstFrameMode(opts.firstFrame, "off");
   if (mode !== "photo") return { mode };
-  return { mode, cover: await resolveCover(route.stills, opts.coverPath, opts.edgeMode) };
+  return { mode, cover: await resolveCover(stills, opts.coverPath, opts.edgeMode, signal) };
+}
+
+/** The longest frame-mode delay taken: past a minute the copy is mostly background. */
+export { MAX_FRAME_DELAY_SEC };
+
+/** Absent means 1. Parsed, not trusted: it arrives from a form. */
+export function resolveVideoVolume(requested: unknown): number | undefined {
+  if (requested === undefined) return undefined;
+  if (typeof requested !== "number" || !(requested >= 0 && requested <= 1)) {
+    throw new Error("Громкость видео — от 0 до 100%.");
+  }
+  return requested;
+}
+
+/** Absent means 0: no delay. */
+export function resolveFrameDelay(requested: unknown): number {
+  if (requested === undefined) return 0;
+  if (typeof requested !== "number" || !Number.isFinite(requested) || requested < 0 || requested > MAX_FRAME_DELAY_SEC) {
+    throw new Error(`Задержка видео в рамке — от 0 до ${MAX_FRAME_DELAY_SEC} секунд.`);
+  }
+  return requested;
+}
+
+/**
+ * Everything of a video batch that is the BATCH's and not a file's: the cover,
+ * the banner, the background list and the numbers. Resolved once, before the
+ * first render, so a banner that cannot be read or a missing pack fails the
+ * whole batch up front instead of once per file.
+ */
+export interface BatchShared {
+  firstFrame: ResolvedFirstFrame;
+  banner?: ResolvedBanner;
+  /** Present when frame mode is on. */
+  backgrounds?: string[];
+  videoVolume?: number;
+  frameDelaySec: number;
+}
+
+export async function resolveBatchShared(
+  opts: StartOptions,
+  backends: Backends,
+  framePackDir?: string,
+  signal?: AbortSignal
+): Promise<BatchShared> {
+  const videoVolume = resolveVideoVolume(opts.videoVolume);
+  const frameDelaySec = resolveFrameDelay(opts.frameDelaySec);
+  const firstFrame = await resolveFirstFrame(backends.photo, opts, signal);
+  const banner = opts.banner ? await resolveBanner(opts.banner, (p) => backends.video.probe(p, signal), signal) : undefined;
+  const backgrounds = opts.frame
+    ? await listFrameBackgrounds(framePackDir ?? DEFAULT_FRAME_PACK_DIR)
+    : undefined;
+  return {
+    firstFrame,
+    ...(banner ? { banner } : {}),
+    ...(backgrounds ? { backgrounds } : {}),
+    ...(videoVolume !== undefined ? { videoVolume } : {}),
+    frameDelaySec,
+  };
 }
 
 /** Decides the route from what is inside the file, never from its extension. */
-export async function routeForInput(input: string, backends: Backends): Promise<MediaRoute> {
-  return routeForKind(await detectMediaKind(input), backends);
+export async function routeForInput(input: string, backends: Backends, signal?: AbortSignal): Promise<MediaRoute> {
+  return routeForKind(await detectMediaKind(input, signal), backends);
 }
 
 export function outputName(stem: string, index: number, route: MediaRoute): string {
@@ -362,6 +436,9 @@ export async function uniquifyRoute(
       firstFrame: _firstFrame,
       coverPath: _coverPath,
       frame: _frame,
+      frameDelaySec: _frameDelaySec,
+      videoVolume: _videoVolume,
+      banner: _banner,
       distortion: _distortion,
       distortionAxis: _distortionAxis,
       distortionStrength: _distortionStrength,
@@ -369,30 +446,61 @@ export async function uniquifyRoute(
     } = opts;
     const photoOpts: ResolvedPhotoOptions = {
       ...rest,
-      edge: await resolveEdge(route.executor, input, edgeMode),
+      edge: await resolveEdge(route.executor, input, edgeMode, config.signal),
     };
+    const plain = opts.uniquify === false;
     return uniquify<PhotoRecipe, ResolvedPhotoOptions>(input, photoOpts, route.executor, count, {
       ...shared,
-      sampleRecipe: route.sampleRecipe,
+      sampleRecipe: plain ? (o, seed) => plainPhotoRecipe(o, seed) : route.sampleRecipe,
+      skipVerification: plain,
     });
   }
   // `firstFrame` and `coverPath` are replaced by the resolved form, as a
   // still's `edgeMode` is above: the sampler gets numbers, and a request the
   // cover cannot honour is refused here, before a frame is rendered.
-  const { firstFrame: _firstFrame, coverPath: _coverPath, frame, ...rest } = opts;
+  const {
+    firstFrame: _firstFrame,
+    coverPath: _coverPath,
+    frame,
+    frameDelaySec: _frameDelaySec,
+    videoVolume: _videoVolume,
+    banner: _banner,
+    ...rest
+  } = opts;
+  const resolved =
+    config.shared ??
+    (await resolveBatchShared(opts, { video: route.executor, photo: route.stills }, config.framePackDir, config.signal));
   const videoOpts: ResolvedCopyOptions = {
     ...rest,
     keepTrendAudio: opts.keepTrendAudio ?? false,
     distortion: opts.distortion ?? false,
-    distortionAxis: opts.distortionAxis ?? "h",
+    distortionAxis: resolveTiltAxis(opts.distortionAxis, "h"),
     distortionStrength: opts.distortionStrength ?? 0,
-    firstFrame: await resolveFirstFrame(route, opts),
-    ...(frame
-      ? { frame: { backgrounds: await listFrameBackgrounds(config.framePackDir ?? DEFAULT_FRAME_PACK_DIR) } }
+    firstFrame: resolved.firstFrame,
+    ...(resolved.banner ? { banner: resolved.banner } : {}),
+    ...(resolved.videoVolume !== undefined ? { videoVolume: resolved.videoVolume } : {}),
+    ...(frame && resolved.backgrounds
+      ? {
+          frame: {
+            backgrounds: resolved.backgrounds,
+            ...(resolved.frameDelaySec > 0 ? { delaySec: resolved.frameDelaySec } : {}),
+          },
+        }
       : {}),
   };
+  const info = config.info ?? (await route.executor.probe(input, config.signal));
+  if (opts.uniquify === false) {
+    return uniquify<Recipe, ResolvedCopyOptions>(input, videoOpts, route.executor, count, {
+      ...shared,
+      info,
+      sampleRecipe: (o, seed) => plainRecipe(o, info, seed),
+      skipVerification: true,
+    });
+  }
   return uniquify<Recipe, ResolvedCopyOptions>(input, videoOpts, route.executor, count, {
     ...shared,
-    sampleRecipe: route.sampleRecipe,
+    info,
+    sampleRecipe: (o, seed, intensity) => route.sampleRecipe(o, seed, intensity, footageSec(info)),
+    sampleTimes: sampleMoments,
   });
 }

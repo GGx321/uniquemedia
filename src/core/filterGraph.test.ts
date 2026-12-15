@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect, describe } from "bun:test";
 import { buildArgs } from "./filterGraph";
 import { sourceToBt709 } from "./colour";
 import type { MediaInfo, Recipe } from "./types";
@@ -266,4 +266,25 @@ test("a tilt op with no lean leaves the graph exactly as it is without the op", 
     video: [{ id: "tilt", params: { h: 0, v: 0 } }, ...recipe.video],
   };
   expect(buildArgs(withZero, info)).toEqual(buildArgs(recipe, info));
+});
+
+describe("sound that starts after the picture", () => {
+  const rec: Recipe = {
+    seed: 1, intensity: 1, exportFormat: "original", keepTrendAudio: false, identity: "engine",
+    firstFrame: { mode: "off" }, segments: [{ fraction: 1, speed: 1 }], video: [], audio: [],
+  };
+  const graphOf = (info: MediaInfo): string => {
+    const args = buildArgs(rec, info);
+    return args[args.indexOf("-filter_complex") + 1];
+  };
+  const base: MediaInfo = { kind: "video", durationSec: 5, width: 320, height: 240, hasAudio: true };
+
+  test("pads the sound's head with the lateness, before it is cut into segments", () => {
+    expect(graphOf({ ...base, audioLagSec: 0.476 })).toContain("[0:a]adelay=476:all=1,asetpts=PTS-STARTPTS,asplit=1[a0]");
+  });
+
+  test("a sound with no lateness stated keeps the graph it always had", () => {
+    expect(graphOf(base)).toContain("[0:a]asplit=1[a0]");
+    expect(graphOf(base)).not.toContain("adelay");
+  });
 });

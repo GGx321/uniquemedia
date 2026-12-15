@@ -6,7 +6,8 @@ import type { DeviceProfile } from "./deviceProfile";
  * engine runs under Electron (spawn), a Node server, or ffmpeg.wasm.
  */
 export interface RenderExecutor<R = Recipe> {
-  probe(input: string): Promise<MediaInfo>;
+  /** `signal` stops a read that hangs (a stuck network disk): Stop reaches it. */
+  probe(input: string, signal?: AbortSignal): Promise<MediaInfo>;
   render(
     input: string,
     info: MediaInfo,
@@ -14,8 +15,12 @@ export interface RenderExecutor<R = Recipe> {
     output: string,
     onProgress?: (fraction: number) => void
   ): Promise<void>;
-  /** Returns `count` evenly-spaced frames as 64x64 grayscale buffers (4096 bytes each). */
-  extractGrayFrames(input: string, count: number): Promise<Uint8Array[]>;
+  /**
+   * Returns `count` evenly-spaced frames as 64x64 grayscale buffers (4096 bytes
+   * each). With `timesSec` the frames are read at exactly those seconds instead
+   * (one per entry), for a copy whose length is not its footage's.
+   */
+  extractGrayFrames(input: string, count: number, timesSec?: number[], signal?: AbortSignal): Promise<Uint8Array[]>;
   /**
    * Gives an already-rendered file the identity the batch asked for. Called for
    * EVERY shipped render, whatever the mode: the executor alone knows what a

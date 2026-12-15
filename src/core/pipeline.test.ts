@@ -52,7 +52,7 @@ test("produces the requested number of copies", async () => {
     sampleRecipe,
   });
   expect(res.length).toBe(3);
-  expect(res.every((r) => r.verify.passed)).toBe(true);
+  expect(res.every((r) => r.verify?.passed)).toBe(true);
 });
 
 test("auto-strengthens intensity when a copy is too similar", async () => {
@@ -68,7 +68,7 @@ test("auto-strengthens intensity when a copy is too similar", async () => {
   // 3 attempts + 1 re-render of best (so disk matches reported metric)
   expect(intensities.length).toBe(4);
   expect(intensities[1]).toBeGreaterThan(intensities[0]);
-  expect(res[0].verify.passed).toBe(false); // gave up, shipped best with warning
+  expect(res[0].verify?.passed).toBe(false); // gave up, shipped best with warning
 });
 
 test("asks config.sampleRecipe for an escalating seed and intensity on every retry", async () => {

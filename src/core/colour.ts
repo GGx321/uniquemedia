@@ -75,6 +75,11 @@ function bitDepth(pixFmt: string): number {
   return m ? Number(m[1]) : 8;
 }
 
+/** An AV1 stream whose pixel format the probe did not state: its depth is
+ *  unknown and 10-bit AV1 is common, so it is converted rather than taken for
+ *  8-bit. The conversion is harmless on 8-bit. */
+const depthUnknown = (color: VideoColor): boolean => color.pixFmt === "" && color.depthUnknown === true;
+
 const isRgb = (pixFmt: string): boolean => /rgb|bgr|gbr|pal8/.test(pixFmt);
 
 interface Reading {
@@ -137,6 +142,7 @@ export function sourceToBt709(info: MediaInfo, zscale: boolean): string | null {
     curve709 &&
     r.range === "tv" &&
     bitDepth(color.pixFmt) <= 8 &&
+    !depthUnknown(color) &&
     !isRgb(color.pixFmt);
   if (already) return null;
 

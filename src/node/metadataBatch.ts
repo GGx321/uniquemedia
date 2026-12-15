@@ -1,8 +1,8 @@
-import { lstatSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
 import { sampleDeviceProfile } from "../core/deviceProfile";
 import { passthroughPhotoRecipe, passthroughRecipe } from "../core/passthrough";
 import { assertDurationAllowed } from "../core/util";
+import { createOutputNamer } from "./outputNames";
+import { runPool } from "./pool";
 import { routeForInput, type Backends, type MediaRoute } from "./mediaRoute";
 import type { MediaKind, MetaOptions } from "../core/types";
 
@@ -29,13 +29,6 @@ export interface MetaBatchConfig {
   routeFor?: (input: string) => Promise<MediaRoute>;
 }
 
-/** macOS volumes are case-insensitive, so two names differing only in case are
- *  one file there; comparing lower-cased is safe on the case-sensitive ones too
- *  (it can only rename a file that did not strictly need it). APFS also folds
- *  the NFC and NFD spellings of a name into one, so the key is normalised
- *  first, before lower-casing. */
-const keyOf = (path: string): string => resolve(path).normalize("NFC").toLowerCase();
-
 /**
  * Re-renders every input once, 1:1, with a new identity: the picture and the
  * sound go through our encoder untouched (see `passthroughRecipe`), then the
@@ -51,31 +44,8 @@ export async function rewriteMetadataBatch(
   backends: Backends,
   config: MetaBatchConfig
 ): Promise<MetaFileDone[]> {
-  const routeFor = config.routeFor ?? ((input: string) => routeForInput(input, backends));
-  // Three guards against writing over something that is not ours to replace.
-  // Every source of the batch is reserved up front (a later input already
-  // sitting at `<outDir>/<stem>.mp4` would be overwritten before it is read),
-  // by a lower-cased resolved path because macOS volumes are case-insensitive.
-  // A name an earlier file of this batch took is reserved too. And a path that
-  // exists on disk is skipped (lstat, so a dangling symlink counts: ffmpeg
-  // would write through it and discard would delete the user's link): that is an unrelated file or a previous run's
-  // output, and it also catches a source the string key misses (a symlinked
-  // folder, an NFC/NFD spelling). So a rerun lands on `_2`, never on the old file.
-  const taken = new Set(inputs.map(keyOf));
-
-  /** Synchronous on purpose: no await between the check and the add, so two
-   *  workers can never be handed the same name. */
-  function claimOutput(input: string, extension: string): string {
-    const stem = basename(input, extname(input));
-    for (let n = 1; ; n++) {
-      const candidate = join(config.outDir, n === 1 ? `${stem}${extension}` : `${stem}_${n}${extension}`);
-      const key = keyOf(candidate);
-      if (!taken.has(key) && lstatSync(candidate, { throwIfNoEntry: false }) === undefined) {
-        taken.add(key);
-        return candidate;
-      }
-    }
-  }
+  const routeFor = config.routeFor ?? ((input: string) => routeForInput(input, backends, config.signal));
+  const claimOutput = createOutputNamer(config.outDir, inputs);
 
   async function processFile(index: number): Promise<MetaFileDone | null> {
     const input = inputs[index];
@@ -84,7 +54,7 @@ export async function rewriteMetadataBatch(
     let claimed: { route: MediaRoute; output: string } | null = null;
     try {
       const route = await routeFor(input);
-      const info = await route.executor.probe(input);
+      const info = await route.executor.probe(input, config.signal);
       assertDurationAllowed(info);
       // Stop can land during the probe; nothing is claimed or rendered then.
       if (config.signal?.aborted) return null;
@@ -124,20 +94,13 @@ export async function rewriteMetadataBatch(
   }
 
   const results: MetaFileDone[] = [];
-  let next = 0;
-  async function worker(): Promise<void> {
-    while (true) {
-      if (config.signal?.aborted) return;
-      const index = next++;
-      if (index >= inputs.length) return;
-      const done = await processFile(index);
-      if (done) {
-        results.push(done);
-        config.onFileDone?.(done);
-      }
+  await runPool(inputs.length, config.concurrency ?? 1, async (index) => {
+    if (config.signal?.aborted) return;
+    const done = await processFile(index);
+    if (done) {
+      results.push(done);
+      config.onFileDone?.(done);
     }
-  }
-  const concurrency = Math.max(1, config.concurrency ?? 1);
-  await Promise.all(Array.from({ length: Math.min(concurrency, inputs.length) }, () => worker()));
+  });
   return results.sort((a, b) => a.index - b.index);
 }

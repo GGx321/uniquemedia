@@ -51,7 +51,7 @@ test("drives an executor whose recipe type is not the video Recipe", async () =>
   });
 
   expect(res.length).toBe(1);
-  expect(res[0].verify.passed).toBe(true);
+  expect(res[0].verify?.passed).toBe(true);
   // The recipe the pipeline handed to the executor is the one config.sampleRecipe built.
   expect(exec.rendered).toEqual([{ tag: "tag-1" }]);
   expect(res[0].recipe).toEqual({ tag: "tag-1" });

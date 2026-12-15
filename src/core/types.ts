@@ -8,6 +8,10 @@ export interface MediaInfo {
   width: number;
   height: number;
   hasAudio: boolean; // false for photos
+  /** The picture's own length, when its stream states one. `durationSec` is the
+   *  container's, which the sound often outlasts; anything that places the
+   *  picture in time reads `footageSec(info)`, never this directly. */
+  pictureSec?: number;
   /** How a video's numbers are to be read, as its stream states it. Set by
    *  the video probe; absent on a still and on an info built by hand, which
    *  the graph reads as BT.709, limited range, 8-bit — the form it ships. */
@@ -21,6 +25,16 @@ export interface MediaInfo {
    *  hand. The graph never resamples, so the output AAC keeps this rate, and the
    *  `iphone` identity writes it as the movie timescale the way CapCut does. */
   audioSampleRate?: number;
+  /** The first audio stream's channel count, when the probe states it. Mixing
+   *  two sounds needs it: a mono one is spread over both sides at full level
+   *  instead of the 3 dB lower ffmpeg's own upmix gives. */
+  audioChannels?: number;
+  /** How long after the picture the first audio stream starts, in seconds, when
+   *  it starts more than `AUDIO_LAG_MIN_SEC` late. Absent for sound that starts
+   *  with the picture (or early, or within AAC priming), so a clip like that
+   *  keeps the graph it always had. The graph pads the sound's head with it;
+   *  without it a track that starts at 0.5 s would play 0.5 s early. */
+  audioLagSec?: number;
 }
 
 /**
@@ -30,6 +44,9 @@ export interface MediaInfo {
  * itself often carries no colour tags at all.
  */
 export interface VideoColor {
+  /** True when the probe could not state the pixel format of a codec that is
+   *  often 10-bit (AV1: ffprobe 7 on macOS reports none). Absent otherwise. */
+  depthUnknown?: boolean;
   pixFmt: string;
   space: string;
   transfer: string;
@@ -133,10 +150,48 @@ export interface UniquifyOptions {
 
 /** Options shared by photo and video. */
 export interface PhotoCopyOptions extends UniquifyOptions {
+  /**
+   * «Уникализация». Absent means on. Off, nothing is drawn to make the copy
+   * differ: no filters, no speed changes, no mirror, and no distance check —
+   * `strength`, `allowMirror` and `targetDistance` are not read. What the user
+   * asked for by name (banner, frame, first frame, distortion, format,
+   * identity) still applies.
+   */
+  uniquify?: boolean;
   strength: number; // visual-change multiplier, ~0.5..1.5, default 1.0
   exportFormat: ExportFormat;
   allowMirror: boolean;
   edgeMode: EdgeMode;
+}
+
+/** A clip laid over the finished picture: what the user chooses about it. */
+export interface BannerOptions {
+  path: string;
+  /** When it appears, in seconds from the start of the FINISHED copy (frame
+   *  mode's delay counts). */
+  atSec: number;
+  /** Loudness of the banner's own sound, 0..1. */
+  volume: number;
+  /** Hold the footage — picture and sound — while the banner is on screen; the
+   *  copy is longer by the banner's length then. */
+  pauseVideo: boolean;
+}
+
+/**
+ * How the part of a banner that is not the banner is taken away. `alpha`: the
+ * file has transparency; `decoder` names the decoder that reads it when
+ * ffmpeg's default one would drop it. `chroma`: a flat backdrop of `color`
+ * (`0xRRGGBB`) is keyed out. `opaque`: neither, the frame is laid as it is.
+ */
+export type BannerKey =
+  | { mode: "alpha"; decoder: "libvpx-vp9" | "libvpx" | null }
+  | { mode: "chroma"; color: string }
+  | { mode: "opaque" };
+
+/** The banner with everything only its file can tell. */
+export interface ResolvedBanner extends BannerOptions {
+  info: MediaInfo;
+  key: BannerKey;
 }
 
 export interface CopyOptions extends PhotoCopyOptions {
@@ -152,6 +207,15 @@ export interface CopyOptions extends PhotoCopyOptions {
   coverPath: string | null;
   /** Put each copy in a frame over a nature background. */
   frame: boolean;
+  /** Frame mode only: seconds the background is shown alone before the footage
+   *  fades in. The footage starts from its first frame then, so the copy is
+   *  longer by this much. Absent means 0: no delay and no fade. */
+  frameDelaySec?: number;
+  /** Video only: the footage's own loudness over the whole copy, 0..1.
+   *  Absent means 1. The banner's sound is not affected by it. */
+  videoVolume?: number;
+  /** Video only: a promo clip laid over the copy. Absent or null means none. */
+  banner?: BannerOptions | null;
   /** Video only: lean every copy in perspective («distortion»). Off leaves the
    *  recipe exactly as it is without the mode. */
   distortion: boolean;
@@ -186,8 +250,10 @@ export type ResolvedFirstFrame =
  * function of numbers that never opens a file, and a mode that still needs a
  * file read cannot reach it by mistake.
  */
-export interface ResolvedCopyOptions extends Omit<CopyOptions, "firstFrame" | "coverPath" | "frame"> {
+export interface ResolvedCopyOptions
+  extends Omit<CopyOptions, "firstFrame" | "coverPath" | "frame" | "frameDelaySec" | "banner"> {
   firstFrame: ResolvedFirstFrame;
+  banner?: ResolvedBanner;
   /** Present when the copies go "in a frame": the pack the sampler draws each
    *  copy's background from. Absent means frame mode is off. */
   frame?: ResolvedFrame;
@@ -196,6 +262,8 @@ export interface ResolvedCopyOptions extends Omit<CopyOptions, "firstFrame" | "c
 /** The background images frame mode draws from, listed where the files are. */
 export interface ResolvedFrame {
   backgrounds: string[];
+  /** See `CopyOptions.frameDelaySec`; absent means 0. */
+  delaySec?: number;
 }
 
 /**
@@ -213,6 +281,8 @@ export interface FrameSpec {
    *  format, whose picture has no 9:16 shape to be cropped to); false when it
    *  was already cropped to the canvas and just fills the box. */
   fit: boolean;
+  /** Seconds of background alone before the footage fades in. Absent: none. */
+  delaySec?: number;
 }
 
 /**
@@ -228,6 +298,9 @@ export type StartOptions = PhotoCopyOptions & {
   coverPath?: string | null;
   /** Video only: put each copy in a frame over a nature background. */
   frame?: boolean;
+  frameDelaySec?: number;
+  videoVolume?: number;
+  banner?: BannerOptions | null;
   /** Video only: the distortion mode. Optional like the flags above; the video
    *  path resolves an absence to off, axis `h`, strength 0. */
   distortion?: boolean;
@@ -277,6 +350,11 @@ export interface Recipe {
   /** Frame mode: set only when the mode is on. Drawn per copy on an rng of its
    *  own, so the rest of the recipe is what it is with the mode off. */
   frame?: FrameSpec;
+  /** Set only when there is one, like `frame`: a recipe without it renders
+   *  with exactly the arguments it always had. */
+  banner?: ResolvedBanner;
+  /** Set only when it is not 1, for the same reason. */
+  videoVolume?: number;
   segments: SpeedSegment[];
   video: Operation[];
   audio: Operation[];

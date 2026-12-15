@@ -1,0 +1,19 @@
+import { MAX_INPUT_VIDEO_SEC } from "./util";
+
+/**
+ * Limits the form and the host both hold: the field stops where the host would
+ * refuse, so nothing is accepted on screen and turned away after the folder
+ * has been chosen.
+ */
+
+/** Longest wait before the footage in frame mode. */
+export const MAX_FRAME_DELAY_SEC = 60;
+
+/** Copies of one file; more than this is a typo, not a plan. */
+export const MAX_COPIES = 1000;
+
+/** Files times copies in one batch; a queue past this is cards nobody scrolls. */
+export const MAX_BATCH_COPIES = 2000;
+
+/** Latest start of a banner: the longest accepted video plus the longest delay. */
+export const MAX_BANNER_START_SEC = MAX_INPUT_VIDEO_SEC + MAX_FRAME_DELAY_SEC;

@@ -87,12 +87,12 @@ test("light zoom-crop pipeline passes PDQ target 45 within a few attempts", asyn
   expect(result.recipe.video.some((o) => o.id === "lumashift")).toBe(false);
 
   // Must pass target 45 within maxAttempts.
-  expect(result.verify.passed).toBe(true);
-  expect(result.verify.minDistance).toBeGreaterThanOrEqual(45);
+  expect(result.verify?.passed).toBe(true);
+  expect(result.verify?.minDistance).toBeGreaterThanOrEqual(45);
 
   // Report for empirical verification: should converge in 1-2 attempts.
   console.log(
-    `[light-crop] PDQ minDistance=${result.verify.minDistance} intensity=${result.recipe.intensity} ` +
+    `[light-crop] PDQ minDistance=${result.verify?.minDistance} intensity=${result.recipe.intensity} ` +
     `(zoom=${result.recipe.video.find((o) => o.id === "zoomcrop")?.params.zoomPct}%)`
   );
 });

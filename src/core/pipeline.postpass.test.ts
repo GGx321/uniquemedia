@@ -427,7 +427,7 @@ test("a regeneration that lands below the target is strengthened and retried lik
     outputPath,
     sampleRecipe,
   });
-  expect(res[1].verify.passed).toBe(true);
+  expect(res[1].verify?.passed).toBe(true);
   expect(res[1].recipe.intensity).toBeGreaterThan(1);
   expect(exec.disk.get(outputPath(1))?.intensity).toBe(res[1].recipe.intensity);
 });

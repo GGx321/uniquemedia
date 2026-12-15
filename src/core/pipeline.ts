@@ -4,7 +4,8 @@ import { verifyCopy } from "./verification";
 import { hammingDistance } from "./pdq/hamming";
 import { assertDurationAllowed } from "./util";
 import type { RenderExecutor } from "./executor";
-import type { UniquifyOptions, VerifyResult } from "./types";
+import type { SampleMoments } from "./timeline";
+import type { MediaInfo, UniquifyOptions, VerifyResult } from "./types";
 
 /** `R` is deliberately not defaulted to the video `Recipe`: a bare `CopyResult`
  *  on the photo path would silently claim a video recipe, and the mismatch
@@ -14,6 +15,12 @@ export interface CopyResult<R> {
   index: number;
   outputPath: string;
   recipe: R;
+  /** Absent when the batch ran with `skipVerification`: nothing was measured. */
+  verify?: VerifyResult;
+}
+
+/** A copy that was measured: what the retry loop compares. */
+interface VerifiedCopy<R> extends CopyResult<R> {
   verify: VerifyResult;
 }
 
@@ -36,6 +43,24 @@ export interface UniquifyConfig<R, O extends UniquifyOptions> {
    * makes it required, so the omission cannot happen there again.
    */
   nowMs?: number;
+  /**
+   * Render each copy once and ship it: no distance check, no retry with a
+   * stronger recipe, no inter-copy pass. For a batch whose copies are not meant
+   * to differ from their source, where a distance would be a meaningless target.
+   * The results then carry no `verify`.
+   */
+  skipVerification?: boolean;
+  /** The source's probe, when the host has already made it: saves a second ffprobe per file. */
+  info?: MediaInfo;
+  /**
+   * Where to read the frames that are compared, `count` of them. Without it the
+   * copy is read at the same fractions of its length as the original is. A copy
+   * that is longer than its footage (a delay, a pause) needs it, or the two
+   * would be compared at different moments; `sourceSec` is for a host that
+   * moves the footage moments themselves (away from a banner), so the original
+   * is read at them too.
+   */
+  sampleTimes?: (recipe: R, info: MediaInfo, count: number) => SampleMoments | undefined;
   outputPath?: (index: number) => string;
   onProgress?: (index: number, attempt: number, fraction: number) => void;
   /**
@@ -125,9 +150,29 @@ export async function uniquify<R, O extends UniquifyOptions>(
 
   const staging = stagingOf(executor);
 
-  const info = await executor.probe(input);
+  const info = config.info ?? (await executor.probe(input, config.signal));
   assertDurationAllowed(info);
-  const originalHashes = hashFrames(await executor.extractGrayFrames(input, framesPerCopy));
+  const originalHashes = config.skipVerification
+    ? []
+    : hashFrames(await executor.extractGrayFrames(input, framesPerCopy, undefined, config.signal));
+
+  /** The copy's frames, at the moments the host named, or at the default ones when it names none. */
+  const framesOf = (path: string, moments: SampleMoments | undefined, count: number): Promise<Uint8Array[]> =>
+    moments ? executor.extractGrayFrames(path, count, moments.copySec, config.signal) : executor.extractGrayFrames(path, count, undefined, config.signal);
+
+  /** The original's hashes at the moments a recipe names, once per distinct set:
+   *  most copies of a batch name the same ones. */
+  const referenceByMoments = new Map<string, Promise<Uint8Array[]>>();
+  const referenceFor = async (moments: SampleMoments | undefined, count: number): Promise<Uint8Array[]> => {
+    if (!moments?.sourceSec) return originalHashes;
+    const key = moments.sourceSec.map((t) => t.toFixed(3)).join(",");
+    let hashes = referenceByMoments.get(key);
+    if (!hashes) {
+      hashes = executor.extractGrayFrames(input, count, moments.sourceSec, config.signal).then(hashFrames);
+      referenceByMoments.set(key, hashes);
+    }
+    return hashes;
+  };
 
   /**
    * Gives a file that is finished being rendered the identity the batch asked
@@ -168,7 +213,8 @@ export async function uniquify<R, O extends UniquifyOptions>(
   ): Promise<CopyResult<R> | null> {
     let seed = seedStart;
     let intensity = 1;
-    let best: CopyResult<R> | null = null;
+    let best: VerifiedCopy<R> | null = null;
+    let unmeasured: CopyResult<R> | null = null;
     let lastRecipe: R | null = null;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -184,10 +230,22 @@ export async function uniquify<R, O extends UniquifyOptions>(
       }
       lastRecipe = recipe;
 
-      const copyHashes = hashFrames(await executor.extractGrayFrames(out, framesPerCopy));
-      const verify = verifyCopy(originalHashes, copyHashes, opts.targetDistance);
+      if (config.skipVerification) {
+        unmeasured = { index: i, outputPath: out, recipe };
+        break;
+      }
+      let verify: ReturnType<typeof verifyCopy>;
+      try {
+        const moments = config.sampleTimes?.(recipe, info, framesPerCopy);
+        const copyHashes = hashFrames(await framesOf(out, moments, framesPerCopy));
+        verify = verifyCopy(await referenceFor(moments, framesPerCopy), copyHashes, opts.targetDistance);
+      } catch (err) {
+        // Stop reaches the check's reads too: a clean exit, like a killed render.
+        if (config.signal?.aborted) break;
+        throw err;
+      }
 
-      const candidate: CopyResult<R> = { index: i, outputPath: out, recipe, verify };
+      const candidate: VerifiedCopy<R> = { index: i, outputPath: out, recipe, verify };
       if (!best || verify.minDistance > best.verify.minDistance) best = candidate;
 
       if (verify.passed) {
@@ -203,6 +261,12 @@ export async function uniquify<R, O extends UniquifyOptions>(
       // to Math.imul would change every rendered copy, so it must not be
       // "fixed" here. See the pinned sequence in pipeline.test.ts.
       seed = (seed * 1103515245 + 12345) >>> 0;
+    }
+
+    if (unmeasured) {
+      if (config.signal?.aborted) return null;
+      await applyIdentity(i, out);
+      return unmeasured;
     }
 
     // Don't ship a half-done copy on cancel; also guards best being null if
@@ -229,12 +293,22 @@ export async function uniquify<R, O extends UniquifyOptions>(
   const concurrency = Math.max(1, config.concurrency ?? 1);
   const results: CopyResult<R>[] = [];
   let nextIndex = 0;
+  // The first failure: the workers still rendering are let finish and are
+  // reported, and no new copy starts. Rejecting at once left their renders
+  // running and their files arriving after the batch had already failed.
+  const failures: unknown[] = [];
   async function worker() {
     while (true) {
-      if (config.signal?.aborted) return;
+      if (config.signal?.aborted || failures.length > 0) return;
       const i = nextIndex++;
       if (i >= count) return;
-      const r = await processCopy(i);
+      let r: CopyResult<R> | null;
+      try {
+        r = await processCopy(i);
+      } catch (error) {
+        failures.push(error);
+        return;
+      }
       if (r) {
         results.push(r);
         config.onCopyDone?.(r);
@@ -244,6 +318,7 @@ export async function uniquify<R, O extends UniquifyOptions>(
   await Promise.all(
     Array.from({ length: Math.min(concurrency, count) }, () => worker())
   );
+  if (failures.length > 0) throw failures[0];
   results.sort((a, b) => a.index - b.index);
 
   // Inter-copy uniqueness post-pass: parallel workers may have produced copies
@@ -252,16 +327,16 @@ export async function uniquify<R, O extends UniquifyOptions>(
   // hash per copy and regenerate any copy that is too close to an earlier
   // accepted copy — then check the regeneration the same way, because a fresh
   // draw can land on a collision of its own.
-  if (count > 1 && !config.signal?.aborted) {
+  if (count > 1 && !config.skipVerification && !config.signal?.aborted) {
     const total = results.length;
     config.onPostPass?.(0, total);
     // One frame per copy — the SAME one frame for every signature, whether it
     // was taken before or after a regeneration. Frame 0 of `framesPerCopy`
     // sits at a different timestamp than frame 0 of 1, and comparing the two
     // would compare different pictures.
-    const signatureOf = async (path: string): Promise<Uint8Array> =>
-      computePdqHash((await executor.extractGrayFrames(path, 1))[0]);
-    const sigs: Uint8Array[] = await Promise.all(results.map((r) => signatureOf(r.outputPath)));
+    const signatureOf = async (path: string, recipe: R): Promise<Uint8Array> =>
+      computePdqHash((await framesOf(path, config.sampleTimes?.(recipe, info, 1), 1))[0]);
+    const sigs: Uint8Array[] = await Promise.all(results.map((r) => signatureOf(r.outputPath, r.recipe)));
     config.onPostPass?.(1, total); // copy 0 is the reference: settled by definition
 
     const collides = (i: number): boolean => {
@@ -316,8 +391,10 @@ export async function uniquify<R, O extends UniquifyOptions>(
           break outer;
         }
         results[i] = { ...fresh, outputPath: final };
-        sigs[i] = await signatureOf(final);
+        // Before the read below, which Stop can abort: the file is in place, and
+        // its card must not be left «rendering».
         config.onCopyDone?.(results[i]);
+        sigs[i] = await signatureOf(final, results[i].recipe);
       }
       config.onPostPass?.(i + 1, total);
     }

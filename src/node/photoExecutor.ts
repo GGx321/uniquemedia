@@ -1,47 +1,19 @@
 import { spawn } from "node:child_process";
+import { MediaFileError } from "./mediaFileError";
 import { rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
-import ffmpegPath from "ffmpeg-static";
-import { FFPROBE } from "./ffmpegRun";
 import { exiftool } from "exiftool-vendored";
 import { buildPhotoArgs } from "../core/photo/filterGraph";
 import { edgePadColor } from "../core/photo/edges";
 import { parseFfprobeJson } from "./ffprobeJson";
+import { FFMPEG, FFPROBE, runBinary } from "./ffmpegRun";
 import type { RenderExecutor } from "../core/executor";
 import type { IdentityMode, MediaInfo } from "../core/types";
 import type { PhotoRecipe } from "../core/photo/types";
 import type { DeviceProfile } from "../core/deviceProfile";
 
-/** `ffmpeg-static` resolves to null when it ships no binary for the running
- *  platform, so this is a real failure mode rather than a type technicality —
- *  see the known missing arm64 ffprobe under bun. Failing here names the cause;
- *  casting the null away would surface it later as an unreadable spawn error. */
-function resolveBinary(path: string | null, pkg: string): string {
-  if (!path) throw new Error(`${pkg} resolved no binary for this platform.`);
-  // Electron cannot execute a binary from inside the asar archive.
-  return path.replace("app.asar", "app.asar.unpacked");
-}
-
-const FFMPEG = resolveBinary(ffmpegPath, "ffmpeg-static");
-
 const GRAY_FRAME_BYTES = 64 * 64;
 const RGB_FRAME_BYTES = 64 * 64 * 3;
-
-function run(bin: string, args: string[]): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args);
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    child.stdout.on("data", (d) => out.push(d));
-    child.stderr.on("data", (d) => err.push(d));
-    child.on("error", reject);
-    child.on("close", (code) =>
-      code === 0
-        ? resolve(Buffer.concat(out))
-        : reject(new Error(`${bin} exited ${code}: ${Buffer.concat(err).toString().slice(-500)}`))
-    );
-  });
-}
 
 /** "2026-06-05T13:06:22-0800" -> EXIF's own date form plus its offset form.
  *  Throws rather than guessing: a half-parsed timestamp would silently write a
@@ -113,13 +85,13 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
    * reports a nominal 0.04s (one frame at 25fps), which is an artefact of the
    * demuxer and not a property of the image.
    */
-  async probe(input: string): Promise<MediaInfo> {
+  async probe(input: string, signal?: AbortSignal): Promise<MediaInfo> {
     let stdout: string;
     try {
       stdout = (
-        await run(FFPROBE, [
+        await runBinary(FFPROBE, [
           "-v", "error", "-print_format", "json", "-show_streams", input,
-        ])
+        ], signal)
       ).toString();
     } catch (err) {
       throw new Error(
@@ -128,7 +100,7 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
     }
     const video = parseFfprobeJson(stdout).streams.find((s) => s.codecType === "video");
     if (!video || video.width === null || video.height === null) {
-      throw new Error(`Cannot probe ${input}: no image stream with usable dimensions.`);
+      throw new MediaFileError("no-image", `Cannot probe ${input}: no image stream with usable dimensions.`);
     }
     return {
       kind: "photo",
@@ -182,11 +154,11 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
    * anything extra. `count` is kept only to satisfy `RenderExecutor`; configure
    * the pipeline with `framesPerCopy: 1` so the two agree.
    */
-  async extractGrayFrames(input: string, _count: number): Promise<Uint8Array[]> {
-    const buf = await run(FFMPEG, [
+  async extractGrayFrames(input: string, _count: number, _timesSec?: number[], signal?: AbortSignal): Promise<Uint8Array[]> {
+    const buf = await runBinary(FFMPEG, [
       "-i", input, "-frames:v", "1",
       "-vf", "scale=64:64,format=gray", "-f", "rawvideo", "-",
-    ]);
+    ], signal);
     if (buf.length < GRAY_FRAME_BYTES) {
       throw new Error(
         `extractGrayFrames: expected ${GRAY_FRAME_BYTES} bytes from ${input}, got ${buf.length}`
@@ -205,7 +177,7 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
    * the background and turned a pure-black border into a dark olive one.
    */
   async sampleEdgeColor(input: string): Promise<string> {
-    const buf = await run(FFMPEG, [
+    const buf = await runBinary(FFMPEG, [
       "-i", input, "-frames:v", "1",
       "-vf", "scale=64:64,format=rgb24", "-f", "rawvideo", "-",
     ]);
@@ -218,7 +190,7 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
   }
 
   async extractThumbnail(input: string): Promise<string> {
-    const buf = await run(FFMPEG, [
+    const buf = await runBinary(FFMPEG, [
       "-i", input, "-frames:v", "1",
       "-vf", "scale=-2:180", "-f", "image2pipe", "-vcodec", "mjpeg", "-",
     ]);
@@ -235,8 +207,8 @@ export class PhotoExecutor implements RenderExecutor<PhotoRecipe> {
    */
   async warmup(): Promise<void> {
     await Promise.allSettled([
-      run(FFMPEG, ["-version"]),
-      run(FFPROBE, ["-version"]),
+      runBinary(FFMPEG, ["-version"]),
+      runBinary(FFPROBE, ["-version"]),
     ]);
   }
 

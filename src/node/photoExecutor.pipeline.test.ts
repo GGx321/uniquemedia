@@ -57,7 +57,7 @@ beforeAll(async () => {
   }
 
   console.log(
-    `[photo-e2e] target=${TARGET} vsOriginal=${results.map((r) => r.verify.minDistance).join(",")} ` +
+    `[photo-e2e] target=${TARGET} vsOriginal=${results.map((r) => r.verify?.minDistance).join(",")} ` +
       `intensity=${results.map((r) => Number(r.recipe.intensity.toFixed(2))).join(",")} ` +
       `interCopy=${interCopy.join(",")}`
   );
@@ -71,8 +71,8 @@ test("produces the requested number of copies", () => {
 
 test("every copy clears the PDQ target against the original", () => {
   for (const r of results) {
-    expect(r.verify.passed).toBe(true);
-    expect(r.verify.minDistance).toBeGreaterThanOrEqual(TARGET);
+    expect(r.verify?.passed).toBe(true);
+    expect(r.verify?.minDistance).toBeGreaterThanOrEqual(TARGET);
   }
 });
 
@@ -99,7 +99,7 @@ test("every copy is a decodable JPEG at the source size", async () => {
 test("the pipeline verifies each copy on exactly one frame", () => {
   // `framesPerCopy: 1` and the executor's single-frame contract must agree, or
   // verification silently compares a frame that was never rendered.
-  for (const r of results) expect(r.verify.perFrame.length).toBe(1);
+  for (const r of results) expect(r.verify?.perFrame.length).toBe(1);
 });
 
 test("each copy carries its own recipe", () => {

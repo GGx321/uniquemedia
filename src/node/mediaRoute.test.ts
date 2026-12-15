@@ -15,6 +15,7 @@ import {
   type MediaBackend,
   type PhotoBackend,
   type PhotoRoute,
+  type VideoRoute,
 } from "./mediaRoute";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { PhotoExecutor } from "./photoExecutor";
@@ -223,7 +224,7 @@ test("uniquifyRoute reports the verification result of every copy", async () => 
     outputPath: (i) => outputName("still", i, route),
   });
   expect(results.map((r) => r.index)).toEqual([0, 1]);
-  expect(results.every((r) => r.verify.passed)).toBe(true);
+  expect(results.every((r) => r.verify?.passed)).toBe(true);
 });
 
 test("the host's clock is what dates the spoofed capture of every copy", async () => {
@@ -432,6 +433,26 @@ test("a start payload carrying distortion reaches the video sampler", async () =
   const tilt = video.rendered[0].video.find((o) => o.id === "tilt");
   expect(Number(tilt?.params.h)).not.toBe(0);
   expect(Number(tilt?.params.v)).not.toBe(0);
+});
+
+test("the speed rescale is told the picture's length, not the container's", async () => {
+  const { backends } = fakeBackends();
+  const real = routeForKind("video", backends);
+  if (real.kind !== "video") throw new Error("expected a video route");
+  const seen: Array<number | undefined> = [];
+  const route: VideoRoute = {
+    ...real,
+    sampleRecipe: (o, seed, intensity, footageSec) => {
+      seen.push(footageSec);
+      return real.sampleRecipe(o, seed, intensity, footageSec);
+    },
+  };
+  const info: MediaInfo = { kind: "video", durationSec: 3.1, pictureSec: 3, width: 320, height: 240, hasAudio: true };
+  await uniquifyRoute(route, "SOURCE", opts, 1, {
+    seedBase: 1, nowMs: NOW, info, outputPath: (i) => outputName("clip", i, route),
+  });
+  expect(seen.length).toBeGreaterThan(0);
+  for (const sec of seen) expect(sec).toBe(3);
 });
 
 test("a still never carries the distortion fields into its options", async () => {

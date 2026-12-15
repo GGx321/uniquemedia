@@ -1,6 +1,15 @@
 import { JPEG_QUALITIES } from "./photo/presets";
 import type { PhotoRecipe } from "./photo/types";
-import type { IdentityMode, MediaInfo, Recipe } from "./types";
+import { drawFrame, drawTilt } from "./sampler";
+import type {
+  ExportFormat,
+  FirstFrame,
+  IdentityMode,
+  MediaInfo,
+  Operation,
+  Recipe,
+  ResolvedCopyOptions,
+} from "./types";
 
 /** What a clip with no stated rate is encoded at: the rate most phones shoot. */
 const FALLBACK_FPS = 30;
@@ -59,4 +68,42 @@ export function passthroughPhotoRecipe(seed: number): PhotoRecipe {
     // `-q:v` counts down: the smallest value is the best quality.
     encode: { quality: Math.min(...JPEG_QUALITIES), subsampling: "420" },
   };
+}
+
+/**
+ * The recipe of a copy with «Уникализация» off: it is the 1:1 recipe above, so
+ * nothing is drawn to make the copy differ — no filter, no speed change, no EQ,
+ * no mirror — plus what the user asked for by name: the format, the frame (the
+ * same draw as a uniquified copy gets, its delay included), the first frame, the
+ * distortion (same draw), the banner and the volume.
+ *
+ * A cover is laid as it is: its recipe is the still's 1:1 one, so it carries no
+ * uniquifying operation either. The format `original` becomes reels in frame
+ * mode, as the sampler does, because the frame has a canvas to sit on.
+ */
+export function plainRecipe(opts: ResolvedCopyOptions, info: MediaInfo, seed: number): Recipe {
+  const base = passthroughRecipe(info, opts.identity, seed);
+  const exportFormat: ExportFormat = opts.frame && opts.exportFormat === "original" ? "reels" : opts.exportFormat;
+  const frame = drawFrame(opts, exportFormat === "original" ? "reels" : exportFormat, seed);
+  const tilt = drawTilt(opts, seed);
+  const ff = opts.firstFrame;
+  const firstFrame: FirstFrame =
+    ff.mode === "photo"
+      ? { mode: "photo", path: ff.cover.path, info: ff.cover.info, recipe: passthroughPhotoRecipe(seed) }
+      : { mode: ff.mode };
+  const encode: Operation[] = base.video;
+  return {
+    ...base,
+    exportFormat,
+    firstFrame,
+    ...(frame ? { frame } : {}),
+    ...(opts.banner ? { banner: opts.banner } : {}),
+    ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
+    video: tilt ? [tilt, ...encode] : encode,
+  };
+}
+
+/** The still counterpart: the 1:1 recipe in the format the user chose. */
+export function plainPhotoRecipe(opts: { exportFormat: ExportFormat }, seed: number): PhotoRecipe {
+  return { ...passthroughPhotoRecipe(seed), exportFormat: opts.exportFormat };
 }

@@ -57,10 +57,10 @@ async function main() {
 
   process.stdout.write("\n");
   for (const r of results) {
-    const tag = r.verify.passed ? "OK " : "WARN";
-    console.log(`[${tag}] copy ${r.index + 1}: distance=${r.verify.minDistance} -> ${r.outputPath}`);
+    const tag = r.verify?.passed ? "OK " : "WARN";
+    console.log(`[${tag}] copy ${r.index + 1}: distance=${r.verify?.minDistance} -> ${r.outputPath}`);
   }
-  const passed = results.filter((r) => r.verify.passed).length;
+  const passed = results.filter((r) => r.verify?.passed).length;
   console.log(`done: ${passed}/${results.length} passed target ${opts.targetDistance}`);
 }
 

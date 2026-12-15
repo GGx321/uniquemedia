@@ -138,8 +138,8 @@ beforeAll(async () => {
       const info = await exec.probe(r.outputPath);
       perCopy.push({
         index: r.index,
-        distance: r.verify.minDistance,
-        passed: r.verify.passed,
+        distance: r.verify?.minDistance ?? -1,
+        passed: r.verify?.passed ?? false,
         width: info.width,
         height: info.height,
         backgroundMean: background(g).mean,
