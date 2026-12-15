@@ -14,7 +14,7 @@ import { mkdir, readdir, rename, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ffmpegPathRaw from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import ffprobeStatic from "@ffprobe-installer/ffprobe";
 import { z } from "zod";
 
 // ---------------------------------------------------------------------------
@@ -62,7 +62,7 @@ function resolveBinary(p: string | null, pkg: string): string {
 }
 
 const FFMPEG_BIN = resolveBinary(ffmpegPathRaw, "ffmpeg-static");
-const FFPROBE_BIN = resolveBinary(ffprobeStatic.path, "ffprobe-static");
+const FFPROBE_BIN = resolveBinary(ffprobeStatic.path, "@ffprobe-installer/ffprobe");
 
 // ---------------------------------------------------------------------------
 // Small utilities

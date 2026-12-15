@@ -31,6 +31,7 @@
     "dist:studio:win:e2e": "bun run build:studio:e2e && electron-builder --config electron-builder.studio.yml --win dir -c.directories.output=release-studio/e2e -c.appId=com.uniquemedia.studio.e2e -c.productName=\"Studio E2E\" -c.extraMetadata.name=uniquemedia-studio-e2e -c.extraMetadata.productName=\"Studio E2E\""
   },
   "dependencies": {
+    "@ffprobe-installer/ffprobe": "2.1.2",
     "@fontsource-variable/bricolage-grotesque": "^5.2.10",
     "@fontsource-variable/hanken-grotesk": "^5.2.8",
     "@fontsource-variable/martian-mono": "^5.2.7",
@@ -38,7 +39,6 @@
     "@jsquash/png": "3.1.1",
     "exiftool-vendored": "^36.0.0",
     "ffmpeg-static": "^5.2.0",
-    "ffprobe-static": "^3.1.0",
     "onnxruntime-web": "1.30.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
@@ -51,7 +51,6 @@
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
     "@types/bun": "^1.4.2",
-    "@types/ffprobe-static": "^2.0.3",
     "@types/node": "^25.9.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
@@ -64,5 +63,5 @@
     "vite": "^8.0.16",
     "zod": "^4.6.5"
   },
-  "trustedDependencies": ["electron", "ffmpeg-static", "ffprobe-static"]
+  "trustedDependencies": ["electron", "ffmpeg-static", "@ffprobe-installer/darwin-arm64", "@ffprobe-installer/darwin-x64", "@ffprobe-installer/linux-x64"]
 }

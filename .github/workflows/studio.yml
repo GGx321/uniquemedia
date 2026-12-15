@@ -153,7 +153,7 @@ jobs:
           const { accessSync, constants } = require("node:fs");
           const mode = process.platform === "win32" ? constants.F_OK : constants.X_OK;
           let failed = false;
-          for (const [name, path] of [["ffmpeg-static", require("ffmpeg-static")], ["ffprobe-static", require("ffprobe-static").path]]) {
+          for (const [name, path] of [["ffmpeg-static", require("ffmpeg-static")], ["@ffprobe-installer/ffprobe", require("@ffprobe-installer/ffprobe").path]]) {
             try { if (!path) throw new Error("no binary for this platform"); accessSync(path, mode); console.log(`${name}: ${path}`); }
             catch (e) { console.log(`::error::${name} binary missing or not executable: ${path} (${e.message})`); failed = true; }
           }
@@ -523,7 +523,7 @@ jobs:
   # failure must turn the run red to be noticed. One OS is enough for a
   # version-drift check; ubuntu-latest, not macOS, to keep minutes down (this
   # repo is private, and macOS runners bill at roughly 10x). ffmpeg-static
-  # ships a linux-x64 binary and ffprobe-static bundles one, so nothing here
+  # ships a linux-x64 binary and @ffprobe-installer/ffprobe installs one, so nothing here
   # needs macOS specifically; the binary-presence check step is duplicated
   # from the `build` job above (GitHub Actions has no step-level reuse within
   # one workflow file) as a guard against a bad linux-x64 postinstall. No
@@ -560,7 +560,7 @@ jobs:
           const { accessSync, constants } = require("node:fs");
           const mode = process.platform === "win32" ? constants.F_OK : constants.X_OK;
           let failed = false;
-          for (const [name, path] of [["ffmpeg-static", require("ffmpeg-static")], ["ffprobe-static", require("ffprobe-static").path]]) {
+          for (const [name, path] of [["ffmpeg-static", require("ffmpeg-static")], ["@ffprobe-installer/ffprobe", require("@ffprobe-installer/ffprobe").path]]) {
             try { if (!path) throw new Error("no binary for this platform"); accessSync(path, mode); console.log(`${name}: ${path}`); }
             catch (e) { console.log(`::error::${name} binary missing or not executable: ${path} (${e.message})`); failed = true; }
           }

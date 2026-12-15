@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { PhotoExecutor } from "./photoExecutor";
 import { makeTestClip, makeTestPhoto } from "./testClip";
@@ -27,7 +27,6 @@ import type { MediaInfo, Recipe, ResolvedCopyOptions, ResolvedCover } from "../c
  */
 
 const FFMPEG = (ffmpegPath as string).replace("app.asar", "app.asar.unpacked");
-const FFPROBE = ffprobeStatic.path;
 
 /** The source rate `makeTestClip` encodes at. */
 const SOURCE_FPS = 15;

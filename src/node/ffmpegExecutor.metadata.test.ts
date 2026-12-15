@@ -8,7 +8,7 @@ import { makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
 import { sampleDeviceProfile } from "../core/deviceProfile";
 import type { DeviceProfile } from "../core/deviceProfile";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 
 /**
  * The `iphone` video identity replicates a real iPhone clip that was re-exported
@@ -18,7 +18,6 @@ import ffprobeStatic from "ffprobe-static";
  * whole pass for real and read it back with ffprobe and the bundled exiftool.
  */
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 const EXIFTOOL = resolve(import.meta.dir, "../../node_modules/exiftool-vendored.pl/bin/exiftool");
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;

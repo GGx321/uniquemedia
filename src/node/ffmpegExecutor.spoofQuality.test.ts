@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { makeTestClip } from "./testClip";
 import type { MediaInfo, Recipe } from "../core/types";
@@ -27,7 +27,6 @@ import type { MediaInfo, Recipe } from "../core/types";
  * match and could not prove anything here.
  */
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 
 const info: MediaInfo = { kind: "video", durationSec: 2, width: 320, height: 240, hasAudio: true };
 

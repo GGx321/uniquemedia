@@ -4,13 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { makeTestClip } from "./testClip";
 import { buildArgs } from "../core/filterGraph";
 import type { MediaInfo, Recipe } from "../core/types";
 
 const FFMPEG = ffmpegPath as string;
-const FFPROBE = ffprobeStatic.path;
 
 // makeTestClip is a fixed 2s 320x240 clip with audio.
 const info: MediaInfo = { kind: "video", durationSec: 2, width: 320, height: 240, hasAudio: true };

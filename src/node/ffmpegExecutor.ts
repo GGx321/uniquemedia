@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { buildArgs } from "../core/filterGraph";
 import { sourceToBt709 } from "../core/colour";
 import { parseFfprobeJson, type ProbeResult } from "./ffprobeJson";
@@ -14,7 +14,6 @@ import { capcutArtworkJson, capcutVideoId } from "./capcutMark";
 import { markAppleContainer, matchAppleMoovLayout, scrubMovSignature, stampMovCreationTimes } from "./movSignature";
 
 const FFMPEG = (ffmpegPath as string).replace("app.asar", "app.asar.unpacked");
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 
 function run(bin: string, args: string[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {

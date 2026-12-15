@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { makeHighEntropyClip, makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
@@ -52,7 +52,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 /** Average bitrate of the first video stream, in kbit/s, as ffprobe reports it. */
 function videoBitrateKbps(file: string): number {
   const r = spawnSync(
-    ffprobeStatic.path,
+    FFPROBE,
     ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=bit_rate",
      "-of", "default=nw=1:nk=1", file],
     { encoding: "utf8" }

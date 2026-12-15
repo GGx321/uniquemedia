@@ -60,7 +60,7 @@ function presence(all: Set<string>, wanted: string[]): Record<string, boolean> {
 
 function ffprobePath(): string | null {
   try {
-    const p = require("ffprobe-static") as { path?: string };
+    const p = require("@ffprobe-installer/ffprobe") as { path?: string };
     return p.path && existsSync(p.path) ? p.path : null;
   } catch {
     return null;
@@ -121,7 +121,7 @@ async function main() {
       return {
         duration: Number(j.format?.duration ?? Number.NaN),
         frames: Number(j.streams?.[0]?.nb_read_frames ?? Number.NaN),
-        via: "ffprobe-static",
+        via: "@ffprobe-installer/ffprobe",
       };
     }
     const r = await ff(["-i", file, "-map", "0:v:0", "-f", "null", "-"]);
@@ -265,7 +265,7 @@ async function main() {
     arch: process.arch,
     bun: Bun.version,
     ffmpegPath: FFMPEG,
-    ffprobe: probe ? "ffprobe-static" : "unavailable (ffmpeg -f null fallback)",
+    ffprobe: probe ? "@ffprobe-installer/ffprobe" : "unavailable (ffmpeg -f null fallback)",
     versionLine,
     license: licenseText,
     isGpl,

@@ -28,11 +28,12 @@ files:
   # or asarUnpack) is 3b.6's decision, not made here.
   - studio/assets/stickers/*.apng
   - studio/assets/stickers/catalog.json
-  # ffprobe-static (every platform's binary, ~335 MB unpacked) and exiftool are
-  # `dependencies` for the uniquifier's sake; nothing in studio/ uses them yet.
+  # @ffprobe-installer (this platform's ffprobe, ~18 MB) and exiftool are
+  # `dependencies` for the uniquifier's sake; nothing in studio/ uses them yet
+  # (Studio has no ffprobe at run time; only its tests probe).
   # Drop the exclusions (and restore their asarUnpack entries, as in
   # electron-builder.yml) when Studio starts to.
-  - "!node_modules/ffprobe-static{,/**/*}"
+  - "!node_modules/@ffprobe-installer{,/**/*}"
   - "!node_modules/exiftool-vendored*{,/**/*}"
   # onnxruntime-web (T7b, the face gate) ships dist/ for every build target
   # (plain/jsep/asyncify/jspi WASM, webgl, webgpu, the "all" and "wasm"

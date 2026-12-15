@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import ffprobeStatic from "ffprobe-static";
+import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import { z } from "zod";
 import { ffmpegPath } from "../../node/ffmpegBinary";
 
@@ -59,9 +59,9 @@ const ProbedSchema = z.looseObject({
 export type ProbedStream = z.infer<typeof ProbedStreamSchema>;
 export type Probed = z.infer<typeof ProbedSchema>;
 
-/** ffprobe (test-only, 4.4) as JSON, parsed and checked, with the given `-show_entries`-style extra args. */
+/** ffprobe (test-only) as JSON, parsed and checked, with the given `-show_entries`-style extra args. */
 export async function probeJson(path: string, extra: readonly string[]): Promise<Probed> {
-  const r = await runBinary(ffprobeStatic.path, ["-v", "error", "-of", "json", ...extra, path]);
+  const r = await runBinary(ffprobeInstaller.path, ["-v", "error", "-of", "json", ...extra, path]);
   if (r.code !== 0) throw new Error(`ffprobe exited ${r.code}: ${r.stderr}`);
   return ProbedSchema.parse(JSON.parse(new TextDecoder().decode(r.stdout)));
 }
@@ -81,9 +81,9 @@ export async function videoFrames(path: string): Promise<number> {
   return Number(p.streams[0]?.nb_read_frames);
 }
 
-/** Every video frame's timestamp in ms (ffprobe 4.4 has no `pts_time`; `best_effort_timestamp_time` is the one to read). */
+/** Every video frame's timestamp in ms (the 4.4 build on macOS has no `pts_time`; `best_effort_timestamp_time` is the one that every platform's build has). */
 export async function frameTimesMs(path: string): Promise<number[]> {
-  const r = await runBinary(ffprobeStatic.path, ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", path]);
+  const r = await runBinary(ffprobeInstaller.path, ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", path]);
   return new TextDecoder()
     .decode(r.stdout)
     .split("\n")

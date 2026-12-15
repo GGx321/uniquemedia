@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { longestDuration, parseFfprobeJson } from "./ffprobeJson";
 import type { MediaKind } from "../core/types";
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 
 /**
  * ISO-BMFF brands that mean "this is a HEIF still", as they appear in the

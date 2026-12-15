@@ -8,7 +8,7 @@ import { capcutArtworkJson, capcutVideoId } from "./capcutMark";
 import { makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
 import { sampleDeviceProfile } from "../core/deviceProfile";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 
 /**
  * The optional CapCut mark adds a `com.apple.quicktime.artwork` Keys entry to
@@ -19,7 +19,6 @@ import ffprobeStatic from "ffprobe-static";
  * box order and that the byte patches survived.
  */
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 const EXIFTOOL = resolve(import.meta.dir, "../../node_modules/exiftool-vendored.pl/bin/exiftool");
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const NOW_MS = 1_748_000_000_000;

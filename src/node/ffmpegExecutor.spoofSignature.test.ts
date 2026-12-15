@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
@@ -24,7 +24,6 @@ import type { ResolvedCopyOptions } from "../core/types";
  */
 
 const FFMPEG = (ffmpegPath as string).replace("app.asar", "app.asar.unpacked");
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 
 const SEED = 42;
 const NOW_MS = 1_748_000_000_000; // fixed for determinism

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { exiftool } from "exiftool-vendored";
 import { buildPhotoArgs } from "../core/photo/filterGraph";
 import { edgePadColor } from "../core/photo/edges";
@@ -23,7 +23,6 @@ function resolveBinary(path: string | null, pkg: string): string {
 }
 
 const FFMPEG = resolveBinary(ffmpegPath, "ffmpeg-static");
-const FFPROBE = resolveBinary(ffprobeStatic.path, "ffprobe-static");
 
 const GRAY_FRAME_BYTES = 64 * 64;
 const RGB_FRAME_BYTES = 64 * 64 * 3;

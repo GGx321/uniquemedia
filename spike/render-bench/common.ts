@@ -8,7 +8,7 @@ import { ffmpegPath } from "../../studio/node/ffmpegBinary";
 
 const require = createRequire(import.meta.url);
 export const FFMPEG = ffmpegPath();
-export const FFPROBE: string = require("ffprobe-static").path;
+export const FFPROBE: string = require("@ffprobe-installer/ffprobe").path;
 
 export const ROOT = resolve(import.meta.dir, "../..");
 export const CACHE = join(ROOT, ".cache", "render-bench");

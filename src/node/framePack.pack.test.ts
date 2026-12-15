@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { DEFAULT_FRAME_PACK_DIR, listFrameBackgrounds } from "./framePack";
 
 /**
@@ -11,7 +11,6 @@ import { DEFAULT_FRAME_PACK_DIR, listFrameBackgrounds } from "./framePack";
  * redistribute and the right shape for the canvas.
  */
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 const MAX_FILE_BYTES = 400 * 1024;
 const FREE_LICENCE = /^CC0\b/i;

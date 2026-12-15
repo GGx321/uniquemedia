@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
-import ffprobeStatic from "ffprobe-static";
+import { FFPROBE } from "./ffmpegRun";
 import { matchAppleMoovLayout } from "./movSignature";
 
 /**
@@ -15,7 +15,6 @@ import { matchAppleMoovLayout } from "./movSignature";
  * production walker is not its own judge.
  */
 
-const FFPROBE = ffprobeStatic.path.replace("app.asar", "app.asar.unpacked");
 const ARTWORK = JSON.stringify({ data: { videoId: "abc", os: "mac" }, source_type: "vicut" });
 
 interface Box {
