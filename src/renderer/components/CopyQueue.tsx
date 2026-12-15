@@ -5,7 +5,7 @@ export function CopyQueue({
   copies,
   onOpen,
   onReveal,
-  emptyHint = "Очередь пуста — перетащите видео и нажмите «Уникализировать».",
+  emptyHint = "Очередь пуста — добавьте файлы и запустите обработку.",
 }: {
   copies: UiCopy[];
   onOpen: (path: string) => void;

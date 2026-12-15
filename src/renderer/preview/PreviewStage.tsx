@@ -1,0 +1,159 @@
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { TimelineState } from "../../core/timeline";
+import type { PreviewLook } from "./previewLook";
+
+export interface Scene {
+  look: PreviewLook;
+  /** The source's own size, which the rotation and the zoom are done in. */
+  src: { width: number; height: number };
+  state: TimelineState;
+  mainUrl: string;
+  bannerUrl: string | null;
+  /** Frame 0 of the copy: black, or the cover's picture. */
+  firstFrame: { kind: "black" } | { kind: "cover"; src: string } | null;
+  main: RefObject<HTMLVideoElement | null>;
+  banner: RefObject<HTMLVideoElement | null>;
+}
+
+const px = (n: number): string => `${Number(n.toFixed(3))}px`;
+
+/**
+ * A tilted layer's silhouette is anti-aliased where it meets the canvas clip,
+ * which draws a dark hairline round the picture. Growing the silhouette by a
+ * pixel and a half (about its centre, after the tilt) puts its edge outside the
+ * clip; the picture moves by at most that much at the very edge.
+ */
+const OVERSCAN_PX = 1.5;
+function overscan(f: { w: number; h: number }): string {
+  const sx = 1 + (2 * OVERSCAN_PX) / f.w;
+  const sy = 1 + (2 * OVERSCAN_PX) / f.h;
+  return `translate(${px(f.w / 2)},${px(f.h / 2)}) scale(${sx},${sy}) translate(${px(-f.w / 2)},${px(-f.h / 2)})`;
+}
+
+/** The width of an element, followed. */
+function useWidth(): [RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+/**
+ * The output frame with its layers in the order the render stacks them:
+ * background, footage in its box (opacity is the fade), banner, first frame.
+ * Everything inside is laid out in OUTPUT pixels and scaled as one piece to
+ * the room the stage has, so the numbers of the recipe can be used as they
+ * are. The stage keeps the output's shape and takes the most it can.
+ */
+export function PreviewStage({
+  aspect,
+  scene,
+  onClick,
+  children,
+}: {
+  aspect: number;
+  scene: Scene | null;
+  onClick?: () => void;
+  children?: ReactNode;
+}) {
+  const [ref, width] = useWidth();
+  const out = scene?.look.out;
+  const k = out && width > 0 ? width / out.w : 0;
+  return (
+    <div
+      ref={ref}
+      className={`pv-stage${scene ? " is-live" : ""}`}
+      style={{ aspectRatio: String(aspect), width: `min(100cqw, ${Math.round(aspect * 10000) / 100}cqh)` }}
+      onClick={scene ? onClick : undefined}
+    >
+      <span className="crop-mark tl" aria-hidden />
+      <span className="crop-mark tr" aria-hidden />
+      <span className="crop-mark bl" aria-hidden />
+      <span className="crop-mark br" aria-hidden />
+      {scene && out && (
+        <div
+          className="pv-world"
+          style={{ width: px(out.w), height: px(out.h), transform: `scale(${k})`, visibility: k > 0 ? "visible" : "hidden" }}
+        >
+          <Layers scene={scene} />
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Layers({ scene }: { scene: Scene }) {
+  const { look, src, state } = scene;
+  const { place, canvas, scale, frame, fit } = look;
+  return (
+    <>
+      {look.background && <img className="pv-bg" src={`./frame-backgrounds/${look.background}`} alt="" draggable={false} />}
+      <div
+        className="pv-footage"
+        style={{ left: px(place.x), top: px(place.y), width: px(place.w), height: px(place.h), opacity: state.mainOpacity }}
+      >
+        <div className="pv-canvas" style={{ width: px(canvas.w), height: px(canvas.h), transform: `scale(${scale.x},${scale.y})` }}>
+          <div className="pv-flip" style={{ transform: look.mirror ? "scaleX(-1)" : undefined }}>
+            <div
+              className="pv-tilt"
+              style={{
+                width: px(frame.w),
+                height: px(frame.h),
+                transform: `translate(${px(fit.x)},${px(fit.y)}) scale(${fit.s})${look.tilt ? ` ${overscan(frame)} ${look.tilt}` : ""}`,
+              }}
+            >
+              <div
+                className="pv-rot"
+                style={{
+                  width: px(src.width),
+                  height: px(src.height),
+                  left: px((frame.w - src.width) / 2),
+                  top: px((frame.h - src.height) / 2),
+                  transform: look.rotateDeg !== 0 ? `rotate(${look.rotateDeg}deg)` : undefined,
+                }}
+              >
+                <video
+                  ref={scene.main}
+                  className="pv-video"
+                  src={scene.mainUrl}
+                  playsInline
+                  preload="auto"
+                  style={{
+                    width: px(src.width),
+                    height: px(src.height),
+                    transform: look.zoom !== 1 ? `scale(${look.zoom})` : undefined,
+                    filter: look.filter || undefined,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {scene.bannerUrl && (
+        <video
+          ref={scene.banner}
+          className="pv-banner"
+          src={scene.bannerUrl}
+          playsInline
+          preload="auto"
+          style={{ visibility: state.bannerSec !== null ? "visible" : "hidden" }}
+        />
+      )}
+      {scene.firstFrame?.kind === "black" && <div className="pv-first" />}
+      {scene.firstFrame?.kind === "cover" && (
+        <div className="pv-first">
+          <img src={scene.firstFrame.src} alt="" draggable={false} />
+        </div>
+      )}
+    </>
+  );
+}

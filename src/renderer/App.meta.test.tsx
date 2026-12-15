@@ -1,6 +1,7 @@
 import { test, expect, beforeAll } from "bun:test";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Api, MetaStartRequest } from "../../electron/ipc";
+import { installApi, makeFakeApi } from "./testApi";
 
 /**
  * The renderer's side of the metadata batch: the files gathered in the
@@ -14,43 +15,24 @@ import type { Api, MetaStartRequest } from "../../electron/ipc";
 type CopyErrorCb = Parameters<Api["onCopyError"]>[0];
 type CopyDoneCb = Parameters<Api["onCopyDone"]>[0];
 type ProgressCb = Parameters<Api["onBatchProgress"]>[0];
+let lastId = "";
 const bridge: { copyError?: CopyErrorCb; copyDone?: CopyDoneCb; progress?: ProgressCb } = {};
 const startedMeta: MetaStartRequest[] = [];
 /** Each open of the host's multi-select dialog answers with the next list. */
 const picks: string[][] = [];
 
-const fakeApi: Api = {
-  pickFile: async () => null,
+const fakeApi: Api = makeFakeApi({
   pickFiles: async () => picks.shift() ?? [],
-  pickCover: async () => null,
-  getDroppedPath: () => "",
-  posterFrame: async () => null,
-  probe: async () => null,
-  chooseOutDir: async () => "/out",
-  start: async () => {},
-  startMeta: async (req) => { startedMeta.push(req); },
-  cancel: async () => {},
-  openFile: async () => {},
-  revealInFolder: async () => {},
+  startMeta: async (req) => { startedMeta.push(req); lastId = req.batchId; },
   onBatchProgress: (cb) => { bridge.progress = cb; },
   onCopyDone: (cb) => { bridge.copyDone = cb; },
   onCopyError: (cb) => { bridge.copyError = cb; },
-  onPostPass: () => {},
-  onBatchDone: () => {},
-  onError: () => {},
-};
+});
 
 let App: () => React.JSX.Element;
 
 beforeAll(async () => {
-  // `api.ts` reads `window.api` at import time, so the bridge has to be in
-  // place before App is loaded — and, since test files share one module
-  // cache, another file may have loaded it already with a bridge of its own.
-  // Installing into whatever object it captured serves both orders.
-  Object.assign(globalThis, { __APP_VERSION__: "test" });
-  const captured: Api | undefined = window.api;
-  if (captured) Object.assign(captured, fakeApi);
-  else window.api = fakeApi;
+  installApi(fakeApi);
   ({ App } = await import("./App"));
 });
 
@@ -80,7 +62,7 @@ test("a metadata batch sends each picked file once with the identity, and marks 
   expect(startedMeta[0].opts).toEqual({ identity: "iphone", capcutMark: true });
 
   const message = "ffmpeg exited with code 1";
-  act(() => bridge.copyError?.({ index: 1, message }));
+  act(() => bridge.copyError?.({ batchId: lastId, index: 1, message }));
 
   const queue = screen.getByRole("main");
   expect(within(queue).getAllByText("Ошибка").length).toBe(1);
@@ -98,11 +80,11 @@ test("after Stop only the written and the failed file stay, and a late progress 
   fireEvent.click(runButton());
   await waitFor(() => expect(screen.getByRole("button", { name: /Стоп/ })).toBeDefined());
 
-  act(() => bridge.copyDone?.({ index: 0, path: "/out/a.mp4", thumb: "" }));
-  act(() => bridge.copyError?.({ index: 1, message: "ffmpeg exited with code 1" }));
+  act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/a.mp4", thumb: "" }));
+  act(() => bridge.copyError?.({ batchId: lastId, index: 1, message: "ffmpeg exited with code 1" }));
   fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
   // c.mov was already in ffmpeg when Stop came; its render still reports.
-  act(() => bridge.progress?.({ index: 2, count: 3, fraction: 0.4 }));
+  act(() => bridge.progress?.({ batchId: lastId, index: 2, count: 3, fraction: 0.4 }));
 
   const queue = screen.getByRole("main");
   expect(queue.querySelectorAll(".copy-card").length).toBe(2);

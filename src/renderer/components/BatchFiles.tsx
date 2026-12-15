@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { api } from "../api";
-import { basename } from "../util";
-import { UploadGlyph } from "./DropZone";
+import { basename, splitName } from "../util";
+import { CrossGlyph, PlusGlyph, UploadGlyph } from "./glyphs";
 
 /** From this many files on, the list keeps a few rows on screen however
  *  little room the column has left (`.file-batch.is-long`); below it, the list
@@ -19,15 +19,19 @@ function droppedPaths(files: FileList): string[] {
   return out;
 }
 
-/** A name split before its extension, so a long one loses the middle of its
- *  stem to the ellipsis and keeps the `.mov` / `.jpg` that tells the kind. */
-function splitName(name: string): { stem: string; ext: string } {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? { stem: name.slice(0, dot), ext: name.slice(dot) } : { stem: name, ext: "" };
+/** What the main mode knows about one file beyond its name. The metadata
+ *  mode passes none. */
+export interface FileMark {
+  /** Still being read: no verdict yet. */
+  reading?: boolean;
+  /** Why the file is not rendered or not as expected, under its name. */
+  note?: { text: string; tone: "bad" | "warn" };
+  /** The file the live preview plays. */
+  preview?: boolean;
 }
 
 /**
- * The files of a metadata batch. Empty, it is the uniquifier's dropzone in
+ * The files of a batch. Empty, it is the uniquifier's dropzone in
  * every line but the hint; with files, a list that scrolls inside its own
  * box, with an add strip under it. The whole box takes drops either way, and
  * a drop appends — the host dedupes. While the batch runs the list is what
@@ -40,6 +44,7 @@ export function BatchFiles({
   onAdd,
   onRemove,
   onClear,
+  marks,
 }: {
   files: string[];
   /** A batch is running from this list. */
@@ -50,6 +55,8 @@ export function BatchFiles({
   onAdd: (paths: string[]) => void;
   onRemove: (path: string) => void;
   onClear: () => void;
+  /** Per file, by path; a file without an entry is plain. */
+  marks?: ReadonlyMap<string, FileMark>;
 }) {
   // `:hover` does not follow a drag, so the zone's lit state is tracked here.
   const [over, setOver] = useState(false);
@@ -119,13 +126,21 @@ export function BatchFiles({
         {files.map((path, i) => {
           const name = basename(path);
           const { stem, ext } = splitName(name);
+          const mark = marks?.get(path);
           return (
-            <li key={path} className="file-row">
+            <li key={path} className={`file-row${mark?.note ? ` has-note is-${mark.note.tone}` : ""}`}>
               <span className="file-idx" aria-hidden>{String(i + 1).padStart(2, "0")}</span>
-              <span className="file-name" title={path}>
-                <span className="file-stem">{stem}</span>
-                {ext && <span className="file-ext">{ext}</span>}
+              <span className="file-main">
+                <span className="file-name" title={path}>
+                  <span className="file-stem">{stem}</span>
+                  {ext && <span className="file-ext">{ext}</span>}
+                </span>
+                {mark?.note && (
+                  <span className="file-note" title={mark.note.text}>{mark.note.text}</span>
+                )}
               </span>
+              {mark?.reading && <span className="file-tag is-reading">чтение</span>}
+              {mark?.preview && <span className="file-tag is-preview" title="Это видео показано в превью">превью</span>}
               {!locked && (
                 <button
                   type="button"
@@ -148,21 +163,5 @@ export function BatchFiles({
         </button>
       )}
     </section>
-  );
-}
-
-function CrossGlyph() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
-      <path d="m2 2 6 6M8 2 2 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function PlusGlyph() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
-      <path d="M5 1.5v7M1.5 5h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
   );
 }

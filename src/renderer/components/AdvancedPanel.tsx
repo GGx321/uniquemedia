@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { RangeField } from "./RangeField";
 import { EDGE_MODES, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES } from "../../core/types";
 import type { EdgeMode, FirstFrameMode, IdentityMode, MediaKind, TiltAxis } from "../../core/types";
 import type { CoverPick } from "../../../electron/ipc";
@@ -23,6 +24,11 @@ export interface AdvancedValue {
    *  carries. Only meaningful for a video in `iphone` mode; off by default, and
    *  the row that sets it is shown only then. */
   capcutMark: boolean;
+  /** Seconds the frame shows the background alone before the footage fades in.
+   *  Read only while `frame` is on; 0 means at once. */
+  frameDelaySec: number;
+  /** The footage's own loudness over the whole copy, 0..1. Video only. */
+  videoVolume: number;
   /** «Искажение»: a slight perspective tilt of the picture. Video only. */
   distortion: boolean;
   /** Which axis the tilt is about; only meaningful while `distortion` is on. */
@@ -267,22 +273,7 @@ function DistortionRow({
         </span>
         <Segmented labelId={labelId} modes={TILT_AXES} labels={TILT_AXIS_LABELS} value={axis} onChange={onAxis} />
       </div>
-      <label className="field">
-        <span className="adv-slider-head">
-          <span className="micro-label">Сила наклона</span>
-          <span className="val">{Math.round(strength * 100)}%</span>
-        </span>
-        <input
-          aria-label="Сила наклона"
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={strength}
-          onChange={(e) => onStrength(Number(e.target.value))}
-          style={{ ["--pct" as string]: `${strength * 100}%` }}
-        />
-      </label>
+      <RangeField label="Сила наклона" value={strength} min={0} max={1} step={0.05} onChange={onStrength} />
       <div className="tilt-preview" aria-hidden="true">
         <div className="tilt-preview-frame" style={{ transform: tiltTransform(axis, strength) }}>
           {poster ? <img src={poster} alt="" /> : null}
@@ -299,10 +290,11 @@ export function AdvancedPanel({
   onPickCover,
   pickCoverDisabled = false,
   poster = null,
+  alsoPhoto = false,
 }: {
-  /** A still has no soundtrack, so the audio row is not shown for one. The kind
-   *  is required rather than optional so that every call site has to say which
-   *  media it is settings for, instead of defaulting into a dead toggle. */
+  /** The video-only rows are not shown for a photo. The kind is required
+   *  rather than optional so that every call site has to say which media it is
+   *  settings for, instead of defaulting into a dead toggle. */
   kind: MediaKind;
   value: AdvancedValue;
   onChange: (v: AdvancedValue) => void;
@@ -316,13 +308,15 @@ export function AdvancedPanel({
   /** A frame of the source video (a data URL) for the distortion preview;
    *  null until there is a video, or when its frame could not be read. */
   poster?: string | null;
+  /** The list holds stills beside the footage, so what only stills read (the
+   *  edge mode) applies although `kind` is video. */
+  alsoPhoto?: boolean;
 }) {
   const set = (patch: Partial<AdvancedValue>) => onChange({ ...value, ...patch });
-  const pct = ((value.strength - 0.5) / 1.0) * 100;
   // The edge mode reaches the render for a still, and for the cover of a
   // video whose first frame is a photo — the route hands the cover the same
   // setting. A setting that reaches the render has to be on screen.
-  const edgesApply = kind === "photo" || value.firstFrame === "photo";
+  const edgesApply = kind === "photo" || alsoPhoto || value.firstFrame === "photo";
   return (
     <details className="advanced">
       <summary>
@@ -330,44 +324,6 @@ export function AdvancedPanel({
         Дополнительно
       </summary>
       <div className="advanced-body">
-        <label className="field">
-          <span className="adv-slider-head">
-            <span className="micro-label">Сила изменений</span>
-            <span className="val">{Math.round(value.strength * 100)}%</span>
-          </span>
-          <input
-            aria-label="Сила изменений"
-            type="range"
-            min={0.5}
-            max={1.5}
-            step={0.1}
-            value={value.strength}
-            onChange={(e) => set({ strength: Number(e.target.value) })}
-            style={{ ["--pct" as string]: `${pct}%` }}
-          />
-        </label>
-        {kind !== "photo" && (
-          <label className="adv-row">
-            Сохранить оригинальный звук
-            <input
-              className="switch"
-              aria-label="Сохранить оригинальный звук"
-              type="checkbox"
-              checked={value.keepTrendAudio}
-              onChange={(e) => set({ keepTrendAudio: e.target.checked })}
-            />
-          </label>
-        )}
-        <label className="adv-row">
-          Зеркальное отражение (отражает текст)
-          <input
-            className="switch"
-            aria-label="Зеркальное отражение"
-            type="checkbox"
-            checked={value.allowMirror}
-            onChange={(e) => set({ allowMirror: e.target.checked })}
-          />
-        </label>
         {kind !== "photo" && (
           <FirstFrameRow
             value={value.firstFrame}
@@ -376,18 +332,6 @@ export function AdvancedPanel({
             onPickCover={onPickCover}
             pickDisabled={pickCoverDisabled}
           />
-        )}
-        {kind !== "photo" && (
-          <label className="adv-row">
-            В рамке
-            <input
-              className="switch"
-              aria-label="В рамке"
-              type="checkbox"
-              checked={value.frame}
-              onChange={(e) => set({ frame: e.target.checked })}
-            />
-          </label>
         )}
         {kind !== "photo" && (
           <label className="adv-row">

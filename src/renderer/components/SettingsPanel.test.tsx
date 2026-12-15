@@ -2,15 +2,21 @@ import { test, expect } from "bun:test";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   SettingsPanel,
+  coverMissing,
   settingsToOptions,
   settingsToPhotoOptions,
   type SettingsState,
 } from "./SettingsPanel";
+import { planBatch } from "../batchPlan";
+import { MAX_BATCH_COPIES } from "../../core/limits";
+import type { FileEntry } from "../useFileList";
 import type { MediaInfo } from "../../core/types";
 
 const state: SettingsState = {
   count: 12,
   format: "feed",
+  uniquify: true,
+  banner: null,
   advanced: {
     keepTrendAudio: true,
     allowMirror: true,
@@ -21,6 +27,8 @@ const state: SettingsState = {
     firstFrame: "black",
     cover: null,
     frame: true,
+    frameDelaySec: 2.5,
+    videoVolume: 0.4,
     capcutMark: false,
     distortion: false,
     distortionAxis: "h",
@@ -30,32 +38,44 @@ const state: SettingsState = {
 
 const cover = { path: "/p/cover.jpg", thumb: "data:image/jpeg;base64,AAAA" };
 
-/** The panel with every callback stubbed, for the tests about what it shows. */
+const photoInfo: MediaInfo = { kind: "photo", durationSec: 0, width: 4032, height: 3024, hasAudio: false };
+const videoInfo: MediaInfo = { kind: "video", durationSec: 5, width: 1080, height: 1920, hasAudio: true };
+
+const ready = (info: MediaInfo): FileEntry => ({ state: "ready", info });
+
+/** The panel over a list of files already read, every callback stubbed. */
 function renderPanel(
-  source: Parameters<typeof SettingsPanel>[0]["source"],
+  files: Array<[string, FileEntry]>,
   s: SettingsState = state,
-  onPickCover: () => void = () => {}
+  extra: { running?: boolean; onChange?: (s: SettingsState) => void; onPickCover?: () => void; onPickBanner?: () => void; onRun?: () => void } = {}
 ) {
+  const paths = files.map(([p]) => p);
+  const plan = planBatch(paths, new Map(files), s);
   return render(
     <SettingsPanel
-      source={source}
+      files={paths}
+      plan={plan}
       state={s}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
+      running={extra.running ?? false}
+      onPickFiles={() => {}}
+      onAddFiles={() => {}}
+      onRemoveFile={() => {}}
+      onClearFiles={() => {}}
+      onChange={extra.onChange ?? (() => {})}
+      onRun={extra.onRun ?? (() => {})}
       onStop={() => {}}
-      onPickCover={onPickCover}
+      onPickCover={extra.onPickCover ?? (() => {})}
+      onPickBanner={extra.onPickBanner ?? (() => {})}
     />
   );
 }
 
-const photoInfo: MediaInfo = { kind: "photo", durationSec: 0, width: 4032, height: 3024, hasAudio: false };
-const videoInfo: MediaInfo = { kind: "video", durationSec: 5, width: 1080, height: 1920, hasAudio: true };
+const clip: Array<[string, FileEntry]> = [["/in/clip.mp4", ready(videoInfo)]];
+const still: Array<[string, FileEntry]> = [["/in/IMG_0042.jpg", ready(photoInfo)]];
 
 test("settingsToOptions maps every CopyOptions field", () => {
   expect(settingsToOptions(state)).toEqual({
+    uniquify: true,
     strength: 1.3,
     exportFormat: "feed",
     keepTrendAudio: true,
@@ -66,11 +86,24 @@ test("settingsToOptions maps every CopyOptions field", () => {
     firstFrame: "black",
     coverPath: null,
     frame: true,
+    frameDelaySec: 2.5,
+    videoVolume: 0.4,
+    banner: null,
     capcutMark: false,
     distortion: false,
     distortionAxis: "h",
     distortionStrength: 0.5,
   });
+});
+
+test("the banner goes out as its path and its three choices, and the delay only with the frame on", () => {
+  const banner = {
+    path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true,
+    atSec: 3.5, volume: 0.6, pauseVideo: true,
+  };
+  const opts = settingsToOptions({ ...state, banner, advanced: { ...state.advanced, frame: false } });
+  expect(opts.banner).toEqual({ path: "/b/promo.webm", atSec: 3.5, volume: 0.6, pauseVideo: true });
+  expect("frameDelaySec" in opts).toBe(false);
 });
 
 test("distortion rides with the video options and is dropped for a photo", () => {
@@ -96,8 +129,9 @@ test("settingsToOptions sends the chosen cover's path, and only the path", () =>
   expect("thumb" in opts).toBe(false);
 });
 
-test("settingsToPhotoOptions maps every PhotoCopyOptions field", () => {
-  expect(settingsToPhotoOptions(state)).toEqual({
+test("settingsToPhotoOptions keeps «Уникализация» and drops what only footage reads", () => {
+  expect(settingsToPhotoOptions({ ...state, uniquify: false })).toEqual({
+    uniquify: false,
     strength: 1.3,
     exportFormat: "feed",
     allowMirror: true,
@@ -107,206 +141,118 @@ test("settingsToPhotoOptions maps every PhotoCopyOptions field", () => {
   });
 });
 
-test("settingsToPhotoOptions drops the audio flag rather than carrying a dead one", () => {
-  expect("keepTrendAudio" in settingsToPhotoOptions(state)).toBe(false);
-});
-
 test("the CapCut mark rides with the video options and is dropped from the photo ones", () => {
   const on = { ...state, advanced: { ...state.advanced, capcutMark: true } };
   expect(settingsToOptions(on).capcutMark).toBe(true);
   expect("capcutMark" in settingsToPhotoOptions(on)).toBe(false);
 });
 
-test("settingsToPhotoOptions drops the first-frame fields rather than carrying dead ones", () => {
-  const opts = settingsToPhotoOptions({ ...state, advanced: { ...state.advanced, firstFrame: "photo", cover } });
-  expect("firstFrame" in opts).toBe(false);
-  expect("coverPath" in opts).toBe(false);
-  expect("cover" in opts).toBe(false);
+test("the cover holds Run only while there is footage to put it on", () => {
+  const photoFirst = { ...state, advanced: { ...state.advanced, firstFrame: "photo" as const, cover: null } };
+  expect(coverMissing(true, photoFirst)).toBe(true);
+  expect(coverMissing(false, photoFirst)).toBe(false);
+  expect(coverMissing(true, { ...photoFirst, advanced: { ...photoFirst.advanced, cover } })).toBe(false);
 });
 
-test("the panel hides the audio row when the source is a photo", () => {
-  render(
-    <SettingsPanel
-      source={{ name: "IMG_0042.jpg", info: photoInfo }}
-      state={state}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
+test("a list of stills shows no video-only settings, and the edge control", () => {
+  renderPanel(still);
   expect(screen.queryByLabelText("Сохранить оригинальный звук")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Первый кадр" })).toBeNull();
+  expect(screen.queryByLabelText("В рамке")).toBeNull();
+  expect(screen.queryByText("Баннер")).toBeNull();
+  expect(screen.queryByLabelText("Громкость видео")).toBeNull();
+  expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
+  expect(screen.getByLabelText("Зеркальное отражение")).toBeDefined();
 });
 
-test("the panel keeps the audio row when the source is a video", () => {
-  render(
-    <SettingsPanel
-      source={{ name: "clip.mp4", info: videoInfo }}
-      state={state}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
+test("one video in the list brings the video settings back", () => {
+  renderPanel([...still, ...clip]);
   expect(screen.getByLabelText("Сохранить оригинальный звук")).toBeDefined();
-});
-
-test("the panel keeps the audio row before a source is chosen", () => {
-  render(
-    <SettingsPanel
-      source={null}
-      state={state}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
-  expect(screen.getByLabelText("Сохранить оригинальный звук")).toBeDefined();
-});
-
-test("the panel hides the edge control when the source is a video", () => {
-  render(
-    <SettingsPanel
-      source={{ name: "clip.mp4", info: videoInfo }}
-      state={state}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
-  expect(screen.queryByLabelText("Сохранять края кадра")).toBeNull();
-});
-
-test("the panel shows the edge control when the source is a photo", () => {
-  render(
-    <SettingsPanel
-      source={{ name: "IMG_0042.jpg", info: photoInfo }}
-      state={state}
-      running={false}
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
+  expect(screen.getByRole("radiogroup", { name: "Первый кадр" })).toBeDefined();
+  expect(screen.getByLabelText("В рамке")).toBeDefined();
+  expect(screen.getByLabelText("Громкость видео")).toBeDefined();
+  // The stills among them still use the edge mode.
   expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
 });
 
-const FIRST_FRAME_LABEL = "Первый кадр";
-const RUN_LABEL = "Уникализировать";
-
-test("the panel hides the first-frame row when the source is a photo", () => {
-  renderPanel({ name: "IMG_0042.jpg", info: photoInfo });
-  expect(screen.queryByRole("radiogroup", { name: FIRST_FRAME_LABEL })).toBeNull();
+test("the video volume slider reaches the options a video batch is sent", () => {
+  let next: SettingsState = state;
+  renderPanel(clip, state, { onChange: (s) => (next = s) });
+  fireEvent.change(screen.getByLabelText("Громкость видео"), { target: { value: "0.4" } });
+  expect(settingsToOptions(next).videoVolume).toBeCloseTo(0.4, 5);
 });
 
-test("the panel keeps the first-frame row when the source is a video", () => {
-  renderPanel({ name: "clip.mp4", info: videoInfo });
-  expect(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).toBeDefined();
+test("an empty list shows the full set", () => {
+  renderPanel([]);
+  expect(screen.getByLabelText("В рамке")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Выбрать баннер" })).toBeDefined();
 });
 
-test("the panel keeps the first-frame row before a source is chosen", () => {
-  renderPanel(null);
-  expect(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).toBeDefined();
+test("«Уникализация» off drops the controls only the draw reads", () => {
+  renderPanel(clip, { ...state, uniquify: false });
+  expect(screen.queryByLabelText("Сила изменений")).toBeNull();
+  expect(screen.queryByLabelText("Зеркальное отражение")).toBeNull();
+  expect(screen.queryByLabelText("Сохранить оригинальный звук")).toBeNull();
+  // What the user asked for by name stays.
+  expect(screen.getByLabelText("В рамке")).toBeDefined();
 });
 
 test("the pick button asks the host, not the panel, for the picture", () => {
   let picked = 0;
-  renderPanel(
-    { name: "clip.mp4", info: videoInfo },
-    { ...state, advanced: { ...state.advanced, firstFrame: "photo" } },
-    () => picked++
-  );
+  renderPanel(clip, { ...state, advanced: { ...state.advanced, firstFrame: "photo" } }, { onPickCover: () => picked++ });
   fireEvent.click(screen.getByRole("button", { name: "Выбрать фото" }));
   expect(picked).toBe(1);
 });
 
 const runButton = (): HTMLButtonElement => {
-  const b = screen.getByRole("button", { name: RUN_LABEL });
+  const b = screen.getByRole("button", { name: /Уникализировать|Обработать/ });
   if (!(b instanceof HTMLButtonElement)) throw new Error("run is not a button");
   return b;
 };
 
-test("Run stays disabled while the first frame is a photo and none is chosen", () => {
-  renderPanel(
-    { name: "clip.mp4", info: videoInfo },
-    { ...state, advanced: { ...state.advanced, firstFrame: "photo", cover: null } }
-  );
+test("Run waits for a picture when the first frame is a photo and the list has footage", () => {
+  renderPanel(clip, { ...state, advanced: { ...state.advanced, firstFrame: "photo", cover: null } });
   expect(runButton().disabled).toBe(true);
 });
 
-test("Run is enabled once a photo is chosen for the first frame", () => {
-  renderPanel(
-    { name: "clip.mp4", info: videoInfo },
-    { ...state, advanced: { ...state.advanced, firstFrame: "photo", cover } }
-  );
+test("Run is enabled once a photo is chosen, and is not held back for a list of stills", () => {
+  const photoFirst = { ...state, advanced: { ...state.advanced, firstFrame: "photo" as const, cover } };
+  const { unmount } = renderPanel(clip, photoFirst);
+  expect(runButton().disabled).toBe(false);
+  unmount();
+  renderPanel(still, { ...photoFirst, advanced: { ...photoFirst.advanced, cover: null } });
   expect(runButton().disabled).toBe(false);
 });
 
-test("Run is not held back by the photo mode when the other modes are chosen", () => {
-  for (const firstFrame of ["off", "black"] as const) {
-    const { unmount } = renderPanel(
-      { name: "clip.mp4", info: videoInfo },
-      { ...state, advanced: { ...state.advanced, firstFrame, cover: null } }
-    );
-    expect(runButton().disabled).toBe(false);
+test("Run stays disabled with no files, with only unusable ones, or while one is still being read", () => {
+  const cases: Array<Array<[string, FileEntry]>> = [
+    [],
+    [["/in/broken.mov", { state: "unusable", reason: "нет видео" }]],
+    [...clip, ["/in/slow.mp4", { state: "reading" }]],
+  ];
+  for (const files of cases) {
+    const { unmount } = renderPanel(files);
+    expect(runButton().disabled).toBe(true);
     unmount();
   }
 });
 
-test("Run is not held back by a missing cover when the source is a photo, which has no first frame to fill", () => {
-  renderPanel(
-    { name: "IMG_0042.jpg", info: photoInfo },
-    { ...state, advanced: { ...state.advanced, firstFrame: "photo", cover: null } }
-  );
-  expect(runButton().disabled).toBe(false);
+test("a running batch locks the settings and leaves Stop", () => {
+  renderPanel(clip, state, { running: true });
+  const lock = document.querySelector("fieldset.lock");
+  expect(lock?.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: /Стоп/ })).toBeDefined();
 });
 
-test("the pick button is disabled while the batch runs", () => {
-  render(
-    <SettingsPanel
-      source={{ name: "clip.mp4", info: videoInfo }}
-      state={{ ...state, advanced: { ...state.advanced, firstFrame: "photo" } }}
-      running
-      onPick={() => {}}
-      onDropFile={() => {}}
-      onChange={() => {}}
-      onRun={() => {}}
-      onStop={() => {}}
-      onPickCover={() => {}}
-    />
-  );
-  const button = screen.getByRole("button", { name: "Выбрать фото" });
-  expect(button instanceof HTMLButtonElement ? button.disabled : null).toBe(true);
-});
-
-test("the pick button is enabled while the batch is not running", () => {
-  renderPanel(
-    { name: "clip.mp4", info: videoInfo },
-    { ...state, advanced: { ...state.advanced, firstFrame: "photo" } }
-  );
-  const button = screen.getByRole("button", { name: "Выбрать фото" });
-  expect(button instanceof HTMLButtonElement ? button.disabled : null).toBe(false);
-});
-
-test("Run stays disabled with no source, whatever the first frame", () => {
-  renderPanel(null, { ...state, advanced: { ...state.advanced, firstFrame: "photo", cover } });
+test("Run is disabled with a short line when files times copies make an absurd queue", () => {
+  const many: Array<[string, FileEntry]> = Array.from({ length: 5 }, (_, i) => [`/in/c${i}.mp4`, ready(videoInfo)]);
+  renderPanel(many, { ...state, count: 1000 });
   expect(runButton().disabled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toMatch(/5000/);
+});
+
+test("a queue at the limit still runs", () => {
+  const two: Array<[string, FileEntry]> = Array.from({ length: 2 }, (_, i) => [`/in/c${i}.mp4`, ready(videoInfo)]);
+  renderPanel(two, { ...state, count: MAX_BATCH_COPIES / 2 });
+  expect(runButton().disabled).toBe(false);
 });

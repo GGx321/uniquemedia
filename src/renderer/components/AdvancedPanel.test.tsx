@@ -14,6 +14,8 @@ const base: AdvancedValue = {
   firstFrame: "off",
   cover: null,
   frame: false,
+  frameDelaySec: 0,
+  videoVolume: 1,
   capcutMark: false,
   distortion: false,
   distortionAxis: "h",
@@ -33,38 +35,14 @@ function renderPanel(
   );
 }
 
-test("toggles keep-trend-audio", () => {
-  let v = { ...base };
-  render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.click(screen.getByLabelText("Сохранить оригинальный звук"));
-  expect(v.keepTrendAudio).toBe(true);
-});
-
-test("toggles allow-mirror", () => {
-  let v: AdvancedValue = { ...base };
-  render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.click(screen.getByLabelText("Зеркальное отражение"));
-  expect(v.allowMirror).toBe(true);
-});
-
-test("adjusts strength", () => {
-  let v: AdvancedValue = { ...base, targetDistance: 60 };
-  render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.change(screen.getByLabelText("Сила изменений"), { target: { value: "1.3" } });
-  expect(v.strength).toBeCloseTo(1.3, 5);
-});
-
-
-test("hides the audio toggle for a photo, which has no sound to keep", () => {
+test("a photo keeps the identity control", () => {
   render(<AdvancedPanel kind="photo" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  expect(screen.queryByLabelText("Сохранить оригинальный звук")).toBeNull();
-});
-
-test("keeps the other toggles for a photo", () => {
-  render(<AdvancedPanel kind="photo" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  expect(screen.getByLabelText("Зеркальное отражение")).toBeDefined();
   expect(screen.getByRole("radiogroup", { name: IDENTITY_LABEL })).toBeDefined();
-  expect(screen.getByLabelText("Сила изменений")).toBeDefined();
+});
+
+test("the edge control also shows for a video when stills are in the same list", () => {
+  render(<AdvancedPanel kind="video" alsoPhoto value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
+  expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
 });
 
 const EDGES_LABEL = "Сохранять края кадра";
@@ -322,26 +300,6 @@ test("the info glyph does not steal the choice: clicking it changes nothing", ()
   render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: /режим/i }));
   expect(v).toEqual(before);
-});
-
-const FRAME_LABEL = "В рамке";
-
-test("a video offers the «В рамке» switch, off by default", () => {
-  render(<AdvancedPanel kind="video" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  const sw = screen.getByLabelText(FRAME_LABEL);
-  expect(sw instanceof HTMLInputElement && sw.checked).toBe(false);
-});
-
-test("switching «В рамке» on puts the frame in the settings", () => {
-  let v: AdvancedValue = { ...base };
-  render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.click(screen.getByLabelText(FRAME_LABEL));
-  expect(v.frame).toBe(true);
-});
-
-test("a photo has no «В рамке» switch, the frame being a video mode", () => {
-  render(<AdvancedPanel kind="photo" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  expect(screen.queryByLabelText(FRAME_LABEL)).toBeNull();
 });
 
 const CAPCUT_LABEL = "Метка CapCut";

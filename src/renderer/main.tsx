@@ -5,6 +5,7 @@ import "@fontsource-variable/bricolage-grotesque";
 import "@fontsource-variable/hanken-grotesk";
 import "@fontsource-variable/martian-mono";
 import "./theme.css";
+import "./preview/preview.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

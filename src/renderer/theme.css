@@ -401,8 +401,8 @@ select.input option {
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease),
     transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-/* faint technical grid texture in the empty dropzone */
-.dropzone:not(.has-source)::before {
+/* faint technical grid texture on the dropzone */
+.dropzone::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -417,7 +417,7 @@ select.input option {
 }
 /* soft breathing glow on idle — not while focused: the animation's
    box-shadow would hide the focus ring */
-.dropzone:not(.has-source):not(:hover):not(.is-over):not(:focus-visible) {
+.dropzone:not(:hover):not(.is-over):not(:focus-visible) {
   animation: dz-breathe 4.5s ease-in-out infinite;
 }
 @keyframes dz-breathe {
@@ -432,7 +432,7 @@ select.input option {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dropzone:not(.has-source):not(:hover):not(.is-over):not(:focus-visible) {
+  .dropzone:not(:hover):not(.is-over):not(:focus-visible) {
     animation: none;
   }
 }
@@ -513,37 +513,6 @@ select.input option {
   opacity: 1;
 }
 
-/* analyzing scan sweep */
-.dropzone.is-analyzing {
-  border-color: var(--accent);
-}
-.scanline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-2), transparent);
-  box-shadow: 0 0 14px var(--accent-glow);
-  pointer-events: none;
-  animation: scan 1.5s ease-in-out infinite;
-}
-@keyframes scan {
-  0% {
-    top: 8%;
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    top: 92%;
-    opacity: 0;
-  }
-}
 .dropzone-icon {
   width: 36px;
   height: 36px;
@@ -568,144 +537,6 @@ select.input option {
   text-transform: uppercase;
   color: var(--faint);
   margin-top: 8px;
-}
-
-/* ── source loaded card ── */
-.dropzone.has-source {
-  padding: 14px;
-  text-align: left;
-  border-style: solid;
-  border-color: var(--border);
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-}
-.dropzone.has-source:hover {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-}
-.source-info {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-/* framed mini-thumbnail / placeholder */
-.source-thumb {
-  position: relative;
-  width: 46px;
-  height: 60px;
-  flex: none;
-  border-radius: 9px;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  color: var(--accent-2);
-  background: linear-gradient(150deg, var(--accent-soft), var(--bg-elev) 75%);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 6px 16px -10px rgba(0, 0, 0, 0.8);
-  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
-}
-.source-thumb svg {
-  position: relative;
-  z-index: 1;
-  filter: drop-shadow(0 0 8px var(--accent-glow));
-}
-.source-thumb-grid {
-  position: absolute;
-  inset: 0;
-  opacity: 0.6;
-  background-image:
-    linear-gradient(rgba(124, 108, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(124, 108, 255, 0.08) 1px, transparent 1px);
-  background-size: 9px 9px;
-  -webkit-mask-image: radial-gradient(120% 120% at 50% 50%, #000 35%, transparent 80%);
-  mask-image: radial-gradient(120% 120% at 50% 50%, #000 35%, transparent 80%);
-}
-.dropzone.has-source:hover .source-thumb {
-  transform: translateY(-1px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 10px 22px -12px var(--accent-glow);
-}
-.source-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.source-label {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-.source-name {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  word-break: break-all;
-  line-height: 1.35;
-}
-.source-tags {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--accent-2);
-  background: var(--accent-soft);
-  border: 1px solid rgba(124, 108, 255, 0.28);
-  border-radius: 6px;
-  padding: 2px 8px;
-  font-variant-numeric: tabular-nums;
-}
-.source-change {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--faint);
-  opacity: 0;
-  transition: opacity 0.2s var(--ease);
-}
-.dropzone.has-source:hover .source-change {
-  opacity: 1;
-}
-
-/* analyzing shimmer */
-.analyzing {
-  color: var(--accent-2);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  background: linear-gradient(
-    100deg,
-    var(--accent-2) 30%,
-    #ffffff 50%,
-    var(--accent-2) 70%
-  );
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 1.4s linear infinite;
-}
-@keyframes shimmer {
-  from {
-    background-position: 150% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
 }
 
 /* ══════════════════════════════════════════════════════════
@@ -1351,6 +1182,14 @@ input[type="range"]:active::-webkit-slider-thumb {
   padding-bottom: 13px;
   border-bottom: 1px solid var(--border-soft);
 }
+/* the player takes what the head leaves; `hidden` has to win over the flex */
+.side-preview {
+  flex: 1;
+  min-height: 0;
+}
+.side-preview[hidden] {
+  display: none;
+}
 .queue-heading {
   display: flex;
   align-items: baseline;
@@ -1845,7 +1684,7 @@ input[type="range"]:active::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 32px;
+  min-height: 32px;
   padding: 0 4px 0 10px;
   border-radius: 7px;
   animation: row-in 0.24s var(--ease) both;
@@ -1867,6 +1706,58 @@ input[type="range"]:active::-webkit-slider-thumb {
   letter-spacing: 0.02em;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+}
+/* the name over its note, when the file has one */
+.file-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.file-main .file-name {
+  flex: none;
+}
+.file-row.has-note {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.file-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.file-row.is-warn .file-note {
+  color: var(--warn);
+}
+.file-row.is-bad .file-note {
+  color: var(--danger);
+}
+.file-row.is-bad .file-name {
+  color: var(--muted);
+}
+/* «превью» and «чтение»: quiet tags, the kind of the batch's own counter */
+.file-tag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+.file-tag.is-preview {
+  padding: 1px 7px;
+  color: var(--accent-2);
+  background: var(--accent-soft);
+  border: 1px solid rgba(124, 108, 255, 0.28);
+  border-radius: 99px;
+}
+.file-tag.is-reading {
+  color: var(--faint);
 }
 /* the stem takes the ellipsis; the extension stays, it tells the kind */
 .file-name {
@@ -1959,7 +1850,8 @@ input[type="range"]:active::-webkit-slider-thumb {
 /* ── the one setting: the identity row and, for iPhone, the CapCut mark ── */
 /* The .advanced box's face without its clip: the identity row comes first
    here, and its tip has to open upward past the box's top edge. */
-.meta-box {
+.meta-box,
+.set-box {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1980,4 +1872,227 @@ input[type="range"]:active::-webkit-slider-thumb {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
+}
+
+/* ══════════════════════════════════════════════════════════
+   MAIN MODE — banner, frame, uniqueness
+   ══════════════════════════════════════════════════════════ */
+/* The column scrolls here, so the list is bounded: the settings under it
+   stay in reach however long the batch. */
+.uniq-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.uniq-panel .file-list {
+  max-height: 224px;
+}
+.field-pair {
+  display: flex;
+  gap: 10px;
+}
+.field-pair > * {
+  flex: 1;
+  min-width: 0;
+}
+/* one switch locks the whole group while a batch runs */
+fieldset.lock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* Run stays on screen while the settings scroll under it */
+.run-dock {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  margin: 0 -20px -22px;
+  padding: 12px 20px 22px;
+  background: var(--bg);
+  border-top: 1px solid var(--border-soft);
+}
+
+.adv-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.warn-line {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid rgba(240, 184, 64, 0.25);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn);
+}
+
+/* the banner's one action, in the dropzone's dashed edge */
+.banner-pick {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 10px;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.banner-pick:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.banner-pick:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.banner-pick:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.banner-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 5px 5px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.banner-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.banner-len {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--accent-2);
+  font-variant-numeric: tabular-nums;
+}
+.banner-remove {
+  opacity: 0.7;
+}
+.banner-remove:hover:not(:disabled),
+.banner-remove:focus-visible {
+  opacity: 1;
+}
+.banner-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+/* seconds: a short field with a step either side */
+.num-field {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.input.num-input {
+  width: 54px;
+  padding: 6px 4px;
+  text-align: center;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.num-step {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.num-step:hover:not(:disabled) {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.num-step:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.num-step:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.num-unit {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* locked or without anything to act on */
+.input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+input[type="range"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+input[type="range"]:disabled::-webkit-slider-thumb {
+  box-shadow: none;
+}
+.adv-slider-head .val.is-note {
+  font-size: 10.5px;
+  color: var(--faint);
+}
+.cover-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cover-btn:disabled:hover {
+  color: var(--accent-2);
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+/* something the finished batch wants the user to know, in the queue's column */
+.batch-notice {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--warn);
+  background: var(--warn-bg);
 }

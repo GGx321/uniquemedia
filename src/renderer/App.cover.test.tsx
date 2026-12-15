@@ -1,6 +1,7 @@
 import { test, expect, beforeAll } from "bun:test";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Api } from "../../electron/ipc";
+import { installApi, makeFakeApi } from "./testApi";
 import type { MediaInfo, StartOptions } from "../core/types";
 
 /**
@@ -16,38 +17,17 @@ const videoInfo: MediaInfo = { kind: "video", durationSec: 5, width: 1080, heigh
 const started: Array<{ opts: StartOptions }> = [];
 let nextPick: { path: string; thumb: string } | null = { path: "/pics/cover one.jpg", thumb: "data:image/jpeg;base64,AAAA" };
 
-const fakeApi: Api = {
-  pickFile: async () => "/in/clip.mp4",
-  pickFiles: async () => [],
+const fakeApi: Api = makeFakeApi({
+  pickFiles: async () => ["/in/clip.mp4"],
   pickCover: async () => nextPick,
-  getDroppedPath: () => "",
-  posterFrame: async () => null,
-  probe: async () => videoInfo,
-  chooseOutDir: async () => "/out",
+  inspectFiles: async (paths) => paths.map((path) => ({ path, info: videoInfo, error: null })),
   start: async (req) => { started.push({ opts: req.opts }); },
-  startMeta: async () => {},
-  cancel: async () => {},
-  openFile: async () => {},
-  revealInFolder: async () => {},
-  onBatchProgress: () => {},
-  onCopyDone: () => {},
-  onCopyError: () => {},
-  onPostPass: () => {},
-  onBatchDone: () => {},
-  onError: () => {},
-};
+});
 
 let App: () => React.JSX.Element;
 
 beforeAll(async () => {
-  // `api.ts` reads `window.api` at import time, so the bridge has to be in
-  // place before App is loaded — and, since test files share one module
-  // cache, another file may have loaded it already with a bridge of its own.
-  // Installing into whatever object it captured serves both orders.
-  Object.assign(globalThis, { __APP_VERSION__: "test" });
-  const captured: Api | undefined = window.api;
-  if (captured) Object.assign(captured, fakeApi);
-  else window.api = fakeApi;
+  installApi(fakeApi);
   ({ App } = await import("./App"));
 });
 
@@ -55,10 +35,10 @@ const FIRST_FRAME_LABEL = "Первый кадр";
 const RUN_LABEL = "Уникализировать";
 
 async function loadClip(): Promise<void> {
-  const dropzone = screen.getByText("Перетащите видео или фото").closest(".dropzone");
-  if (!dropzone) throw new Error("dropzone not rendered");
-  fireEvent.click(dropzone);
-  await waitFor(() => expect(screen.getByText("clip.mp4")).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  await waitFor(() => expect(screen.getByText("clip")).toBeDefined());
+  // Run waits until the file has been read.
+  await waitFor(() => expect(runButton().disabled).toBe(false));
 }
 
 const choose = (label: string): void => {
