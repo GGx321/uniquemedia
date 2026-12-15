@@ -1,8 +1,9 @@
-# uniquemedia — Instagram Video Uniquifier (engine + CLI)
+# uniquemedia — video and photo uniquifier (desktop app + CLI)
 
-Turns one source video into N verified-unique copies using randomized 2D and
-pseudo-3D FFmpeg transforms, then verifies each copy with a PDQ-style perceptual
-hash so it provably crosses a Hamming-distance threshold.
+Renders copies of your videos and photos with FFmpeg so that each copy differs
+from its source, and measures the difference with a PDQ-style perceptual hash.
+It can also lay a promo banner over the footage, put it in a frame, or change
+nothing but the metadata. Everything runs on your computer.
 
 ## Requirements
 - bun
@@ -10,18 +11,33 @@ hash so it provably crosses a Hamming-distance threshold.
 ## Install
     bun install
 
-## Usage
-    bun run src/cli.ts <input.mp4> --count 30 --format reels --out out
+## Desktop app
+
+    bun run dev      # launches the app with reload
+
+Drop videos and photos, choose the settings, look at the live preview, press
+«Уникализировать». Installers for macOS and Windows are built in GitHub Actions
+from a `vX.Y.Z` tag.
+
+## CLI
+    bun run src/cli.ts <input.mp4|input.jpg> --count 30 --format reels --out out
+
+One input per run. The banner, the frame delay, the volumes and the switch that
+turns uniquification off are in the app only.
 
 Flags:
-- `--count N` number of copies
+- `--count N` number of copies (default 5)
 - `--strength` visual-change multiplier (~0.5..1.5, default 1.0)
-- `--format original|reels|feed|square`
-- `--out DIR` output directory (default: out)
-- `--target` minimum PDQ Hamming distance each copy must exceed (0..256, default 60)
-- `--keep-audio` keep trend audio (no audio modification)
+- `--format original|reels|feed|square` (default `reels` for a video, `original` for a photo)
+- `--out DIR` output directory (default: out). Files there named `copy_N` are replaced
+- `--target` minimum PDQ Hamming distance each copy must exceed (0..256, default 38)
+- `--keep-audio` keep trend audio (no equalizer)
 - `--mirror` allow horizontal flip
-- `--identity engine|iphone|clean` what a copy says about itself: `engine` keeps ffmpeg's own signature, `iphone` (default) makes it look shot on an iPhone, `clean` leaves no metadata at all
+- `--edges crop|fit|auto` how a photo, or the cover, carries its shift at the edges (default `auto`)
+- `--frame on|off` put every video copy in a frame over a nature background (default `off`)
+- `--distort`, `--distort-axis h|v|both`, `--distort-strength 0..1` lean the picture of a video in perspective
+- `--identity engine|iphone|clean` what a copy says about itself: `engine` keeps ffmpeg's own signature, `iphone` (default) makes it look like a file from an iPhone, `clean` leaves no metadata at all
+- `--capcut-mark` with `--identity iphone`, also write the mark of a CapCut export into a video
 - `--no-spoof` alias for `--identity engine`, kept for existing invocations
 - `--first-frame off|black|photo` what every video copy opens on: `off` (default) leaves the footage, `black` paints one pure black frame, `photo` puts the `--cover` image there, run through the photo recipe with each copy's own seed and fitted to the video. Ignored for a still
 - `--cover <image>` the still to put on the first frame with `--first-frame photo`
@@ -29,112 +45,59 @@ Flags:
 - `--seed` base seed for reproducible batches
 
 ## Test
-    bun test
+    bun test src electron
+    bunx tsc --noEmit -p tsconfig.json
 
-## Desktop app (Electron UI)
+## 🎬 Что приложение делает с видео
 
-    bun install
-    bun run dev      # launches the Electron app
+В приложение добавляют сразу несколько файлов. По умолчанию из каждого выходит
+одна копия, поле «Копий с каждого» даёт больше. Файл с ошибкой не останавливает
+остальные, готовые файлы ничего не перезаписывают.
 
-Drop a video, set the number of copies, choose a format, press Uniquify, and watch
-the queue fill with verified-unique copies (live progress + uniqueness badges).
-Strength is auto-managed (the verification loop guarantees the threshold); a manual
-strength slider lives under "Дополнительно". Build a distributable with `bun run build`.
+### Уникализация
+Каждой копии достаётся свой случайный набор изменений. После рендера считается
+перцептивный хэш **PDQ**: если отличие от исходника меньше порога, копия
+рендерится заново с более сильными изменениями, до трёх попыток. Копии одного
+файла сравниваются и между собой. Уникализацию можно выключить: тогда картинка и
+скорость остаются как есть, а выбранные эффекты и метаданные применяются.
 
-## 🎬 Что приложение делает с видео (полное описание)
+Значения для **силы изменений 100%**:
+- **Цвет** — контраст до +6%, насыщенность до +8%. Яркость и оттенок не меняются
+- **Геометрия** — увеличение 5–8% с обрезкой, поворот до ±0,05°, едва заметные
+  перспектива и искажение линзы. Зеркало только по желанию: оно отражает текст
+- **Зерно** — сила 0–14
+- **Скорость** — видео делится на 3–5 отрезков, каждый идёт со скоростью
+  0,95–1,05×. Звук меняется вместе с картинкой, высота тона сохраняется
+- **Звук** — лёгкий эквалайзер на 3 кГц, до ±2,5 дБ. Его отключает «Сохранить
+  оригинальный звук»
 
-Из одного видео создаётся N копий. Каждой копии назначается случайный набор
-параметров (свой seed), за **один проход** перекодирования применяется набор
-трансформаций, затем считается перцептивный хэш **PDQ** и копия **гарантированно**
-доводится до порога уникальности (если не дотянула — эффекты авто-усиливаются и
-копия перегенерируется). Дополнительно копии сравниваются между собой, чтобы не
-было двух похожих.
+### Эффекты
+- **Баннер** — видео на зелёном или синем фоне либо с прозрачностью (`.webm`).
+  Появляется на заданной секунде готового ролика; видео под ним можно поставить на
+  паузу вместе со звуком. Громкость видео и баннера настраивается отдельно. Ролик,
+  в который баннер не помещается, пропускается с предупреждением
+- **В рамке** — видео поверх случайного фона с природой. Может появиться не сразу:
+  сначала только фон, через N секунд плавно проявляется видео
+- **Первый кадр** — чёрный или выбранное фото
+- **Искажение** — заметный наклон картинки по выбранной оси
 
-Все значения ниже даны для **силы изменений 100%** (по умолчанию). Параметры
-случайны в указанных пределах на каждую копию и масштабируются ползунком «Сила
-изменений».
+Живое превью показывает первое видео списка с текущими настройками.
 
-### 1. Цвет и тон (применяется всегда)
-- **Яркость** — сдвиг ±0.05
-- **Контраст** — ×(1 ± 0.06)
-- **Насыщенность** — ×(1 ± 0.08)
-- **Гамма** — ×(1 ± 0.06)
-- **Оттенок (hue)** — поворот цветового тона ±6°
+### Метаданные
+- **iPhone** — контейнер QuickTime, подписи Apple, своя дата съёмки у каждой копии.
+  Фото дополнительно получает модель, место и объектив
+- **Чисто** — никаких метаданных и подписей
+- **Движок** — данные исходника удалены, остаётся подпись кодировщика
 
-### 2. Геометрия (незаметная глазу)
-- **Зум + кроп** — увеличение до +8% с обрезкой обратно к кадру (сильно меняет
-  отпечаток, глазу почти не видно)
-- **Поворот** — ±0.05° (физически незаметно)
-- **Перспектива (наклон плоскости)** — ~0.002 (незаметно)
-- **Линза (barrel/pincushion)** — k1 ±0.015 (едва заметная дисторсия краёв)
-- **Зеркало по горизонтали** — только если включить в «Дополнительно» (по умолчанию
-  ВЫКЛ, чтобы не отражать текст)
+Отдельный режим «Метаданные» меняет только их, по одному файлу на исходник.
 
-### 3. Детали
-- **Шум/зерно** — сила 0–14 (живая зернистость, не видна в движении)
-- **Виньетка** — лёгкое затемнение краёв, включается примерно в 60% копий
-
-### 4. Скорость и длительность
-- **Скорость** — 0.95–1.05× (±5%); меняется и видео, и звук синхронно
-- **Длительность** — соответственно меняется на эти же ±5%
-
-### 5. Звук
-- **Темп (atempo)** — синхронизируется со скоростью видео, высота тона (питч)
-  **сохраняется**
-- **Микро-эквалайзер** — лёгкая коррекция на 3000 Гц, ±2.5 дБ (ломает
-  аудио-фингерпринт)
-- **Перекодирование** — AAC, битрейт случайный 96/112/128/160 кбит/с
-- **«Сохранить оригинальный звук»** — отключает эквалайзер (оставляет только
-  синхронизацию темпа), если важно попасть в тренд-аудио
-- Если в исходнике нет звука — дорожка не добавляется
-
-### 6. Метаданные — подделка под iPhone (по умолчанию ВКЛ)
-По умолчанию каждой копии проставляются правдоподобные метаданные «снято на iPhone»
-(тумблер «Метаданные iPhone» в «Дополнительно»):
-- **Модель** — случайный iPhone от 11 до 17 Pro Max
-- **iOS** — случайная версия 26.x
-- **Дата/время съёмки** — случайная в недавнем прошлом, с таймзоной США
-- **Геолокация (GPS)** — случайный реальный город США (Лос-Анджелес, Нью-Йорк,
-  Чикаго, Майами…), таймзона согласована с координатами
-- **Контейнер как у iPhone** — QuickTime-brand (`qt`), хэндлеры «Core Media
-  Video/Audio», H.264 High / bt709 — совпадает с тем, как снимает реальный айфон
-- Каждая копия — свой случайный «телефон», поэтому копии выглядят снятыми на разные
-  устройства
-
-Если тумблер выключить — вместо подделки метаданные **полностью стираются**
-(`-map_metadata -1`): чистый файл без следов оригинала и устройства.
-
-### 7. Кодек, размер, формат файла
-- **Видеокодек** — H.264 (libx264), preset случайный (`faster`/`veryfast`),
-  **CRF случайный 18–26** → у каждой копии разный битрейт/качество/битовый профиль
-- **Частота кадров** — принудительный CFR, fps случайный 24/25/30, GOP 2–4 сек
-  (`-fps_mode cfr -r -g -keyint_min`) — ломает GOP-структуру исходника
-- **Аудио-битрейт** — случайный 96/112/128/160 кбит/с (не константа)
-- **Пиксельный формат** — yuv420p
-- **Контейнер** — MP4, флаг `+faststart`
-- **Разрешение** — формат на выбор: **Оригинал** (сохраняет исходное соотношение и
-  разрешение, без подгонки), Reels 9:16 → 1080×1920, Лента 4:5 → 1080×1350,
-  Квадрат 1:1 → 1080×1080 (для фиксированных — масштаб «с покрытием» + обрезка по
-  центру, SAR=1)
-- **Размер файла** — практически всегда отличается от оригинала
-- **Бинарный хэш файла (MD5/SHA)** — уникальный у каждой копии
-
-### Что в итоге сдвигается
-| Слой | Результат |
-|---|---|
-| Перцептивный хэш (PDQ, как у Meta) | гарантированно за порогом — измеримо проверяется |
-| Аудио-фингерпринт | сдвинут (темп + EQ), кроме режима «сохранить тренд-аудио» |
-| Метаданные | заменены на правдоподобные iPhone (модель/iOS/дата/GPS) или полностью стёрты — на выбор |
-| Бинарный хэш файла | всегда уникальный |
-| Разрешение / размер / длительность | изменены |
-| Копии между собой | гарантированно различны (дедуп) |
-
-### Чего приложение НЕ делает
-- Не добавляет водяные знаки, логотипы, рамки, интро/аутро
-- Не меняет смысл контента (текст, объекты, сцена остаются как есть)
-- Не делает настоящий depth-3D parallax (запланировано отдельно; текущее «3D» —
-  это лёгкая perspective/линза)
-- Ничего никуда не загружает — вся обработка локально, видео не покидает компьютер
+### Формат файла
+- **Видео** — H.264, yuv420p, постоянная частота кадров: 24, 25 или 30, а без
+  уникализации как в исходнике. Битрейт до 4000 кбит/с, файл до 50 МБ, HDR
+  переводится в обычный цвет
+- **Звук** — AAC 160–224 кбит/с
+- **Размер кадра** — оригинал, 1080×1920, 1080×1350 или 1080×1080
+- **Ограничение** — видео до 10 минут
 
 ## Notes
 This transforms your own content; mass-posting may violate Instagram ToS — risk
