@@ -9,18 +9,73 @@ export interface CoverPick {
   thumb: string;
 }
 
+/** What the banner dialog hands the renderer: the file, already recognised as
+ *  one the render can lay over footage, and what the panel shows about it. */
+export interface BannerPick {
+  path: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  /** False for a silent banner: its volume then changes nothing. */
+  hasAudio: boolean;
+}
+
+/** One file of the main mode's list, as far as it could be read. Exactly one
+ *  of the two is null. */
+export interface FileInfo {
+  path: string;
+  info: MediaInfo | null;
+  /** Why it cannot be used, ready to show. */
+  error: string | null;
+}
+
+/** What tells one batch from the next. The renderer makes it, sends it with
+ *  the start request, and the host puts it into every event of that batch: the
+ *  last events of a stopped batch arrive while the next one runs, and only the
+ *  id says whose they are. */
+export interface BatchIdentity {
+  batchId: string;
+}
+
+/** A batch of the main mode: `copies` copies of every input into `outDir`. */
+export interface UniqueStartRequest extends BatchIdentity {
+  inputs: string[];
+  opts: StartOptions;
+  copies: number;
+  outDir: string;
+}
+
+/** A small clip the live preview plays instead of the file itself: H.264/AAC
+ *  MP4 for footage, VP9 WebM with alpha for a banner (its backdrop is already
+ *  removed). `durationSec` is the original file's. */
+export interface PreviewClip {
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+  durationSec: number;
+  hasAudio: boolean;
+}
+
+/** A preview that could not be made says why instead; it is shown in the
+ *  player's place, never as an app error: the batch does not depend on it. */
+export type PreviewResult = PreviewClip | { error: string };
+
 /** A metadata-only batch: every input is rendered once, 1:1, into `outDir`. */
-export interface MetaStartRequest {
+export interface MetaStartRequest extends BatchIdentity {
   inputs: string[];
   opts: MetaOptions;
   outDir: string;
 }
 
 export const CH = {
-  pickFile: "pick-file",
   pickFiles: "pick-files",
   pickCover: "pick-cover",
-  probe: "probe",
+  pickBanner: "pick-banner",
+  inspectFiles: "inspect-files",
+  previewSource: "preview-source",
+  previewBanner: "preview-banner",
+  previewCancel: "preview-cancel",
+  previewBackgrounds: "preview-backgrounds",
   posterFrame: "poster-frame",
   chooseOutDir: "choose-out-dir",
   start: "start",
@@ -38,8 +93,7 @@ export const CH = {
 } as const;
 
 export interface Api {
-  pickFile(): Promise<string | null>;
-  /** The multi-select open dialog of a metadata batch. Empty when cancelled. */
+  /** The multi-select open dialog of either mode. Empty when cancelled. */
   pickFiles(): Promise<string[]>;
   /** An image-only open dialog for the photo first frame. Null when cancelled
    *  — or when the chosen file is not a still the app can open, in which case
@@ -47,15 +101,37 @@ export interface Api {
   pickCover(): Promise<CoverPick | null>;
   /** Resolve the absolute path of a dropped File (Electron webUtils). */
   getDroppedPath(file: File): string;
-  /** Null when the file could not be identified: the main process has already
-   *  reported the reason through `onError`, unwrapped. */
-  probe(path: string): Promise<MediaInfo | null>;
+  /** A video-only open dialog for the banner. Same contract as `pickCover`:
+   *  null when cancelled, or refused with the reason through `onError`. */
+  pickBanner(): Promise<BannerPick | null>;
+  /** Reads what every file is, in the order asked. A file that cannot be used
+   *  carries its reason in its own entry; nothing arrives on `onError`. */
+  inspectFiles(paths: string[]): Promise<FileInfo[]>;
+  /** The footage for the live preview. A newer call stops the one before it,
+   *  which then resolves to an error nobody is waiting for. */
+  previewSource(path: string): Promise<PreviewResult>;
+  /** The banner for the live preview, same contract. */
+  previewBanner(path: string): Promise<PreviewResult>;
+  /** The renderer no longer wants the clip of this kind that is being
+   *  prepared (the video left the list): its ffmpeg is stopped at once. */
+  previewCancel(kind: "source" | "banner"): Promise<void>;
+  /** File names of the frame-mode backgrounds; the renderer serves them itself
+   *  from `./frame-backgrounds/<name>`. */
+  previewBackgrounds(): Promise<string[]>;
   /** A frame of the video as a data URL, for the distortion preview. Null for
    *  a still or an unreadable file: the preview is a nicety, so a failure
    *  never surfaces as a dialog. */
   posterFrame(path: string): Promise<string | null>;
   chooseOutDir(): Promise<string | null>;
-  start(req: { input: string; opts: StartOptions; count: number; outDir: string }): Promise<void>;
+  /**
+   * Renders `copies` copies of every input. Events: progress, copy-done and
+   * copy-error carry a flat `index` = file position * copies + copy number
+   * (from 0), and `count` = files * copies. A file that fails, or that the
+   * banner does not fit, gets a copy-error for each of its copies while the
+   * rest go on. `verify` is absent when «Уникализация» is off. batch-done's
+   * `passed` counts the copies written.
+   */
+  start(req: UniqueStartRequest): Promise<void>;
   /**
    * Renders every input once with new metadata and nothing else changed.
    * Reported through the same events as `start`: progress and copy-done per
@@ -68,14 +144,19 @@ export interface Api {
   cancel(): Promise<void>;
   openFile(path: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;
-  onBatchProgress(cb: (p: { index: number; count: number; fraction: number }) => void): void;
+  onBatchProgress(cb: (p: BatchIdentity & { index: number; count: number; fraction: number }) => void): void;
   /** Fires again for a copy the inter-copy post-pass regenerated. `verify` is
-   *  absent for a file of a metadata batch. */
-  onCopyDone(cb: (c: { index: number; path: string; thumb: string; verify?: { minDistance: number; passed: boolean } }) => void): void;
-  /** One file of a metadata batch failed; the others carry on. */
-  onCopyError(cb: (e: { index: number; message: string }) => void): void;
-  /** The inter-copy check after the last copy: `done` of `total` settled. */
-  onPostPass(cb: (p: { done: number; total: number }) => void): void;
-  onBatchDone(cb: (s: { passed: number; total: number }) => void): void;
-  onError(cb: (e: { message: string }) => void): void;
+   *  absent when nothing was measured: a metadata batch, or «Уникализация» off. */
+  onCopyDone(cb: (c: BatchIdentity & { index: number; path: string; thumb: string; verify?: { minDistance: number; passed: boolean } }) => void): void;
+  /** One file of a batch failed; the others carry on. */
+  onCopyError(cb: (e: BatchIdentity & { index: number; message: string }) => void): void;
+  /** The inter-copy check: `done` of `total` settled, summed over the files
+   *  that have reached it. */
+  onPostPass(cb: (p: BatchIdentity & { done: number; total: number }) => void): void;
+  /** `warning` is a plain sentence about something that did not stop the batch
+   *  but the user should know, such as copies that could not be compared. */
+  onBatchDone(cb: (s: BatchIdentity & { passed: number; total: number; warning?: string }) => void): void;
+  /** A failure of a batch carries its id and ends it. One without an id is not
+   *  a batch's (a refused cover or banner): it is shown and ends nothing. */
+  onError(cb: (e: { message: string; batchId?: string }) => void): void;
 }

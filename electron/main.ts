@@ -1,35 +1,43 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { join } from "node:path";
 import { cpus } from "node:os";
-import { createBackends, type MediaRoute } from "../src/node/mediaRoute";
+import { createBackends } from "../src/node/mediaRoute";
 import {
+  BANNER_FILTERS,
   COVER_FILTERS,
   PICKER_FILTERS,
+  backgroundNamesForHost,
+  createPreviews,
+  inspectFilesForHost,
+  pickBannerForHost,
   pickCoverForHost,
   posterFrameForHost,
-  probeForHost,
   runBatchForHost,
   runMetadataBatchForHost,
-  type StartRequest,
 } from "./handlers";
 import { CH } from "./ipc";
 import { extractFramePack } from "./framePack";
-import { detectMediaKind } from "../src/node/detectKind";
+import { createBatchSlot } from "./batchSlot";
+import { createQuitTasks, createWillQuit } from "./shutdown";
+import { createWindowSend } from "./windowSend";
 
 const backends = createBackends();
-let abortController: AbortController | null = null;
-// The route of the batch currently in flight, so Stop kills the executor that
-// is actually running rather than both of them.
-let activeRoute: MediaRoute | null = null;
-// A metadata batch can mix clips and stills, so while one runs Stop has to
-// reach both backends rather than a single route.
-let metaRunning = 0; // a counter: overlapping batches must not disarm each other
+const previews = createPreviews(backends);
+// One batch at a time. A batch can mix clips and stills, so aborting one reaches
+// both backends: whichever is idle has nothing to kill.
+const batchSlot = createBatchSlot(() => {
+  backends.video.cancel();
+  backends.photo.cancel();
+});
 let win: BrowserWindow | null = null;
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    // The live preview needs room beside the settings.
+    width: 1280,
+    height: 820,
+    minWidth: 1000,
+    minHeight: 640,
     backgroundColor: "#0f0f14",
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/preload.mjs"),
@@ -42,19 +50,12 @@ function createWindow() {
   });
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+  win.on("closed", () => { win = null; });
 }
 
-const send = (ch: string, payload: unknown) => win?.webContents.send(ch, payload);
+const send = createWindowSend(() => win);
 
-ipcMain.handle(CH.pickFile, async () => {
-  const r = await dialog.showOpenDialog({
-    properties: ["openFile"],
-    filters: PICKER_FILTERS,
-  });
-  return r.canceled ? null : r.filePaths[0];
-});
-
-// The multi-select dialog of a metadata batch; an empty list means cancelled.
+// The multi-select dialog of either mode; an empty list means cancelled.
 ipcMain.handle(CH.pickFiles, async (): Promise<string[]> => {
   const r = await dialog.showOpenDialog({
     properties: ["openFile", "multiSelections"],
@@ -74,11 +75,27 @@ ipcMain.handle(CH.pickCover, async () => {
   return pickCoverForHost(r.filePaths[0], backends, (message) => send(CH.evtError, { message }));
 });
 
-// Symmetric with CH.start: a failure here is reported to the renderer, not
-// thrown across the IPC boundary where Electron would wrap the message.
-ipcMain.handle(CH.probe, (_e, path: string) =>
-  probeForHost(path, backends, (message) => send(CH.evtError, { message }))
-);
+// The banner for the overlay: videos only, checked as it is chosen like the cover.
+ipcMain.handle(CH.pickBanner, async () => {
+  const r = await dialog.showOpenDialog({
+    properties: ["openFile"],
+    filters: BANNER_FILTERS,
+  });
+  if (r.canceled) return null;
+  return pickBannerForHost(r.filePaths[0], backends, (message) => send(CH.evtError, { message }));
+});
+
+ipcMain.handle(CH.inspectFiles, (_e, paths: unknown) => inspectFilesForHost(paths, backends));
+ipcMain.handle(CH.previewSource, (_e, path: string) => previews.source(path));
+ipcMain.handle(CH.previewBanner, (_e, path: string) => previews.banner(path));
+ipcMain.handle(CH.previewCancel, (_e, kind: unknown) => previews.cancel(kind));
+ipcMain.handle(CH.previewBackgrounds, async () => {
+  try {
+    return await backgroundNamesForHost(await framePackDir());
+  } catch {
+    return [];
+  }
+});
 
 ipcMain.handle(CH.posterFrame, (_e, path: string) => posterFrameForHost(path, backends));
 ipcMain.handle(CH.chooseOutDir, async () => {
@@ -88,15 +105,7 @@ ipcMain.handle(CH.chooseOutDir, async () => {
 
 ipcMain.handle(CH.openFile, (_e, path: string) => shell.openPath(path));
 ipcMain.handle(CH.reveal, (_e, path: string) => shell.showItemInFolder(path));
-ipcMain.handle(CH.cancel, () => {
-  abortController?.abort();
-  if (metaRunning > 0) {
-    backends.video.cancel();
-    backends.photo.cancel();
-  } else {
-    activeRoute?.executor.cancel();
-  }
-});
+ipcMain.handle(CH.cancel, () => batchSlot.stop());
 
 /**
  * Where frame mode reads its backgrounds. Unpackaged, the repo's own pack
@@ -111,47 +120,29 @@ async function framePackDir(): Promise<string | undefined> {
   );
 }
 
-ipcMain.handle(CH.start, async (_e, req: StartRequest) => {
-  let packDir: string | undefined;
-  // Only a video with the frame on needs the pack; a photo batch never waits on
-  // it and cannot be stopped by it. A file the kind of which cannot be read
-  // falls through: the batch reports that itself.
-  const kind = req.opts.frame ? await detectMediaKind(req.input).catch(() => null) : null;
-  if (kind === "video") {
-    try {
-      packDir = await framePackDir();
-    } catch (err) {
-      send(CH.evtError, { message: err instanceof Error ? err.message : String(err) });
-      return;
-    }
-  }
-  abortController = new AbortController();
-  await runBatchForHost(req, {
-    framePackDir: packDir,
+ipcMain.handle(CH.start, (_e, req: unknown) =>
+  // A new batch waits for the one it stopped, so the events of the two never mix.
+  batchSlot.run((signal) => runBatchForHost(req, {
+    // Extracted only when the batch asks for it: frame mode on and a video in
+    // the list. A photo batch never waits on the pack and cannot be stopped by it.
+    framePackDir,
     backends,
     send,
-    signal: abortController.signal,
+    signal,
     nowMs: Date.now,
     concurrency: Math.max(1, cpus().length - 1), // leave one core free
-    onRoute: (route) => { activeRoute = route; },
-  });
-});
+  }))
+);
 
-ipcMain.handle(CH.startMeta, async (_e, req: unknown) => {
-  abortController = new AbortController();
-  metaRunning++;
-  try {
-    await runMetadataBatchForHost(req, {
-      backends,
-      send,
-      signal: abortController.signal,
-      nowMs: Date.now,
-      concurrency: Math.max(1, cpus().length - 1), // leave one core free
-    });
-  } finally {
-    metaRunning--;
-  }
-});
+ipcMain.handle(CH.startMeta, (_e, req: unknown) =>
+  batchSlot.run((signal) => runMetadataBatchForHost(req, {
+    backends,
+    send,
+    signal,
+    nowMs: Date.now,
+    concurrency: Math.max(1, cpus().length - 1), // leave one core free
+  }))
+);
 
 app.whenReady().then(() => {
   createWindow();
@@ -161,8 +152,28 @@ app.whenReady().then(() => {
   backends.photo.warmup().catch(() => {});
   import("exiftool-vendored").then((m) => m.exiftool.version()).catch(() => {});
 });
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-app.on("will-quit", async () => {
-  const { exiftool } = await import("exiftool-vendored");
-  await exiftool.end();
+// macOS keeps the app alive without a window; a click on its Dock icon has to
+// bring one back.
+app.on("activate", () => { if (win === null) createWindow(); });
+app.on("window-all-closed", () => {
+  // A batch with no window is one nobody can see or stop (on macOS the app
+  // stays alive here), so it stops with its last window. Its cleanup runs on.
+  batchSlot.stop();
+  if (process.platform !== "darwin") app.quit();
 });
+// Electron does not wait for an async will-quit handler: the quit is held back
+// while the running batch is stopped and its unfinished files removed, the
+// previews' ffmpeg is stopped and its temp folders are removed, and exiftool
+// shuts down (after the batch, which uses it), then asked for again.
+app.on(
+  "will-quit",
+  createWillQuit({
+    tasks: createQuitTasks({
+      previews,
+      batch: batchSlot,
+      exiftool: { end: async () => (await import("exiftool-vendored")).exiftool.end() },
+    }),
+    quit: () => app.quit(),
+    timeoutMs: 8000,
+  })
+);

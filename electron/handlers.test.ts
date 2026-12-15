@@ -1,20 +1,27 @@
 import { test, expect, beforeAll, afterAll } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   COVER_FILTERS,
   IMAGE_EXTENSIONS,
+  BANNER_FILTERS,
+  INSPECT_CONCURRENCY,
   PICKER_FILTERS,
   VIDEO_EXTENSIONS,
+  backgroundNamesForHost,
+  createPreviews,
+  inspectFilesForHost,
+  pickBannerForHost,
   pickCoverForHost,
   posterFrameForHost,
-  probeForHost,
   runBatchForHost,
   runMetadataBatchForHost,
   type BatchHost,
 } from "./handlers";
 import { CH } from "./ipc";
+import { FFMPEG } from "../src/node/ffmpegRun";
 import { makeTestClip, makeTestHeif, makeTestPhoto } from "../src/node/testClip";
 import type { Backends, MediaBackend } from "../src/node/mediaRoute";
 import type { MediaInfo, StartOptions } from "../src/core/types";
@@ -99,62 +106,6 @@ test("the combined filter offers exactly the video and image extensions", () => 
   expect(PICKER_FILTERS[0].extensions).toEqual([...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS]);
 });
 
-test("a probe of an unreadable format reports its own message instead of throwing", async () => {
-  // Thrown out of an ipcMain handler, this message reaches the renderer wrapped
-  // as `Error invoking remote method 'probe': Error: …`. Reporting it the way
-  // the start handler reports its failures is what keeps the advice readable.
-  const heif = join(dir, "shot.heic");
-  makeTestHeif(heif);
-  const reported: string[] = [];
-
-  const info = await probeForHost(heif, stubBackends(), (m) => reported.push(m));
-
-  expect(info).toBeNull();
-  expect(reported.length).toBe(1);
-  expect(reported[0]).toContain("HEIC");
-  expect(reported[0]).not.toContain("invoking remote method");
-});
-
-test("a probe of a readable still returns its info and reports nothing", async () => {
-  const still = join(dir, "still.jpg");
-  makeTestPhoto(still);
-  const reported: string[] = [];
-
-  const info = await probeForHost(still, stubBackends(), (m) => reported.push(m));
-
-  expect(info).toEqual(photoInfo);
-  expect(reported).toEqual([]);
-});
-
-test("a probe of a video longer than 10 minutes reports a refusal and returns null", async () => {
-  const clip = join(dir, "long.mp4");
-  makeTestClip(clip);
-  const reported: string[] = [];
-  const backends: Backends = {
-    video: new StubBackend({ ...videoInfo, durationSec: 601 }),
-    photo: new StubBackend(photoInfo),
-  };
-
-  const info = await probeForHost(clip, backends, (m) => reported.push(m));
-
-  expect(info).toBeNull();
-  expect(reported.length).toBe(1);
-  expect(reported[0]).toMatch(/Видео длиннее 10 минут/);
-});
-
-test("a probe of a video of exactly 10 minutes is accepted", async () => {
-  const clip = join(dir, "ten.mp4");
-  makeTestClip(clip);
-  const backends: Backends = {
-    video: new StubBackend({ ...videoInfo, durationSec: 600 }),
-    photo: new StubBackend(photoInfo),
-  };
-
-  const info = await probeForHost(clip, backends, () => {});
-
-  expect(info?.durationSec).toBe(600);
-});
-
 // ── the batch handler, with a fake `send` ───────────────────────────────────
 
 /** More set bytes => larger PDQ distance from an all-zero frame. */
@@ -169,6 +120,8 @@ function frameOfDistance(d: number): Uint8Array {
  *  thumbnail takes a real turn of the event loop, the way ffmpeg does. */
 class BatchStub extends StubBackend<unknown> {
   thumbnails = 0;
+  /** The second each thumbnail was asked at (undefined: the backend's own default). */
+  thumbAts: Array<number | undefined> = [];
   constructor(
     info: MediaInfo,
     private readonly frameFor: (path: string) => Uint8Array,
@@ -180,14 +133,16 @@ class BatchStub extends StubBackend<unknown> {
   ) {
     super(info);
   }
-  async render(_input: string, _info: MediaInfo, _recipe: unknown, output: string): Promise<void> {
+  async render(_input: string, _info: MediaInfo, _recipe: unknown, output: string, onProgress?: (fraction: number) => void): Promise<void> {
+    onProgress?.(0.5);
     if (this.behaviour.failRenderOf?.(output)) throw new Error(`ffmpeg exited 1: ${output}`);
   }
   async extractGrayFrames(input: string, count: number): Promise<Uint8Array[]> {
     const frame = input.endsWith("in.jpg") ? new Uint8Array(64 * 64) : this.frameFor(input);
     return Array.from({ length: count }, () => frame);
   }
-  async extractThumbnail(): Promise<string> {
+  async extractThumbnail(_input?: string, atSec?: number): Promise<string> {
+    this.thumbAts.push(atSec);
     const n = ++this.thumbnails;
     await new Promise((r) => setTimeout(r, this.behaviour.thumbDelayMs?.(n) ?? 5));
     return `thumb-${n}`;
@@ -227,7 +182,7 @@ async function runStubbedBatch(
     nowMs: () => 1_780_000_000_000,
     concurrency: 1,
   };
-  await runBatchForHost({ input, opts: startOpts, count, outDir }, host);
+  await runBatchForHost({ inputs: [input], opts: startOpts, copies: count, outDir }, host);
   return sent;
 }
 
@@ -266,16 +221,17 @@ test("reports the inter-copy check to the renderer as its own event", async () =
   expect(channels[channels.length - 1]).toBe(CH.evtBatchDone);
 });
 
-test("copy-done reports settle before the error event too", async () => {
+test("a copy that fails is reported on its own while the batch carries on, and the card reports settle first", async () => {
   // Copy 1 is done and its thumbnail is in flight when copy 2's render fails.
-  // The error must not overtake the card it would otherwise leave behind.
+  // The batch is then summed up after both: nothing is thrown, nothing overtakes.
   const sent = await runStubbedBatch(2, () => frameOfDistance(5), {
     failRenderOf: (output) => output.endsWith("_2.jpg"),
   });
   const channels = sent.map((s) => s.channel);
-  expect(channels).toContain(CH.evtCopyDone);
-  expect(channels).toContain(CH.evtError);
-  expect(channels.lastIndexOf(CH.evtCopyDone)).toBeLessThan(channels.indexOf(CH.evtError));
+  expect(channels).not.toContain(CH.evtError);
+  expect(sent.filter((s) => s.channel === CH.evtCopyError).map((s) => indexOf(s.payload))).toEqual([1]);
+  expect(channels.lastIndexOf(CH.evtCopyDone)).toBeLessThan(channels.indexOf(CH.evtBatchDone));
+  expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 1, total: 2 } });
 });
 
 test("an output directory that cannot be created is reported, not thrown across IPC", async () => {
@@ -368,7 +324,7 @@ test("a photo first frame with no cover is reported as an error event, and no co
     concurrency: 1,
   };
   await runBatchForHost(
-    { input, opts: { ...startOpts, firstFrame: "photo", coverPath: null }, count: 1, outDir: join(dir, "out-nocover") },
+    { inputs: [input], opts: { ...startOpts, firstFrame: "photo", coverPath: null }, copies: 1, outDir: join(dir, "out-nocover") },
     host
   );
   const channels = sent.map((s) => s.channel);
@@ -402,7 +358,7 @@ async function runFramedBatch(framePackDir: string): Promise<{ sent: Sent[]; rec
     framePackDir,
   };
   await runBatchForHost(
-    { input, opts: { ...startOpts, frame: true }, count: 1, outDir: join(dir, "frame-out") },
+    { inputs: [input], opts: { ...startOpts, frame: true }, copies: 1, outDir: join(dir, "frame-out") },
     host
   );
   return { sent, recipes: video.recipes };
@@ -535,4 +491,376 @@ test("an absent capcutMark reads as off and the batch goes ahead", async () => {
   makeTestPhoto(a);
   const sent = await runStubbedMetaBatch({ inputs: [a], opts: { identity: "clean" }, outDir: join(dir, "meta-out2") });
   expect(sent[sent.length - 1].channel).toBe(CH.evtBatchDone);
+});
+
+// ── the main mode's request, at the boundary ───────────────────────────────
+
+async function runRequest(req: unknown, video: BatchStub = new BatchStub(videoInfo, () => frameOfDistance(5)), extra: Partial<BatchHost> = {}): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  const host: BatchHost = {
+    backends: { video, photo: new BatchStub(photoInfo, () => frameOfDistance(5)) },
+    send: (channel, payload) => sent.push({ channel, payload }),
+    signal: new AbortController().signal,
+    nowMs: () => 1_780_000_000_000,
+    concurrency: 1,
+    ...extra,
+  };
+  await runBatchForHost(req, host);
+  return sent;
+}
+
+const stillIn = (name: string): string => {
+  const path = join(dir, name);
+  makeTestPhoto(path);
+  return path;
+};
+
+test.each([
+  ["the request is not an object", () => "x", /запрос/i],
+  ["no files", (b: Req) => ({ ...b, inputs: [] }), /файл/i],
+  ["a file path that is not text", (b: Req) => ({ ...b, inputs: [7] }), /путь/i],
+  ["no output folder", (b: Req) => ({ ...b, outDir: "" }), /папк/i],
+  ["zero copies", (b: Req) => ({ ...b, copies: 0 }), /копий/i],
+  ["a fractional number of copies", (b: Req) => ({ ...b, copies: 1.5 }), /копий/i],
+  ["more copies in all than a queue holds", (b: Req) => ({ ...b, inputs: [b.inputs[0], b.inputs[0], b.inputs[0]], copies: 1000 }), /слишком много/i],
+  ["a banner time past the longest copy", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 99999, volume: 1, pauseVideo: false } } }), /время/i],
+  ["no options", (b: Req) => ({ ...b, opts: undefined }), /параметр/i],
+  ["an export format it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, exportFormat: "wide" } }), /формат/i],
+  ["a strength that is text", (b: Req) => ({ ...b, opts: { ...b.opts, strength: "1" } }), /сил/i],
+  ["a target distance that is not a number", (b: Req) => ({ ...b, opts: { ...b.opts, targetDistance: Number.NaN } }), /расстоян/i],
+  ["a volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, videoVolume: 1.5 } }), /громкость видео/i],
+  ["a frame delay of minus one", (b: Req) => ({ ...b, opts: { ...b.opts, frameDelaySec: -1 } }), /задержк/i],
+  ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /время/i],
+  ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /громкость баннера/i],
+  ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /пауз/i],
+  ["a distortion axis it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, distortionAxis: "diagonal" } }), /ось|наклон/i],
+  ["a uniquify flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, uniquify: "no" } }), /уникализац/i],
+])("a request with %s is refused in words as one error event, and nothing is rendered", async (_name, make, words) => {
+  const input = stillIn("req-in.jpg");
+  const video = new RecipeRecorder(videoInfo, () => frameOfDistance(5));
+  const sent = await runRequest(make({ inputs: [input], opts: { ...startOpts }, copies: 1, outDir: join(dir, "req-out") }), video);
+  expect(sent.map((s) => s.channel)).toEqual([CH.evtError]);
+  expect(JSON.stringify(sent[0].payload)).toMatch(words);
+  expect(video.recipes).toEqual([]);
+});
+
+type Req = { inputs: unknown[]; opts: Record<string, unknown>; copies: number; outDir: string };
+
+test("every file's copies are reported by flat index, and the batch counts the copies written", async () => {
+  const a = stillIn("multi-a.jpg");
+  const b = stillIn("multi-b.jpg");
+  const sent = await runRequest({ inputs: [a, b], opts: { ...startOpts, uniquify: false }, copies: 2, outDir: join(dir, "multi-out") });
+  const done = sent.filter((s) => s.channel === CH.evtCopyDone).map((s) => indexOf(s.payload)).sort();
+  expect(done).toEqual([0, 1, 2, 3]);
+  const progress = sent.filter((s) => s.channel === CH.evtProgress).map((s) => s.payload);
+  expect(progress.length).toBeGreaterThan(0);
+  expect(progress.every((p) => typeof p === "object" && p !== null && "count" in p && p.count === 4)).toBe(true);
+  expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 4, total: 4 } });
+  // «Уникализация» is off: nothing was measured, so no card shows a distance.
+  const verified = sent.filter((s) => s.channel === CH.evtCopyDone).some((s) => typeof s.payload === "object" && s.payload !== null && "verify" in s.payload && s.payload.verify !== undefined);
+  expect(verified).toBe(false);
+});
+
+test("the inter-copy check is reported as one sum over the files that have reached it", async () => {
+  const a = stillIn("sum-a.jpg");
+  const b = stillIn("sum-b.jpg");
+  const sent = await runRequest({ inputs: [a, b], opts: { ...startOpts }, copies: 2, outDir: join(dir, "sum-out") });
+  const phases = sent.filter((s) => s.channel === CH.evtPostPass).map((s) => s.payload as { done: number; total: number });
+  expect(phases[0]).toEqual({ done: 0, total: 2 });
+  expect(Math.max(...phases.map((p) => p.total))).toBe(4);
+  const dones = phases.map((p) => p.done);
+  expect(dones).toEqual([...dones].sort((x, y) => x - y));
+});
+
+test("the thumbnail of a copy with a frame delay is taken after the delay, where the footage is", async () => {
+  const pack = join(dir, "thumb-pack");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "one.jpg"), "x");
+  writeFileSync(join(pack, "CREDITS.json"), JSON.stringify([{ file: "one.jpg" }]));
+  const clip = join(dir, "thumb-in.mp4");
+  makeTestClip(clip);
+  const video = new BatchStub(videoInfo, () => frameOfDistance(5));
+  await runRequest(
+    { inputs: [clip], opts: { ...startOpts, uniquify: false, frame: true, frameDelaySec: 3 }, copies: 1, outDir: join(dir, "thumb-out") },
+    video,
+    { framePackDir: pack }
+  );
+  expect(video.thumbAts).toHaveLength(1);
+  expect(video.thumbAts[0]).toBeGreaterThan(3);
+});
+
+test("a frame pack that is only extracted on demand is asked for only when frame mode is on and a video is there", async () => {
+  const asked: string[] = [];
+  const lazy = async (): Promise<string | undefined> => (asked.push("pack"), join(dir, "no-such-pack"));
+  const still = stillIn("lazy-in.jpg");
+  await runRequest({ inputs: [still], opts: { ...startOpts, frame: true }, copies: 1, outDir: join(dir, "lazy-out") }, undefined, { framePackDir: lazy });
+  expect(asked).toEqual([]);
+  const clip = join(dir, "lazy-in.mp4");
+  makeTestClip(clip);
+  const sent = await runRequest({ inputs: [clip], opts: { ...startOpts, frame: true }, copies: 1, outDir: join(dir, "lazy-out2") }, undefined, { framePackDir: lazy });
+  expect(asked).toEqual(["pack"]);
+  expect(JSON.stringify(sent[0].payload)).toContain("no-such-pack");
+});
+
+// ── reading the list, the banner and the previews ──────────────────────────
+
+test("the banner dialog offers videos only", () => {
+  expect(BANNER_FILTERS).toHaveLength(1);
+  expect(BANNER_FILTERS[0].extensions).toEqual(VIDEO_EXTENSIONS);
+});
+
+test("the file list is read in order, a file that cannot be used carries its own reason, nothing is thrown", async () => {
+  const clip = join(dir, "list.mp4");
+  makeTestClip(clip);
+  const heif = join(dir, "list.heic");
+  makeTestHeif(heif);
+  const still = stillIn("list.jpg");
+  const entries = await inspectFilesForHost([clip, heif, still, join(dir, "absent.mp4")], stubBackends());
+  expect(entries.map((e) => e.path)).toEqual([clip, heif, still, join(dir, "absent.mp4")]);
+  expect(entries.map((e) => [e.info?.kind ?? null, e.error === null])).toEqual([["video", true], [null, false], ["photo", true], [null, false]]);
+  expect(entries[1].error).toContain("HEIC");
+});
+
+test("a video over ten minutes is listed with the limit's reason", async () => {
+  const clip = join(dir, "list-long.mp4");
+  makeTestClip(clip);
+  const backends: Backends = { video: new StubBackend({ ...videoInfo, durationSec: 601 }), photo: new StubBackend(photoInfo) };
+  const [entry] = await inspectFilesForHost([clip], backends);
+  expect(entry.info).toBeNull();
+  expect(entry.error).toMatch(/10 минут/);
+});
+
+test("a list that is not a list of paths gives entries or nothing, never an exception", async () => {
+  expect(await inspectFilesForHost("x", stubBackends())).toEqual([]);
+  const [entry] = await inspectFilesForHost([42], stubBackends());
+  expect(entry.info).toBeNull();
+  expect(entry.error).not.toBeNull();
+});
+
+test("a long list is read a few files at a time, not all at once", async () => {
+  const clip = join(dir, "list-many.mp4");
+  makeTestClip(clip);
+  let running = 0;
+  let peak = 0;
+  class Slow extends StubBackend<unknown> {
+    async probe(): Promise<MediaInfo> {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return videoInfo;
+    }
+  }
+  const backends: Backends = { video: new Slow(videoInfo), photo: new StubBackend(photoInfo) };
+  await inspectFilesForHost(Array.from({ length: 20 }, () => clip), backends);
+  expect(peak).toBeGreaterThan(1);
+  expect(peak).toBeLessThanOrEqual(INSPECT_CONCURRENCY);
+});
+
+let bannerClip = "";
+function bannerFile(): string {
+  if (bannerClip === "") {
+    bannerClip = join(dir, "pick-banner.mp4");
+    const r = spawnSync(FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x00ff00:s=160x120:d=1:r=10,format=yuv420p", "-c:v", "libx264", "-an", bannerClip]);
+    if (r.status !== 0) throw new Error(r.stderr.toString());
+  }
+  return bannerClip;
+}
+
+test("picking a banner returns what the panel shows about it", async () => {
+  const reported: string[] = [];
+  const pick = await pickBannerForHost(bannerFile(), stubBackends(), (m) => reported.push(m));
+  expect(pick).toEqual({ path: bannerFile(), durationSec: 2, width: 320, height: 240, hasAudio: true });
+  expect(reported).toEqual([]);
+});
+
+test("picking a picture as the banner reports why and returns null", async () => {
+  const reported: string[] = [];
+  const pick = await pickBannerForHost(stillIn("banner-pic.jpg"), stubBackends(), (m) => reported.push(m));
+  expect(pick).toBeNull();
+  expect(reported).toHaveLength(1);
+  expect(reported[0]).toMatch(/видео/i);
+});
+
+const clipOf = { bytes: new Uint8Array([1, 2, 3]), width: 320, height: 240 };
+
+test("a preview of footage carries the proxy and the original's length and sound", async () => {
+  const clip = join(dir, "prev.mp4");
+  makeTestClip(clip);
+  const previews = createPreviews(stubBackends(), { source: async () => clipOf, banner: async () => clipOf });
+  expect(await previews.source(clip)).toEqual({ ...clipOf, durationSec: 2, hasAudio: true });
+});
+
+test("a preview of a still, or of a file that cannot be read, is an error in its place, not an exception", async () => {
+  const previews = createPreviews(stubBackends(), { source: async () => clipOf, banner: async () => clipOf });
+  expect(await previews.source(stillIn("prev.jpg"))).toEqual({ error: expect.stringMatching(/видео/i) });
+  expect(await previews.source(join(dir, "absent.mp4"))).toEqual({ error: expect.any(String) });
+});
+
+test("a newer preview of the same kind stops the one before it, and the other kind is left alone", async () => {
+  const clip = join(dir, "prev2.mp4");
+  makeTestClip(clip);
+  const signals: AbortSignal[] = [];
+  const slow = (_p: unknown, _i: unknown, signal?: AbortSignal) =>
+    new Promise<typeof clipOf>((resolve, reject) => {
+      if (signal) signals.push(signal);
+      signal?.addEventListener("abort", () => reject(new Error("stopped")));
+      setTimeout(() => resolve(clipOf), 40);
+    });
+  const previews = createPreviews(stubBackends(), { source: slow, banner: slow });
+  const first = previews.source(clip);
+  const banner = previews.banner(bannerFile());
+  await new Promise((r) => setTimeout(r, 10));
+  const second = previews.source(clip);
+  expect(await first).toEqual({ error: expect.any(String) });
+  expect(await second).toMatchObject({ width: 320 });
+  expect(await banner).toMatchObject({ width: 320 });
+});
+
+/** A render that stays busy until it is aborted, then takes a moment to clean up, as ffmpeg and the temp folder do. */
+function busyRender() {
+  const seen: { aborted: boolean; cleaned: boolean }[] = [];
+  // The footage renderer takes (input, info, signal) and the banner's (banner, signal).
+  const render = (...args: unknown[]) =>
+    new Promise<typeof clipOf>((_resolve, reject) => {
+      const signal = args.find((a): a is AbortSignal => a instanceof AbortSignal);
+      const state = { aborted: false, cleaned: false };
+      seen.push(state);
+      const stop = () => {
+        state.aborted = true;
+        setTimeout(() => { state.cleaned = true; reject(new Error("stopped")); }, 20);
+      };
+      if (signal?.aborted) stop();
+      else signal?.addEventListener("abort", stop);
+    });
+  /** Probing the real clip takes a moment: wait until the render has begun. */
+  const started = async () => { while (seen.length === 0) await new Promise((r) => setTimeout(r, 5)); };
+  return { seen, render, started };
+}
+
+test("the renderer can say it no longer wants a clip: that kind is stopped, the other is left alone", async () => {
+  const clip = join(dir, "prev-cancel.mp4");
+  makeTestClip(clip);
+  const src = busyRender();
+  const ban = busyRender();
+  const previews = createPreviews(stubBackends(), { source: src.render, banner: ban.render });
+  const source = previews.source(clip);
+  void previews.banner(bannerFile());
+  await Promise.all([src.started(), ban.started()]);
+  previews.cancel("source");
+  expect(await source).toEqual({ error: expect.any(String) });
+  expect(src.seen[0].aborted).toBe(true);
+  expect(ban.seen[0].aborted).toBe(false);
+  previews.cancel("banner");
+});
+
+test("a cancel naming nothing the host knows is ignored", () => {
+  const previews = createPreviews(stubBackends(), { source: async () => clipOf, banner: async () => clipOf });
+  expect(() => previews.cancel("everything")).not.toThrow();
+  expect(() => previews.cancel(undefined)).not.toThrow();
+});
+
+test("closing the previews stops both and returns only after their clean-up has finished", async () => {
+  const clip = join(dir, "prev-close.mp4");
+  makeTestClip(clip);
+  const src = busyRender();
+  const ban = busyRender();
+  const previews = createPreviews(stubBackends(), { source: src.render, banner: ban.render });
+  const source = previews.source(clip);
+  const banner = previews.banner(bannerFile());
+  await Promise.all([src.started(), ban.started()]);
+  await previews.close();
+  expect(src.seen[0]).toEqual({ aborted: true, cleaned: true });
+  expect(ban.seen[0]).toEqual({ aborted: true, cleaned: true });
+  expect(await source).toEqual({ error: expect.any(String) });
+  expect(await banner).toEqual({ error: expect.any(String) });
+});
+
+test("after closing, a preview is refused without starting any work", async () => {
+  const clip = join(dir, "prev-closed.mp4");
+  makeTestClip(clip);
+  let started = 0;
+  const render = async () => { started++; return clipOf; };
+  const previews = createPreviews(stubBackends(), { source: render, banner: render });
+  await previews.close();
+  expect(await previews.source(clip)).toEqual({ error: expect.any(String) });
+  expect(started).toBe(0);
+});
+
+test("the background names are the pack's file names, and an unreadable pack gives none", async () => {
+  const pack = join(dir, "names-pack");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "b.jpg"), "x");
+  writeFileSync(join(pack, "a.jpg"), "x");
+  writeFileSync(join(pack, "CREDITS.json"), JSON.stringify([{ file: "b.jpg" }, { file: "a.jpg" }]));
+  expect(await backgroundNamesForHost(pack)).toEqual(["a.jpg", "b.jpg"]);
+  expect(await backgroundNamesForHost(join(dir, "nowhere"))).toEqual([]);
+});
+
+// ── batch identity ──────────────────────────────────────────────────────────
+
+const batchIdsOf = (sent: Sent[]): unknown[] =>
+  sent.map((s) => (typeof s.payload === "object" && s.payload !== null && "batchId" in s.payload ? s.payload.batchId : undefined));
+
+test("every event of a main-mode batch carries the batch id the request came with", async () => {
+  const a = stillIn("id-a.jpg");
+  const b = stillIn("id-b.jpg");
+  const sent = await runRequest({ batchId: "b-7", inputs: [a, b], opts: { ...startOpts }, copies: 2, outDir: join(dir, "id-out") });
+  const channels = new Set(sent.map((s) => s.channel));
+  expect(channels).toContain(CH.evtProgress);
+  expect(channels).toContain(CH.evtCopyDone);
+  expect(channels).toContain(CH.evtBatchDone);
+  expect(new Set(batchIdsOf(sent))).toEqual(new Set(["b-7"]));
+});
+
+test("the failure of a batch carries its id, so the screen can tell whose it is", async () => {
+  const sent = await runRequest({ batchId: "b-8", inputs: [], opts: { ...startOpts }, copies: 1, outDir: join(dir, "id-out2") });
+  expect(sent.map((s) => s.channel)).toEqual([CH.evtError]);
+  expect(batchIdsOf(sent)).toEqual(["b-8"]);
+});
+
+test("every event of a metadata batch carries its batch id, a failed file's included", async () => {
+  const a = join(dir, "id-meta-a.jpg");
+  const b = join(dir, "id-meta-b.jpg");
+  makeTestPhoto(a);
+  makeTestPhoto(b);
+  const sent = await runStubbedMetaBatch(
+    { batchId: "m-1", inputs: [a, b], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "id-meta-out") },
+    { failRenderOf: (output) => output.endsWith("id-meta-b.jpg") }
+  );
+  expect(sent.map((s) => s.channel)).toContain(CH.evtCopyError);
+  expect(new Set(batchIdsOf(sent))).toEqual(new Set(["m-1"]));
+});
+
+test("a failed inter-copy check after every copy was written is told once in the batch-done event", async () => {
+  const a = stillIn("warn-in.jpg");
+  const asked = new Map<string, number>();
+  // A copy is looked at once when it is made; looking at it again is the inter-copy check.
+  const frameFor = (path: string) => {
+    const n = (asked.get(path) ?? 0) + 1;
+    asked.set(path, n);
+    if (n > 1) throw new Error("ffmpeg exited 1");
+    return frameOfDistance(5);
+  };
+  const sent = await runRequest(
+    { inputs: [a], opts: { ...startOpts }, copies: 2, outDir: join(dir, "warn-out") },
+    undefined,
+    { concurrency: 2, backends: { video: new BatchStub(videoInfo, frameFor), photo: new BatchStub(photoInfo, frameFor) } }
+  );
+  const last = sent[sent.length - 1];
+  expect(last.channel).toBe(CH.evtBatchDone);
+  expect(JSON.stringify(last.payload)).toMatch(/passed":2/);
+  expect(JSON.stringify(last.payload)).toMatch(/сравнить/);
+  expect(sent.filter((s) => s.channel === CH.evtCopyError)).toEqual([]);
+});
+
+test.each([
+  ["a folder", (): string => { const d = join(dir, "reason-folder.mp4"); mkdirSync(d, { recursive: true }); return d; }, "Это папка"],
+  ["a file that is not media at all", (): string => { const f = join(dir, "reason-text.mp4"); writeFileSync(f, "not a video"); return f; }, "Файл повреждён или это не видео"],
+  ["a file that is gone", (): string => join(dir, "reason-gone.mp4"), "Файл не найден"],
+  ["a HEIC photo", (): string => { const f = join(dir, "reason.heic"); makeTestHeif(f); return f; }, "Формат HEIC не открывается: сохраните как JPEG или PNG"],
+])("%s is listed with a short reason in Russian, without its path", async (_name, make, reason) => {
+  const path = make();
+  const [entry] = await inspectFilesForHost([path], stubBackends());
+  expect(entry.info).toBeNull();
+  expect(entry.error).toBe(reason);
 });

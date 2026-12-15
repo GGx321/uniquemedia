@@ -1,18 +1,18 @@
-import { join, basename } from "node:path";
+import { basename } from "node:path";
 import { mkdirSync } from "node:fs";
-import {
-  outputName,
-  resolveIdentityMode,
-  routeForInput,
-  uniquifyRoute,
-  type Backends,
-  type MediaRoute,
-} from "../src/node/mediaRoute";
-import { assertStillCover } from "../src/node/mediaRoute";
+import { assertStillCover, routeForInput, type Backends } from "../src/node/mediaRoute";
+import { inspectBanner, resolveBanner } from "../src/node/banner";
+import { listFrameBackgrounds, DEFAULT_FRAME_PACK_DIR } from "../src/node/framePack";
+import { renderBannerProxy, renderSourceProxy, type Proxy } from "../src/node/previewProxy";
+import { uniquifyBatch, type BatchCopyDone } from "../src/node/uniqueBatch";
+import { runPool } from "../src/node/pool";
 import { rewriteMetadataBatch } from "../src/node/metadataBatch";
-import { assertDurationAllowed } from "../src/core/util";
-import type { MediaInfo, MetaOptions, StartOptions } from "../src/core/types";
-import { CH, type CoverPick } from "./ipc";
+import { FRAME_FADE_SEC } from "../src/core/timeline";
+import { assertDurationAllowed, DurationLimitError } from "../src/core/util";
+import { MediaFileError, type MediaFileProblem } from "../src/node/mediaFileError";
+import type { MediaInfo, ResolvedBanner } from "../src/core/types";
+import { CH, type BannerPick, type CoverPick, type FileInfo, type PreviewResult } from "./ipc";
+import { batchIdOf, parseMetaRequest, parseUniqueRequest } from "./requests";
 
 /**
  * The half of the desktop host that has nothing to do with Electron: what the
@@ -49,6 +49,9 @@ export const PICKER_FILTERS: PickerFilter[] = [
 /** The dialog behind «Выбрать фото»: stills only. */
 export const COVER_FILTERS: PickerFilter[] = [{ name: "Изображения", extensions: IMAGE_EXTENSIONS }];
 
+/** The dialog behind «Выбрать баннер»: footage only, a banner is a clip. */
+export const BANNER_FILTERS: PickerFilter[] = [{ name: "Видео", extensions: VIDEO_EXTENSIONS }];
+
 /**
  * Takes the file the cover dialog returned and turns it into what the panel
  * shows: the path, and a thumbnail read by the still backend.
@@ -57,7 +60,7 @@ export const COVER_FILTERS: PickerFilter[] = [{ name: "Изображения", 
  * still — a HEIC this build cannot open, a clip chosen through drag-and-drop
  * — gets its sentence the moment it is chosen, through `report`, and the
  * panel is left with no cover rather than one it will be refused for later.
- * Same null-plus-report contract as `probeForHost`, for the same reason.
+ * Same null-plus-report contract as `pickCoverForHost`, for the same reason.
  */
 export async function pickCoverForHost(
   path: string,
@@ -74,28 +77,172 @@ export async function pickCoverForHost(
 }
 
 /**
- * Identifies `input` and probes it through the route its own bytes select.
- *
- * Returns null rather than throwing on failure, and hands the message to
- * `report`. An error thrown inside an `ipcMain.handle` callback reaches the
- * renderer as `Error invoking remote method 'probe': Error: …`, which buries
- * the one actionable sentence — how to convert a HEIC, say — inside IPC
- * plumbing the user has no use for. The batch handler already reports its
- * failures this way; this is the same contract for the same reason.
+ * The banner the dialog returned, with what the panel shows about it. Same
+ * null-plus-report contract as `pickCoverForHost`: a picture, an unreadable
+ * file or a HEVC-with-alpha one gets its sentence at pick time, through
+ * `report`, instead of at Run.
  */
-export async function probeForHost(
-  input: string,
+export async function pickBannerForHost(
+  path: string,
   backends: Backends,
   report: (message: string) => void
-): Promise<MediaInfo | null> {
+): Promise<BannerPick | null> {
   try {
-    const route = await routeForInput(input, backends);
-    const info = await route.executor.probe(input);
-    assertDurationAllowed(info);
-    return info;
+    const { info } = await inspectBanner(path, (p) => backends.video.probe(p));
+    return { path, durationSec: info.durationSec, width: info.width, height: info.height, hasAudio: info.hasAudio };
   } catch (err) {
     report(err instanceof Error ? err.message : String(err));
     return null;
+  }
+}
+
+/** Files read at once for the list: a probe is one small process, and a long
+ *  drop should not start a hundred of them. */
+export const INSPECT_CONCURRENCY = 4;
+
+/**
+ * What every file of the list is, in the order given. A file that cannot be
+ * used carries its reason in its own entry — the list shows it on the file's
+ * card — and nothing is thrown or reported: `paths` is an IPC argument, so
+ * whatever is not a list of paths gives entries or nothing, never an exception.
+ */
+export async function inspectFilesForHost(paths: unknown, backends: Backends): Promise<FileInfo[]> {
+  if (!Array.isArray(paths)) return [];
+  const list: unknown[] = paths;
+  const entries: FileInfo[] = new Array(list.length);
+  await runPool(list.length, INSPECT_CONCURRENCY, async (i) => {
+    const path = list[i];
+    if (typeof path !== "string" || path === "") {
+      entries[i] = { path: typeof path === "string" ? path : "", info: null, error: "Не удалось прочитать путь к файлу." };
+      return;
+    }
+    try {
+      const route = await routeForInput(path, backends);
+      const info = await route.executor.probe(path);
+      assertDurationAllowed(info);
+      entries[i] = { path, info, error: null };
+    } catch (err) {
+      entries[i] = { path, info: null, error: reasonOf(err) };
+    }
+  });
+  return entries;
+}
+
+/** What the file list says about a file that cannot be used: short, Russian,
+ *  and without the path, which the card already shows. The limit's own
+ *  sentence is Russian already; anything not recognised gets the general one
+ *  rather than an English line with a path in front. */
+const PROBLEM_REASONS: Record<MediaFileProblem, string> = {
+  missing: "Файл не найден",
+  denied: "Нет доступа к файлу",
+  directory: "Это папка",
+  unreadable: "Файл повреждён или это не видео",
+  heif: "Формат HEIC не открывается: сохраните как JPEG или PNG",
+  "no-media": "Файл повреждён или это не видео",
+  "no-video": "В файле нет видео",
+  "no-image": "В файле нет картинки",
+};
+
+function reasonOf(err: unknown): string {
+  if (err instanceof MediaFileError) return PROBLEM_REASONS[err.problem];
+  if (err instanceof DurationLimitError) return err.message;
+  return "Не удалось прочитать файл";
+}
+
+/** What makes a proxy: the real ones, swapped in a test. */
+export interface ProxyRenderers {
+  source: (input: string, info: MediaInfo, signal?: AbortSignal) => Promise<Proxy>;
+  banner: (banner: ResolvedBanner, signal?: AbortSignal) => Promise<Proxy>;
+}
+
+/**
+ * The two previews of the live player. A preview is looked at, not shipped, so
+ * a failure is the player's own message and never an app error; and a newer
+ * call of the same kind stops the one before it, because the user has moved on
+ * and its few seconds of ffmpeg would only delay the answer that matters.
+ *
+ * `cancel` is the renderer saying it no longer wants a kind's clip (the video
+ * was removed from the list), and `close` is the app quitting: both stop the
+ * ffmpeg at once. `close` also waits for the stopped work to finish, since the
+ * temp folder of a proxy is removed at the end of it, and refuses what comes
+ * after.
+ */
+export function createPreviews(
+  backends: Backends,
+  render: ProxyRenderers = { source: renderSourceProxy, banner: (banner, signal) => renderBannerProxy(banner, signal) }
+): {
+  source: (path: string) => Promise<PreviewResult>;
+  banner: (path: string) => Promise<PreviewResult>;
+  cancel: (kind: unknown) => void;
+  close: () => Promise<void>;
+} {
+  const stopped: PreviewResult = { error: "Предпросмотр остановлен." };
+  let closed = false;
+  const running = new Set<Promise<unknown>>();
+  function latest(make: (path: string, signal: AbortSignal) => Promise<PreviewResult>) {
+    let current: AbortController | null = null;
+    const call = async (path: string): Promise<PreviewResult> => {
+      if (closed) return stopped;
+      current?.abort();
+      const mine = new AbortController();
+      current = mine;
+      try {
+        const result = await make(path, mine.signal);
+        // Superseded while the last step ran: nobody wants this answer any more.
+        return mine.signal.aborted ? stopped : result;
+      } catch (err) {
+        return mine.signal.aborted ? stopped : { error: err instanceof Error ? err.message : String(err) };
+      } finally {
+        if (current === mine) current = null;
+      }
+    };
+    return {
+      run: (path: string): Promise<PreviewResult> => {
+        const pending = call(path);
+        running.add(pending);
+        void pending.finally(() => running.delete(pending));
+        return pending;
+      },
+      stop: () => current?.abort(),
+    };
+  }
+  const source = latest(async (path, signal) => {
+    const route = await routeForInput(path, backends);
+    if (route.kind !== "video") return { error: "Предпросмотр есть только у видео." };
+    const info = await route.executor.probe(path);
+    assertDurationAllowed(info);
+    const proxy = await render.source(path, info, signal);
+    return { ...proxy, durationSec: info.durationSec, hasAudio: info.hasAudio };
+  });
+  const banner = latest(async (path, signal) => {
+    const resolved = await resolveBanner({ path, atSec: 0, volume: 1, pauseVideo: false }, (p) => backends.video.probe(p));
+    const proxy = await render.banner(resolved, signal);
+    return { ...proxy, durationSec: resolved.info.durationSec, hasAudio: resolved.info.hasAudio };
+  });
+  return {
+    source: source.run,
+    banner: banner.run,
+    cancel: (kind) => {
+      if (kind === "source") source.stop();
+      else if (kind === "banner") banner.stop();
+    },
+    close: async () => {
+      closed = true;
+      source.stop();
+      banner.stop();
+      await Promise.allSettled([...running]);
+    },
+  };
+}
+
+/** The frame-mode backgrounds by file name, for the renderer that serves them
+ *  itself. A pack that cannot be read gives none: the preview shows no frame,
+ *  and a batch with frame mode reports the pack's problem on its own. */
+export async function backgroundNamesForHost(framePackDir?: string): Promise<string[]> {
+  try {
+    return (await listFrameBackgrounds(framePackDir ?? DEFAULT_FRAME_PACK_DIR)).map((p) => basename(p));
+  } catch {
+    return [];
   }
 }
 
@@ -114,13 +261,6 @@ export async function posterFrameForHost(input: string, backends: Backends): Pro
   }
 }
 
-export interface StartRequest {
-  input: string;
-  opts: StartOptions;
-  count: number;
-  outDir: string;
-}
-
 /** What `runBatchForHost` needs from the Electron process, handed in so the
  *  batch can be driven — and its event order pinned — with none of Electron
  *  loaded. */
@@ -131,111 +271,89 @@ export interface BatchHost {
   signal: AbortSignal;
   nowMs: () => number;
   concurrency: number;
-  /** Folder holding the frame-mode backgrounds; the repo's pack when absent. */
-  framePackDir?: string;
-  /** Told the route as soon as it is chosen (and `null` once the batch is
-   *  over), so Stop can target the executor that is actually running. */
-  onRoute?: (route: MediaRoute | null) => void;
+  /** Folder holding the frame-mode backgrounds, or what extracts it (asked only
+   *  when frame mode is on and the batch has a video); the repo's pack when absent. */
+  framePackDir?: string | (() => Promise<string | undefined>);
+}
+
+/** `send` that puts the batch's id into every payload, so the renderer can tell
+ *  the late events of a stopped batch from those of the one that replaced it. */
+function stampedSend(host: BatchHost, req: unknown): BatchHost["send"] {
+  const batchId = batchIdOf(req);
+  if (batchId === undefined) return host.send;
+  return (channel, payload) =>
+    host.send(channel, typeof payload === "object" && payload !== null ? { ...payload, batchId } : payload);
 }
 
 /**
- * Runs one batch for the desktop host and reports it as renderer events.
- * Every outcome, including failure, arrives as an event: an error thrown out
- * of an `ipcMain.handle` callback reaches the renderer wrapped in IPC
- * plumbing, which is why nothing is thrown from here.
+ * Runs one batch of the main mode for the desktop host and reports it as
+ * renderer events. Every outcome, including a request that cannot be read,
+ * arrives as an event: an error thrown out of an `ipcMain.handle` callback
+ * reaches the renderer wrapped in IPC plumbing. A file that fails is its own
+ * `evtCopyError`s and the rest go on; only a failure of the batch as a whole
+ * (no output folder, an unreadable banner, a missing pack) is an `evtError`.
+ *
+ * `req` is `unknown` rather than `UniqueStartRequest`: it is validated here, and
+ * a typed parameter would invite skipping that.
  */
-export async function runBatchForHost(req: StartRequest, host: BatchHost): Promise<void> {
-  const { input, opts, count, outDir } = req;
-  const { send } = host;
-  const stem = basename(input).replace(/\.[^.]+$/, "");
-  // Each copy-done report awaits a thumbnail, and the pipeline does not await
-  // the callback — so they are collected, per copy, and settled before the
-  // batch is summed up (or its failure reported), or the closing event beats
-  // the last card. Per copy, because a regenerated copy is reported twice and
-  // the second report's thumbnail must not overtake the first's.
+export async function runBatchForHost(req: unknown, host: BatchHost): Promise<void> {
+  const send = stampedSend(host, req);
+  // Each copy-done report awaits a thumbnail, and the batch does not await the
+  // callback — so they are collected, per copy, and settled before the batch is
+  // summed up (or its failure reported), or the closing event beats the last
+  // card. Per copy, because a regenerated copy is reported twice and the
+  // second report's thumbnail must not overtake the first's.
   const reports = new Map<number, Promise<void>>();
   try {
+    const { inputs, opts, copies, outDir } = parseUniqueRequest(req);
+    const count = inputs.length * copies;
     mkdirSync(outDir, { recursive: true });
-    // The kind is decided from the file's own bytes, not from whatever the
-    // renderer believed when it probed.
-    const route = await routeForInput(input, host.backends);
-    host.onRoute?.(route);
+    // Where the footage is in a copy that opens on the background alone.
+    const delaySec = opts.frame ? (opts.frameDelaySec ?? 0) : 0;
+    const thumbAt = delaySec > 0 ? delaySec + FRAME_FADE_SEC + 0.1 : undefined;
+    const postPass = new Map<number, { done: number; total: number }>();
+    // Said once however many files hit it.
+    let warning: string | undefined;
     const now = host.nowMs();
-    const results = await uniquifyRoute(route, input, opts, count, {
+    const results = await uniquifyBatch(inputs, opts, copies, host.backends, {
+      outDir,
       seedBase: now % 1e6,
       // The clock the spoofed capture dates are measured back from. Omitting it
       // is what dated every GUI copy to 1969; the CLI passed it from day one.
       nowMs: now,
       concurrency: host.concurrency,
       framePackDir: host.framePackDir,
-      outputPath: (i) => join(outDir, outputName(stem, i, route)),
       signal: host.signal,
-      onProgress: (index, _attempt, fraction) =>
-        send(CH.evtProgress, { index, count, fraction }),
-      onPostPass: (done, total) => send(CH.evtPostPass, { done, total }),
-      onCopyDone: (r) => {
+      onProgress: (index, fraction) => send(CH.evtProgress, { index, count, fraction }),
+      onCopyError: (index, message) => send(CH.evtCopyError, { index, message }),
+      onWarning: (message) => { warning ??= message; },
+      onPostPass: (fileIndex, done, total) => {
+        postPass.set(fileIndex, { done, total });
+        const sum = { done: 0, total: 0 };
+        for (const p of postPass.values()) {
+          sum.done += p.done;
+          sum.total += p.total;
+        }
+        send(CH.evtPostPass, sum);
+      },
+      onCopyDone: (r: BatchCopyDone) => {
         const previous = reports.get(r.index) ?? Promise.resolve();
+        const backend = r.kind === "video" ? host.backends.video : host.backends.photo;
         const report = previous
-          .then(() => route.executor.extractThumbnail(r.outputPath))
+          .then(() => backend.extractThumbnail(r.outputPath, r.kind === "video" ? thumbAt : undefined))
           .catch(() => "")
           .then((thumb) =>
-            send(CH.evtCopyDone, { index: r.index, path: r.outputPath, thumb, verify: r.verify })
+            send(CH.evtCopyDone, { index: r.index, path: r.outputPath, thumb, ...(r.verify ? { verify: r.verify } : {}) })
           );
         reports.set(r.index, report);
       },
     });
     await Promise.allSettled(reports.values());
-    const passed = results.filter((r) => r.verify.passed).length;
-    send(CH.evtBatchDone, { passed, total: count });
+    send(CH.evtBatchDone, { passed: results.length, total: count, ...(warning ? { warning } : {}) });
   } catch (err) {
     await Promise.allSettled(reports.values());
     send(CH.evtError, { message: err instanceof Error ? err.message : String(err) });
-  } finally {
-    host.onRoute?.(null);
   }
-}
-
-/** An own property of an IPC payload, or undefined: a payload naming
- *  `__proto__` must not reach the prototype chain. */
-function field(source: object, key: string): unknown {
-  return Object.getOwnPropertyDescriptor(source, key)?.value;
-}
-
-/**
- * Reads the payload of a metadata batch as the untrusted value it is: the
- * renderer is a separate process and an IPC argument is whatever it sent.
- * Throws a sentence for the first thing wrong, which the caller reports.
- */
-function parseMetaRequest(raw: unknown): { inputs: string[]; opts: MetaOptions; outDir: string } {
-  if (typeof raw !== "object" || raw === null) throw new Error("Metadata batch: the request is not an object.");
-  const inputs = field(raw, "inputs");
-  const opts = field(raw, "opts");
-  const outDir = field(raw, "outDir");
-  if (!Array.isArray(inputs) || inputs.length === 0) {
-    throw new Error("Metadata batch: pick at least one file.");
-  }
-  const paths: string[] = [];
-  for (const input of inputs) {
-    if (typeof input !== "string" || input === "") throw new Error("Metadata batch: a file path is empty.");
-    paths.push(input);
-  }
-  if (typeof outDir !== "string" || outDir === "") throw new Error("Metadata batch: no output folder.");
-  if (typeof opts !== "object" || opts === null) throw new Error("Metadata batch: the options are missing.");
-  const identity = field(opts, "identity");
-  if (typeof identity !== "string") throw new Error("Metadata batch: the metadata mode is missing.");
-  const capcutMark = field(opts, "capcutMark");
-  if (capcutMark !== undefined && typeof capcutMark !== "boolean") {
-    throw new Error("Metadata batch: capcutMark must be true or false.");
-  }
-  return {
-    inputs: paths,
-    // Parsed, not trusted: an unknown mode would otherwise ship as `engine`.
-    opts: {
-      identity: resolveIdentityMode(identity, "engine"),
-      capcutMark: capcutMark ?? false,
-    },
-    outDir,
-  };
 }
 
 /**
@@ -248,7 +366,7 @@ function parseMetaRequest(raw: unknown): { inputs: string[]; opts: MetaOptions; 
  * a typed parameter would invite skipping that.
  */
 export async function runMetadataBatchForHost(req: unknown, host: BatchHost): Promise<void> {
-  const { send } = host;
+  const send = stampedSend(host, req);
   // Settled before the batch is summed up, for the reason `runBatchForHost`
   // gives: the thumbnail is awaited and the batch does not await the callback.
   const reports: Promise<void>[] = [];

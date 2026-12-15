@@ -2,11 +2,15 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CH, type Api } from "./ipc";
 
 const api: Api = {
-  pickFile: () => ipcRenderer.invoke(CH.pickFile),
   pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
   pickCover: () => ipcRenderer.invoke(CH.pickCover),
   getDroppedPath: (file) => webUtils.getPathForFile(file),
-  probe: (path) => ipcRenderer.invoke(CH.probe, path),
+  pickBanner: () => ipcRenderer.invoke(CH.pickBanner),
+  inspectFiles: (paths) => ipcRenderer.invoke(CH.inspectFiles, paths),
+  previewSource: (path) => ipcRenderer.invoke(CH.previewSource, path),
+  previewBanner: (path) => ipcRenderer.invoke(CH.previewBanner, path),
+  previewCancel: (kind) => ipcRenderer.invoke(CH.previewCancel, kind),
+  previewBackgrounds: () => ipcRenderer.invoke(CH.previewBackgrounds),
   posterFrame: (path) => ipcRenderer.invoke(CH.posterFrame, path),
   chooseOutDir: () => ipcRenderer.invoke(CH.chooseOutDir),
   start: (req) => ipcRenderer.invoke(CH.start, req),
