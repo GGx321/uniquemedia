@@ -6,6 +6,24 @@ afterPack: ./scripts/sign-adhoc.cjs
 files:
   - out/**/*
   - package.json
+  # node_modules: an allowlist, written as ONE exclusion. For node_modules
+  # electron-builder reads only the "!" patterns of `files` (positive ones are
+  # ignored there), and matches them against paths like
+  # node_modules/<pkg>/<file>; so "everything except these top-level names" is
+  # the only way to say "only these". It keeps exactly what out/main/main.js and
+  # out/preload/preload.mjs load at run time (electron-vite leaves
+  # `dependencies` external):
+  #   ffmpeg-static, @ffprobe-installer/*    (binary paths; ffprobe installs only
+  #     this OS and CPU's own package, so there is nothing foreign to cut)
+  #   exiftool-vendored and its run-time deps: batch-cluster, luxon, he,
+  #     @photostructure/tz-lookup
+  #   exiftool-vendored.pl (mac) / .exe (win), installed per OS (`os` field)
+  # Everything else in `dependencies` is Studio's (onnxruntime-web, @jsquash/*)
+  # or already inside the renderer bundle (react, react-dom, @fontsource-*),
+  # or install-time only (ffmpeg-static's download helpers; @types/*). A new
+  # dependency therefore stays OUT of the app until it is added here, and
+  # scripts/checkPackagedApp.ts (CI) fails if what main.js imports is missing.
+  - "!node_modules/!(ffmpeg-static|exiftool-vendored|exiftool-vendored.pl|exiftool-vendored.exe|batch-cluster|luxon|he|@photostructure|@ffprobe-installer)/**"
 asarUnpack:
   - node_modules/ffmpeg-static/**
   - node_modules/@ffprobe-installer/**
