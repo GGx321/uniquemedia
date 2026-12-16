@@ -13,7 +13,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: macos-latest
+          # The image macos-latest stands for, by its own name: the queue of macos-latest let a release
+          # wait for hours and dropped it three times, this one gave a machine in seconds (2026-12-16).
+          - os: macos-26
             app: release/mac-arm64/uniquemedia.app
             platform: darwin
             arch: arm64
