@@ -224,18 +224,17 @@ test("a picture already chosen stays on the value when the mode is switched away
 });
 
 /**
- * The iPhone metadata switch became a three-way choice: what a copy says
- * about itself. A segmented control rather than a select, so all three are
- * visible at once and the odd one — Clean, which is neither on nor off —
- * has a place to be.
+ * What a copy says about itself: made on an iPhone, or nothing at all. The
+ * engine's third mode, which keeps the encoder's signature, belongs to the
+ * command line and is never offered here.
  */
 const IDENTITY_LABEL = "Metadata";
-const IDENTITY_OPTIONS = ["Engine", "iPhone", "Clean"];
+const IDENTITY_OPTIONS = ["iPhone", "Clean"];
 
 const radios = (): HTMLElement[] =>
   within(screen.getByRole("radiogroup", { name: IDENTITY_LABEL })).getAllByRole("radio");
 
-test("the identity control offers exactly the three modes, in order", () => {
+test("the identity control offers exactly iPhone and Clean, in order", () => {
   render(<AdvancedPanel kind="video" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
   expect(radios().map((r) => r.textContent)).toEqual(IDENTITY_OPTIONS);
 });
@@ -246,7 +245,6 @@ test("the identity control is shown for a photo as well as a video", () => {
 });
 
 test.each([
-  ["engine", "Engine"],
   ["iphone", "iPhone"],
   ["clean", "Clean"],
 ] as const)("the selected mode %s carries aria-checked and the others do not", (identity, label) => {
@@ -258,10 +256,9 @@ test.each([
 
 test.each([
   ["Clean", "clean"],
-  ["Engine", "engine"],
   ["iPhone", "iphone"],
 ] as const)("choosing %s asks for %s", (label, identity) => {
-  let v: AdvancedValue = { ...base, identity: identity === "iphone" ? "engine" : "iphone" };
+  let v: AdvancedValue = { ...base, identity: identity === "iphone" ? "clean" : "iphone" };
   render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
   fireEvent.click(screen.getByRole("radio", { name: label }));
   expect(v.identity).toBe(identity);
@@ -287,11 +284,11 @@ test("the info glyph is a focusable control described by the tooltip", () => {
   expect(tip?.getAttribute("role")).toBe("tooltip");
 });
 
-test("the tooltip explains all three modes", () => {
+test("the tooltip explains the modes on offer and no other", () => {
   render(<AdvancedPanel kind="video" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
   const tip = screen.getByRole("tooltip", { hidden: true });
   for (const option of IDENTITY_OPTIONS) expect(tip.textContent).toContain(option);
-  expect(tip.textContent).toContain("ffmpeg");
+  expect(tip.querySelectorAll("p")).toHaveLength(IDENTITY_OPTIONS.length);
 });
 
 test("the info glyph does not steal the choice: clicking it changes nothing", () => {
@@ -317,13 +314,10 @@ test("switching the CapCut mark on puts it in the settings", () => {
   expect(v.capcutMark).toBe(true);
 });
 
-test.each(["engine", "clean"] as const)(
-  "the CapCut-mark switch is hidden for a video in %s mode, where the mark means nothing",
-  (identity) => {
-    render(<AdvancedPanel kind="video" value={{ ...base, identity }} onChange={() => {}} onPickCover={() => {}} />);
-    expect(screen.queryByLabelText(CAPCUT_LABEL)).toBeNull();
-  }
-);
+test("the CapCut-mark switch is hidden for a video in clean mode, where the mark means nothing", () => {
+  render(<AdvancedPanel kind="video" value={{ ...base, identity: "clean" }} onChange={() => {}} onPickCover={() => {}} />);
+  expect(screen.queryByLabelText(CAPCUT_LABEL)).toBeNull();
+});
 
 test("the CapCut-mark switch is hidden for a photo, the mark being a video-container key", () => {
   render(<AdvancedPanel kind="photo" value={{ ...base, identity: "iphone" }} onChange={() => {}} onPickCover={() => {}} />);

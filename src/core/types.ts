@@ -108,10 +108,16 @@ export const IDENTITY_MODES = ["engine", "iphone", "clean"] as const;
 
 export type IdentityMode = (typeof IDENTITY_MODES)[number];
 
+/** The modes the window offers. `engine` is for the command line only: it
+ *  leaves ffmpeg's signature in the file, which no user of the app wants. */
+export const WINDOW_IDENTITY_MODES = ["iphone", "clean"] as const satisfies readonly IdentityMode[];
+
+export type WindowIdentityMode = (typeof WINDOW_IDENTITY_MODES)[number];
+
 /** The settings of a metadata-only batch: nothing but what a file says about
  *  itself. The picture and the sound go through unchanged. */
 export interface MetaOptions {
-  identity: IdentityMode;
+  identity: WindowIdentityMode;
   /** Video `iphone` only: also stamp a CapCut export mark. Ignored otherwise. */
   capcutMark: boolean;
 }

@@ -495,6 +495,7 @@ test("a metadata batch with a bad payload sends one error and renders nothing", 
     { inputs: [""], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "x") },
     { inputs: [join(dir, "meta-a.jpg")], opts: { identity: undefined, capcutMark: false }, outDir: join(dir, "x") },
     { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "bogus", capcutMark: false }, outDir: join(dir, "x") },
+    { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "engine", capcutMark: false }, outDir: join(dir, "x") },
     { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "iphone", capcutMark: "yes" }, outDir: join(dir, "x") },
     { inputs: [join(dir, "meta-a.jpg")], opts: { identity: "iphone", capcutMark: false }, outDir: "" },
   ];

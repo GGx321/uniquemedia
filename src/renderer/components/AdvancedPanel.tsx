@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { RangeField } from "./RangeField";
-import { EDGE_MODES, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES } from "../../core/types";
-import type { EdgeMode, FirstFrameMode, IdentityMode, MediaKind, TiltAxis } from "../../core/types";
+import { EDGE_MODES, FIRST_FRAME_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../../core/types";
+import type { EdgeMode, FirstFrameMode, MediaKind, TiltAxis, WindowIdentityMode } from "../../core/types";
 import type { CoverPick } from "../../../electron/ipc";
 import { m } from "../../i18n";
 import { basename } from "../util";
@@ -11,7 +11,7 @@ export interface AdvancedValue {
   keepTrendAudio: boolean;
   allowMirror: boolean;
   targetDistance: number;
-  identity: IdentityMode;
+  identity: WindowIdentityMode;
   edgeMode: EdgeMode;
   firstFrame: FirstFrameMode;
   /** The picture for `firstFrame: "photo"`, once chosen — path and thumbnail
@@ -155,7 +155,7 @@ function FirstFrameRow({
 }
 
 /**
- * The three-way choice plus the ⓘ that explains it. A CSS tooltip in the
+ * The metadata choice plus the ⓘ that explains it. A CSS tooltip in the
  * app's own register rather than a native `title`, shown on hover and on
  * keyboard focus alike: the glyph is a real button, so Tab reaches it, and
  * `aria-describedby` ties the text to it for a screen reader. Positioned
@@ -168,8 +168,8 @@ export function IdentityRow({
   onChange,
   disabled = false,
 }: {
-  value: IdentityMode;
-  onChange: (identity: IdentityMode) => void;
+  value: WindowIdentityMode;
+  onChange: (identity: WindowIdentityMode) => void;
   /** Locks the choice, not the ⓘ: what the modes mean stays readable. */
   disabled?: boolean;
 }) {
@@ -191,9 +191,6 @@ export function IdentityRow({
           </button>
           <span role="tooltip" id={tipId} className="tip">
             <p>
-              <b>{t.engine}</b> — {t.tipEngine}
-            </p>
-            <p>
               <b>{t.iphone}</b> — {t.tipIphone}
             </p>
             <p>
@@ -204,7 +201,7 @@ export function IdentityRow({
       </span>
       <Segmented
         labelId={labelId}
-        modes={IDENTITY_MODES}
+        modes={WINDOW_IDENTITY_MODES}
         labels={t}
         value={value}
         onChange={onChange}

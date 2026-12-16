@@ -1,8 +1,8 @@
 import { isLang, m, type Lang } from "../src/i18n";
 import { checkBannerOptions } from "../src/node/banner";
-import { resolveFrameDelay, resolveIdentityMode, resolveVideoVolume } from "../src/node/mediaRoute";
+import { resolveFrameDelay, resolveVideoVolume } from "../src/node/mediaRoute";
 import { MAX_BATCH_COPIES, MAX_COPIES } from "../src/core/limits";
-import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES } from "../src/core/types";
+import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../src/core/types";
 import type { BannerOptions, MetaOptions, StartOptions } from "../src/core/types";
 import type { UniqueStartRequest } from "./ipc";
 
@@ -150,19 +150,14 @@ export function parseMetaRequest(raw: unknown): { inputs: string[]; opts: MetaOp
   }
   if (typeof outDir !== "string" || outDir === "") throw new Error("Metadata batch: no output folder.");
   if (typeof opts !== "object" || opts === null) throw new Error("Metadata batch: the options are missing.");
-  const identity = field(opts, "identity");
-  if (typeof identity !== "string") throw new Error("Metadata batch: the metadata mode is missing.");
+  const identity = oneOf(WINDOW_IDENTITY_MODES, field(opts, "identity"), m().host.request.fields.identity);
   const capcutMark = field(opts, "capcutMark");
   if (capcutMark !== undefined && typeof capcutMark !== "boolean") {
     throw new Error("Metadata batch: capcutMark must be true or false.");
   }
   return {
     inputs: paths,
-    // Parsed, not trusted: an unknown mode would otherwise ship as `engine`.
-    opts: {
-      identity: resolveIdentityMode(identity, "engine"),
-      capcutMark: capcutMark ?? false,
-    },
+    opts: { identity, capcutMark: capcutMark ?? false },
     outDir,
   };
 }

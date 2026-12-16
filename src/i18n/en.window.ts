@@ -145,11 +145,9 @@ export const enWindow = {
 
   identity: {
     label: "Metadata",
-    engine: "Engine",
     iphone: "iPhone",
     clean: "Clean",
     info: "What the modes mean",
-    tipEngine: "the source's metadata is removed, but the encoder's signature (ffmpeg, x264) stays in the file.",
     tipIphone:
       "the file looks like it was shot on an iPhone: QuickTime container, capture date, Apple signatures. A photo also gets a model, a location and a lens. No traces of the encoder.",
     tipClean: "no metadata and no signatures at all. A bare file.",
