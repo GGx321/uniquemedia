@@ -4,5 +4,11 @@
       "source": "/update.json",
       "destination": "https://tympjxuqxtqztyzm.public.blob.vercel-storage.com/uniquemedia/update.json"
     }
+  ],
+  "headers": [
+    {
+      "source": "/update.json",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+    }
   ]
 }

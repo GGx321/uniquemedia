@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeResponse } from "../../nativeGlobals";
-import { SITE_ORIGIN, UPDATE_URLS, readUpdate, type UpdateManifest } from "../../src/node/update/manifest";
+import { SITE_ORIGIN, UPDATE_URLS, readManifest, readUpdate, type UpdateManifest } from "../../src/node/update/manifest";
 import { makeKeys, manifestOf } from "../../src/node/update/testUpdate";
 import { loadSigningKey, signUpdate } from "./updateJson";
 
@@ -23,7 +23,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 test("what the uploader signs is what the app reads", () => {
   const manifest = manifestOf("0.11.1");
   const text = signUpdate(manifest, loadSigningKey(pemOf(), publicKey), publicKey);
-  expect(readUpdate(text, "0.11.0", publicKey)).toEqual(manifest);
+  expect(readManifest(text, publicKey)).toEqual(manifest);
+  expect(readUpdate(text, "0.11.0", "win", publicKey)?.asset).toEqual(manifest.win);
 });
 
 test("a key that is missing, unreadable, of another kind or not the app's is refused, and none of it is repeated in the message", () => {
@@ -89,7 +90,9 @@ test("the Blob library is loaded only after the key has left the environment", a
 });
 
 test("the site passes the app's first address on to the store's file", async () => {
-  const { rewrites } = await Bun.file(join(import.meta.dir, "../../landing/vercel.json")).json();
+  const { rewrites, headers } = await Bun.file(join(import.meta.dir, "../../landing/vercel.json")).json();
   const [own, direct] = UPDATE_URLS;
   expect(rewrites).toContainEqual({ source: own.slice(SITE_ORIGIN.length), destination: direct });
+  // Kept by nobody on the way: the uploader waits out the store's own cache only.
+  expect(headers).toContainEqual({ source: "/update.json", headers: [{ key: "x-vercel-enable-rewrite-caching", value: "0" }] });
 });

@@ -4,11 +4,12 @@ import { MAX_INSTALLER_BYTES, SITE_ORIGIN, STORE_ORIGIN, UPDATE_PUBLIC_KEY, comp
 import { envelopeOf, makeKeys, manifestOf } from "./testUpdate";
 
 const { privateKey, publicKey } = makeKeys();
-const read = (text: string, current = "0.11.0") => readUpdate(text, current, publicKey);
+const read = (text: string, current = "0.11.0") => readUpdate(text, current, "mac", publicKey);
 
 test("a manifest signed with the app's key and newer than the app is read", () => {
   const manifest = manifestOf("0.11.1");
-  expect(read(envelopeOf(manifest, privateKey))).toEqual(manifest);
+  expect(read(envelopeOf(manifest, privateKey))).toEqual({ version: "0.11.1", asset: manifest.mac });
+  expect(readUpdate(envelopeOf(manifest, privateKey), "0.11.0", "win", publicKey)?.asset).toEqual(manifest.win);
 });
 
 test("a payload altered after signing is refused", () => {
@@ -29,7 +30,7 @@ test("an altered, missing or empty signature is refused", () => {
 test("a manifest signed with another key is refused, also by the key the app carries", () => {
   const foreign = envelopeOf(manifestOf("0.11.1"), makeKeys().privateKey);
   expect(() => read(foreign)).toThrow(/signature/);
-  expect(() => readUpdate(foreign, "0.11.0")).toThrow(/signature/);
+  expect(() => readUpdate(foreign, "0.11.0", "mac")).toThrow(/signature/);
 });
 
 test("the signature is checked before the payload is parsed", () => {
@@ -74,14 +75,15 @@ test("a signed manifest with a wrong field is refused", () => {
     "a list": [good],
   };
   for (const [what, payload] of Object.entries(wrong)) {
-    expect(() => read(envelopeOf(payload, privateKey)), what).toThrow(/update\.json/);
+    expect(() => readManifest(envelopeOf(payload, privateKey), publicKey), what).toThrow(/update\.json/);
   }
 });
 
 test("the optional fields are read when they are there", () => {
   const good = manifestOf("0.11.1");
   const full = { ...good, selfUpdateFrom: "0.11.0", mac: { ...good.mac, minSystem: "12.0" }, win: { ...good.win, minSystem: "10.0.17763" } };
-  expect(read(envelopeOf(full, privateKey))).toEqual(full);
+  expect(readManifest(envelopeOf(full, privateKey), publicKey)).toEqual(full);
+  expect(read(envelopeOf(full, privateKey))).toEqual({ version: "0.11.1", asset: full.mac, selfUpdateFrom: "0.11.0" });
 });
 
 test("fields a later version adds are ignored, in the payload, in a file's entry and beside the signature", () => {
@@ -89,7 +91,7 @@ test("fields a later version adds are ignored, in the payload, in a file's entry
   const good = manifestOf("0.11.1");
   const later = { ...good, notes: { en: "New" }, mac: { ...good.mac, arch: "arm64" }, linux: { url: 1 } };
   const envelope: object = JSON.parse(envelopeOf(later, privateKey));
-  expect(read(JSON.stringify({ ...envelope, signature2: "another key's", keyId: 2 }))).toEqual(good);
+  expect(read(JSON.stringify({ ...envelope, signature2: "another key's", keyId: 2 }))).toEqual({ version: "0.11.1", asset: good.mac });
 });
 
 test("a version runs on its minimum system and newer ones, and anywhere when none is named", () => {
@@ -115,5 +117,23 @@ test("an installer may lie on our own domain too, so the store can be moved with
   const { privateKey, publicKey } = makeKeys();
   const moved = manifestOf("0.11.1");
   moved.mac = { ...moved.mac, url: `${SITE_ORIGIN}/uniquemedia/0.11.1/a.dmg` };
-  expect(readUpdate(envelopeOf(moved, privateKey), "0.11.0", publicKey)?.mac.url).toBe(moved.mac.url);
+  expect(readUpdate(envelopeOf(moved, privateKey), "0.11.0", "mac", publicKey)?.asset.url).toBe(moved.mac.url);
+});
+
+test("an app reads the part of its own system only: the other one may be wrong or missing", () => {
+  const good = manifestOf("0.11.1");
+  const { win: _win, ...macOnly } = good;
+  for (const payload of [macOnly, { ...good, win: { url: "https://elsewhere.example/a.exe" } }]) {
+    const text = envelopeOf(payload, privateKey);
+    expect(readUpdate(text, "0.11.0", "mac", publicKey)?.asset).toEqual(good.mac);
+    expect(() => readManifest(text, publicKey)).toThrow(/windows/); // the uploader wants both
+  }
+  expect(readUpdate(envelopeOf(macOnly, privateKey), "0.11.0", "win", publicKey)).toBeNull();
+});
+
+test("the oldest version that installs by itself can be told for one system alone", () => {
+  const good = manifestOf("0.11.1");
+  const text = envelopeOf({ ...good, selfUpdateFrom: "0.10.0", win: { ...good.win, selfUpdateFrom: "0.11.1" } }, privateKey);
+  expect(readUpdate(text, "0.11.0", "mac", publicKey)?.selfUpdateFrom).toBe("0.10.0");
+  expect(readUpdate(text, "0.11.0", "win", publicKey)?.selfUpdateFrom).toBe("0.11.1");
 });
