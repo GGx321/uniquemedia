@@ -1,6 +1,7 @@
 name: landing-downloads
 # Copies the uniquifier installers from a GitHub Release to the public Vercel
 # Blob store that the landing page downloads from.
+# Started by the release job of build.yml once the Release is out, or by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -13,9 +14,6 @@ on:
         required: false
         type: boolean
         default: false
-  workflow_run:
-    workflows: ["build"]
-    types: [completed]
 permissions:
   contents: read
 concurrency:
@@ -23,20 +21,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upload:
-    # Manual runs only from main. workflow_run always uses the default branch's
-    # file; it acts only on a successful build of a v* tag push (head_branch is
-    # the tag name for tag pushes).
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       startsWith(github.event.workflow_run.head_branch, 'v'))
+    # Only with main's own copy of this file, whatever branch it is started on.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # A full roll waits for caches a few times, 2 minutes each.
     timeout-minutes: 45
     env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Pinned via .bun-version, like studio.yml.
@@ -64,7 +55,7 @@ jobs:
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || 'false' }}
+          FORCE: ${{ inputs.force }}
         run: |
           if [ -z "$BLOB_READ_WRITE_TOKEN" ]; then
             echo "::error::Secret BLOB_READ_WRITE_TOKEN is not set for this repository."
