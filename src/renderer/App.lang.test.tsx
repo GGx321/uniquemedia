@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { Api, FileInfo } from "../../electron/ipc";
 import { DEFAULT_LANG, getLang, setLang, type Lang } from "../i18n";
 import { LANG_STORAGE_KEY, readStoredLang, restoreLang } from "./lang";
 import { installApi, makeFakeApi } from "./testApi";
+import { useFileList } from "./useFileList";
 
 /** The language of the window: where it starts, how it switches, who is told. */
 
@@ -87,6 +88,24 @@ test("a refused file is asked about again, so its reason follows the language", 
   await waitFor(() => expect(screen.getByText("В файле нет видео.")).toBeDefined());
 });
 
+test("a reason that was asked for before the switch and answered after it is asked for again", async () => {
+  const asked: { lang: Lang; answer: () => void }[] = [];
+  const inspect = (paths: string[]) =>
+    new Promise<FileInfo[]>((resolve) => {
+      const lang = getLang();
+      asked.push({ lang, answer: () => resolve(paths.map((path) => ({ path, info: null, error: `refused in ${lang}` }))) });
+    });
+  const { result, rerender } = renderHook(({ lang }: { lang: Lang }) => useFileList(inspect, lang), { initialProps: { lang: "en" } });
+  act(() => result.current.add(["/in/broken.mov"]));
+  setLang("ru");
+  rerender({ lang: "ru" });
+  await act(async () => asked[0].answer());
+  expect(asked.map((x) => x.lang)).toEqual(["en", "ru"]);
+  await act(async () => asked[1].answer());
+  expect(result.current.entries.get("/in/broken.mov")).toMatchObject({ state: "unusable", reason: "refused in ru" });
+  expect(asked).toHaveLength(2);
+});
+
 test("a banner that does not fit is told in the chosen language, with its separator", async () => {
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
@@ -95,7 +114,7 @@ test("a banner that does not fit is told in the chosen language, with its separa
   await waitFor(() => expect(screen.getByText("promo")).toBeDefined());
   fireEvent.change(screen.getByLabelText("Appears after"), { target: { value: "2,5" } });
   const files = () => within(screen.getByRole("region", { name: "Files" }));
-  await waitFor(() => expect(files().getByText("The banner does not fit: it needs 7.5 s, and the clip lasts 4 s.")).toBeDefined());
+  await waitFor(() => expect(files().getByText("The banner does not fit: it needs 7.5 s, but the video is only 4 s long.")).toBeDefined());
 
   fireEvent.click(langRadio("RU"));
   await waitFor(() =>

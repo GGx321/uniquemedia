@@ -69,7 +69,7 @@ describe("bannerMisfitMessage", () => {
   const fit = { fits: false as const, needSec: 10, haveSec: 10 };
 
   test("a plain banner is told it does not fit, with both lengths", () => {
-    expect(bannerMisfitMessage({ ...fit, needSec: 12 })).toBe("The banner does not fit: it needs 12 s, and the clip lasts 10 s.");
+    expect(bannerMisfitMessage({ ...fit, needSec: 12 })).toBe("The banner does not fit: it needs 12 s, but the video is only 10 s long.");
   });
 
   test("the engine refuses in the chosen language, with its decimal separator", () => {
@@ -79,7 +79,7 @@ describe("bannerMisfitMessage", () => {
 
   test("a pausing banner is told to start earlier, not that it needs the length it has", () => {
     expect(bannerMisfitMessage(fit, { pauses: true })).toBe(
-      "The banner must start before the clip ends: it starts at 10 s, and the clip lasts 10 s."
+      "The banner must start before the video ends: it starts at 10 s, but the video is only 10 s long."
     );
   });
 });

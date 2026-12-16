@@ -2,7 +2,7 @@ import { test, expect, beforeAll, afterAll } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { makeTestClip, makeTestPhoto } from "./node/testClip";
 import { PhotoExecutor } from "./node/photoExecutor";
@@ -140,8 +140,7 @@ test("a cover that is not a still is refused by name", () => {
     "--first-frame", "photo", "--cover", clip,
   ]);
   expect(status).not.toBe(0);
-  expect(output).toContain(clip);
-  expect(output.toLowerCase()).toContain("still");
+  expect(output).toContain(`needs a photo, but ${basename(clip)} is a video`);
 });
 
 test("a still accepts the options and ignores them, because it has one frame", () => {

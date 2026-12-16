@@ -102,5 +102,5 @@ test("a banner is judged against the picture's own length when the sound outlast
 
 test("a pausing banner that starts too late says so in its own words", () => {
   const message = misfitOf(video(10), withBanner({ atSec: 10, pauseVideo: true }))?.message;
-  expect(message).toBe("The banner must start before the clip ends: it starts at 10 s, and the clip lasts 10 s.");
+  expect(message).toBe("The banner must start before the video ends: it starts at 10 s, but the video is only 10 s long.");
 });

@@ -7,10 +7,10 @@ export const enHost = {
   /** Why a file of the list cannot be used: short, and without the path, which its card shows. */
   problems: {
     missing: "File not found",
-    denied: "No access to the file",
+    denied: "No permission to read the file",
     directory: "This is a folder",
     unreadable: "The file is damaged or is not a video",
-    heif: "HEIC cannot be opened: save it as JPEG or PNG",
+    heif: "HEIC files cannot be opened: save it as JPEG or PNG",
     "no-media": "The file is damaged or is not a video",
     "no-video": "The file has no video",
     "no-image": "The file has no picture",
@@ -36,7 +36,7 @@ export const enHost = {
       banner: "Banner",
       request: "Request",
       mirror: "Mirror",
-      strength: "Strength of changes",
+      strength: "Strength",
       format: "Format",
       distance: "Distance from the original",
       identity: "Metadata",

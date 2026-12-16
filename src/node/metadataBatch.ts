@@ -1,6 +1,7 @@
 import { sampleDeviceProfile } from "../core/deviceProfile";
 import { passthroughPhotoRecipe, passthroughRecipe } from "../core/passthrough";
 import { assertDurationAllowed } from "../core/util";
+import { userReason } from "./mediaFileError";
 import { createOutputNamer } from "./outputNames";
 import { runPool } from "./pool";
 import { routeForInput, type Backends, type MediaRoute } from "./mediaRoute";
@@ -84,7 +85,7 @@ export async function rewriteMetadataBatch(
       // Idempotent, so it runs on abort too; only the report is skipped there.
       if (claimed !== null) await claimed.route.executor.discard(claimed.output).catch(() => {});
       if (config.signal?.aborted) return null;
-      config.onFileError?.(index, err instanceof Error ? err.message : String(err));
+      config.onFileError?.(index, userReason(err));
       return null;
     }
   }

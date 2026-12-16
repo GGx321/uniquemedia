@@ -1,7 +1,7 @@
 import { test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   resolveFirstFrameMode,
   routeForKind,
@@ -222,7 +222,7 @@ test("photo mode with the cover field absent is refused the same way", async () 
   expect(message).toContain("--cover");
 });
 
-test("a cover that does not exist is refused, naming the path", async () => {
+test("a cover that does not exist is refused, naming the file", async () => {
   const { backends, video } = fakeBackends();
   const route = routeForKind("video", backends);
   const missing = join(dir, "nope.jpg");
@@ -231,8 +231,7 @@ test("a cover that does not exist is refused, naming the path", async () => {
       seedBase: 1, nowMs: NOW, outputPath: () => "c.mp4",
     })
   );
-  expect(message).toContain(missing);
-  expect(message.toLowerCase()).toContain("cover");
+  expect(message).toBe("nope.jpg cannot be the first frame. File not found.");
   expect(video.rendered).toEqual([]);
 });
 
@@ -244,8 +243,7 @@ test("a cover that is footage is refused: the first frame takes a still", async 
       seedBase: 1, nowMs: NOW, outputPath: () => "c.mp4",
     })
   );
-  expect(message).toContain(clip);
-  expect(message.toLowerCase()).toContain("still");
+  expect(message).toContain(`needs a photo, but ${basename(clip)} is a video`);
   expect(video.rendered).toEqual([]);
 });
 

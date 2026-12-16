@@ -70,7 +70,7 @@ test("a video the banner does not fit is flagged live and still sent, so the hos
   // In the file list: the player says the same about the video it shows.
   const flagged = () => within(screen.getByRole("region", { name: "Files" })).queryAllByText(/The banner does not fit/).length;
   await waitFor(() => expect(flagged()).toBe(2));
-  expect(screen.getByText(/does not fit in 2 files/)).toBeDefined();
+  expect(screen.getByText(/2 files will be skipped: the banner/)).toBeDefined();
 
   // At 3 s it fits the long one only.
   fireEvent.change(screen.getByLabelText("Appears after"), { target: { value: "3" } });
@@ -97,7 +97,7 @@ test("every copy of every file is queued at once under its file's name, and a fa
   expect(started[0].copies).toBe(2);
 
   // File 1, copy 2 is flat index 3.
-  act(() => bridge.copyError?.({ batchId: lastId, index: 3, message: "The banner does not fit: it needs 8.5 s, and the clip lasts 4 s." }));
+  act(() => bridge.copyError?.({ batchId: lastId, index: 3, message: "The banner does not fit: it needs 8.5 s, but the video is only 4 s long." }));
   const failed = within(queue).getByText("short.mp4 · 2").closest(".copy-card");
   if (!(failed instanceof HTMLElement)) throw new Error("no card");
   expect(within(failed).getByText("Error")).toBeDefined();

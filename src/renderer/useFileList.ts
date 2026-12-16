@@ -8,13 +8,15 @@ import { appendNew } from "./util";
 export type FileEntry =
   | { state: "reading" }
   | { state: "ready"; info: MediaInfo }
-  | { state: "unusable"; reason: string };
+  /** `lang` is the language the reason was asked for in. */
+  | { state: "unusable"; reason: string; lang?: Lang };
 
 /** Made when it is needed: the language may have changed since the last one. */
 const unreadable = (): string => m().files.unreadable;
 
-function entryOf(file: FileInfo): FileEntry {
-  return file.info ? { state: "ready", info: file.info } : { state: "unusable", reason: file.error ?? unreadable() };
+function entryOf(file: FileInfo | undefined, lang: Lang): FileEntry {
+  if (file?.info) return { state: "ready", info: file.info };
+  return { state: "unusable", reason: file?.error ?? unreadable(), lang };
 }
 
 /**
@@ -33,8 +35,8 @@ export function useFileList(inspect: (paths: string[]) => Promise<FileInfo[]>, l
   // The list as the next call sees it: two drops in one tick must not both
   // read the same file.
   const current = useRef<string[]>([]);
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const add = useCallback(
     (more: string[]) => {
@@ -55,46 +57,43 @@ export function useFileList(inspect: (paths: string[]) => Promise<FileInfo[]>, l
           for (const p of fresh) if (current.current.includes(p)) copy.set(p, answer(p));
           return copy;
         });
+      const asked = langRef.current;
       inspect(fresh).then(
         (files) => {
           const byPath = new Map(files.map((f) => [f.path, f]));
-          settle((p) => {
-            const file = byPath.get(p);
-            return file ? entryOf(file) : { state: "unusable", reason: unreadable() };
-          });
+          settle((p) => entryOf(byPath.get(p), asked));
         },
         (err: unknown) => {
           const reason = err instanceof Error ? err.message : unreadable();
-          settle(() => ({ state: "unusable", reason }));
+          settle(() => ({ state: "unusable", reason, lang: asked }));
         }
       );
     },
     [inspect]
   );
 
-  const langAsked = useRef(lang);
+  // Also after an answer comes in: it may have been asked for before a switch.
   useEffect(() => {
-    if (langAsked.current === lang) return;
-    langAsked.current = lang;
-    const refused = current.current.filter((p) => entriesRef.current.get(p)?.state === "unusable");
-    if (refused.length === 0) return;
-    inspect(refused).then(
+    const stale = [...entries].filter(([, e]) => e.state === "unusable" && e.lang !== lang).map(([p]) => p);
+    if (stale.length === 0) return;
+    const settle = (answer: (p: string, old: FileEntry) => FileEntry) =>
+      setEntries((map) => {
+        const copy = new Map(map);
+        for (const p of stale) {
+          const old = copy.get(p); // a file removed meanwhile stays out
+          if (old) copy.set(p, answer(p, old));
+        }
+        return copy;
+      });
+    inspect(stale).then(
       (files) => {
         const byPath = new Map(files.map((f) => [f.path, f]));
-        setEntries((map) => {
-          const copy = new Map(map);
-          for (const p of refused) {
-            const file = byPath.get(p);
-            // A file removed meanwhile stays out; one that cannot be asked
-            // about keeps the reason it had.
-            if (file && current.current.includes(p)) copy.set(p, entryOf(file));
-          }
-          return copy;
-        });
+        settle((p) => entryOf(byPath.get(p), lang));
       },
-      () => {}
+      // It cannot be asked about now: the reason stays as it was, and is not asked for in a loop.
+      () => settle((_p, old) => (old.state === "unusable" ? { ...old, lang } : old))
     );
-  }, [lang, inspect]);
+  }, [entries, lang, inspect]);
 
   const remove = useCallback((path: string) => {
     current.current = current.current.filter((p) => p !== path);

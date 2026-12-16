@@ -111,7 +111,7 @@ test("a video the banner does not fit is skipped without a render, its card says
   expect(v.rendered.map((r) => r.input)).toEqual(["/a/long.mp4", "/a/long.mp4"]);
   expect(done.map((d) => d.index).sort()).toEqual([0, 1]);
   expect(errors.map(([i]) => i).sort()).toEqual([2, 3]);
-  expect(errors[0][1]).toMatch(/The banner does not fit: it needs 1 s, and the clip lasts 0\.5 s/);
+  expect(errors[0][1]).toMatch(/The banner does not fit: it needs 1 s, but the video is only 0\.5 s long/);
   expect(files()).toEqual(["k1.mp4", "k2.mp4"]);
 });
 
@@ -121,7 +121,7 @@ test("a banner past the picture's end is a misfit although the container runs on
   const { result, errors } = run(["/a/tail.mp4"], { ...plain, banner }, 1);
   await result;
   expect(v.rendered).toEqual([]);
-  expect(errors[0][1]).toMatch(/The banner must start before the clip ends/);
+  expect(errors[0][1]).toMatch(/The banner must start before the video ends/);
 });
 
 test("a video the frame delay leaves no time to show in is skipped without a render, with no banner, and a boundary one is made", async () => {
@@ -134,7 +134,7 @@ test("a video the frame delay leaves no time to show in is skipped without a ren
   const { result, errors } = run(["/a/edge.mp4", "/a/short.mp4"], { ...plain, frame: true, frameDelaySec: 4 }, 1, { framePackDir: pack });
   await result;
   expect(v.rendered.map((r) => r.input)).toEqual(["/a/edge.mp4"]);
-  expect(errors).toEqual([[1, "At least 1 s must be left after the 4 s delay, and the clip lasts 4.5 s."]]);
+  expect(errors).toEqual([[1, "At least 1 s must be left after the 4 s delay, but the video is only 4.5 s long."]]);
 });
 
 test("a photo in the same batch ignores the banner and is rendered", async () => {

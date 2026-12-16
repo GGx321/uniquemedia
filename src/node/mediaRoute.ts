@@ -1,4 +1,6 @@
+import { basename } from "node:path";
 import { m } from "../i18n";
+import { userReason } from "./mediaFileError";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { MAX_FRAME_DELAY_SEC } from "../core/limits";
 import { PhotoExecutor } from "./photoExecutor";
@@ -285,15 +287,10 @@ export async function assertStillCover(coverPath: string): Promise<void> {
   try {
     kind = await detectMediaKind(coverPath);
   } catch (err) {
-    throw new Error(
-      `Cannot use ${coverPath} as the cover: ${err instanceof Error ? err.message : String(err)}`
-    );
+    throw new Error(m().engine.cover.cannotUse(basename(coverPath), userReason(err)));
   }
   if (kind !== "photo") {
-    throw new Error(
-      `Cannot use ${coverPath} as the cover: the first frame takes a still image, ` +
-        "and this file is footage."
-    );
+    throw new Error(m().engine.cover.notAPicture(basename(coverPath)));
   }
 }
 

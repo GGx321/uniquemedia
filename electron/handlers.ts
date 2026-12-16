@@ -10,7 +10,7 @@ import { runPool } from "../src/node/pool";
 import { rewriteMetadataBatch } from "../src/node/metadataBatch";
 import { FRAME_FADE_SEC } from "../src/core/timeline";
 import { assertDurationAllowed, DurationLimitError } from "../src/core/util";
-import { MediaFileError, type MediaFileProblem } from "../src/node/mediaFileError";
+import { MediaFileError, userReason } from "../src/node/mediaFileError";
 import type { MediaInfo, ResolvedBanner } from "../src/core/types";
 import { CH, type BannerPick, type CoverPick, type FileInfo, type PreviewResult } from "./ipc";
 import { batchIdOf, parseLang, parseMetaRequest, parseUniqueRequest } from "./requests";
@@ -142,11 +142,7 @@ export async function inspectFilesForHost(paths: unknown, backends: Backends): P
  *  limit's own sentence is already in that language; anything not recognised
  *  gets the general one rather than an English line with a path in front. */
 function reasonOf(err: unknown): string {
-  if (err instanceof MediaFileError) {
-    const problem: MediaFileProblem = err.problem;
-    return m().host.problems[problem];
-  }
-  if (err instanceof DurationLimitError) return err.message;
+  if (err instanceof MediaFileError || err instanceof DurationLimitError) return userReason(err);
   return m().host.fileUnreadable;
 }
 
@@ -192,7 +188,7 @@ export function createPreviews(
         // Superseded while the last step ran: nobody wants this answer any more.
         return mine.signal.aborted ? stopped() : result;
       } catch (err) {
-        return mine.signal.aborted ? stopped() : { error: err instanceof Error ? err.message : String(err) };
+        return mine.signal.aborted ? stopped() : { error: userReason(err) };
       } finally {
         if (current === mine) current = null;
       }
