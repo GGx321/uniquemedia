@@ -45,3 +45,13 @@ export function splitName(name: string): { stem: string; ext: string } {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? { stem: name.slice(0, dot), ext: name.slice(dot) } : { stem: name, ext: "" };
 }
+
+const SHORT_NAME_LENGTH = 32;
+const SHORT_NAME_TAIL = 14;
+
+/** A name on one short line: the middle goes, the start and the end (the kind,
+ *  a copy's number) stay. Downloaded clips have names of a hundred letters. */
+export function shortName(name: string): string {
+  if (name.length <= SHORT_NAME_LENGTH) return name;
+  return `${name.slice(0, SHORT_NAME_LENGTH - SHORT_NAME_TAIL - 1)}…${name.slice(-SHORT_NAME_TAIL)}`;
+}

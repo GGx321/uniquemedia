@@ -326,7 +326,7 @@ export async function runBatchForHost(req: unknown, host: BatchHost): Promise<vo
       concurrency: host.concurrency,
       framePackDir: host.framePackDir,
       signal: host.signal,
-      onProgress: (index, fraction) => send(CH.evtProgress, { index, count, fraction }),
+      onProgress: (index, fraction, path) => send(CH.evtProgress, { index, count, fraction, path }),
       onCopyError: (index, message) => send(CH.evtCopyError, { index, message }),
       onWarning: (message) => { warning ??= message; },
       onPostPass: (fileIndex, done, total) => {
@@ -383,7 +383,7 @@ export async function runMetadataBatchForHost(req: unknown, host: BatchHost): Pr
       nowMs: now,
       concurrency: host.concurrency,
       signal: host.signal,
-      onProgress: (index, fraction) => send(CH.evtProgress, { index, count, fraction }),
+      onProgress: (index, fraction, path) => send(CH.evtProgress, { index, count, fraction, path }),
       onFileError: (index, message) => send(CH.evtCopyError, { index, message }),
       onFileDone: (r) => {
         const backend = r.kind === "video" ? host.backends.video : host.backends.photo;

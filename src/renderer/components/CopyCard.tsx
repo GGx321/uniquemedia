@@ -1,4 +1,5 @@
 import type { UiCopy } from "../types";
+import { shortName } from "../util";
 
 export function CopyCard({
   copy,
@@ -59,8 +60,14 @@ export function CopyCard({
       </div>
 
       <div className="copy-body">
-        <span className="copy-name" title={copy.name}>{copy.name}</span>
-        {copy.file && <span className="copy-file" title={copy.file}>{copy.file}</span>}
+        {copy.file ? (
+          <>
+            <span className="copy-name">{copy.file}</span>
+            <span className="copy-source" title={copy.name}>из {shortName(copy.name)}</span>
+          </>
+        ) : (
+          <span className="copy-name" title={copy.name}>{shortName(copy.name)}</span>
+        )}
 
         {rendering ? (
           <div className="copy-progress">

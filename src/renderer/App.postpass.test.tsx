@@ -14,6 +14,7 @@ import { installApi, makeFakeApi } from "./testApi";
 type PostPassCb = Parameters<Api["onPostPass"]>[0];
 type BatchDoneCb = Parameters<Api["onBatchDone"]>[0];
 type CopyDoneCb = Parameters<Api["onCopyDone"]>[0];
+type CopyErrorCb = Parameters<Api["onCopyError"]>[0];
 type ProgressCb = Parameters<Api["onBatchProgress"]>[0];
 
 let lastId = "";
@@ -21,6 +22,7 @@ const bridge: {
   postPass?: PostPassCb;
   batchDone?: BatchDoneCb;
   copyDone?: CopyDoneCb;
+  copyError?: CopyErrorCb;
   progress?: ProgressCb;
 } = {};
 
@@ -32,6 +34,7 @@ const fakeApi: Api = makeFakeApi({
   inspectFiles: async (paths) => paths.map((path) => ({ path, info: photoInfo, error: null })),
   onBatchProgress: (cb) => { bridge.progress = cb; },
   onCopyDone: (cb) => { bridge.copyDone = cb; },
+  onCopyError: (cb) => { bridge.copyError = cb; },
   onPostPass: (cb) => { bridge.postPass = cb; },
   onBatchDone: (cb) => { bridge.batchDone = cb; },
 });
@@ -78,6 +81,15 @@ test("the inter-copy check leaves with the batch", async () => {
   act(() => bridge.batchDone?.({ batchId: lastId, passed: 10, total: 10 }));
 
   expect(screen.queryByText(LABEL)).toBeNull();
+});
+
+test("a card takes its new file's name with the first progress, and a failure takes it back: there is no such file", async () => {
+  render(<App />);
+  await startBatch();
+  act(() => bridge.progress?.({ batchId: lastId, index: 0, count: 10, fraction: 0.1, path: "/out/qWeRtYuIoPaSdFgH.jpg" }));
+  expect(screen.getByText("qWeRtYuIoPaSdFgH.jpg")).toBeDefined();
+  act(() => bridge.copyError?.({ batchId: lastId, index: 0, message: "ffmpeg exited 1" }));
+  expect(screen.queryByText("qWeRtYuIoPaSdFgH.jpg")).toBeNull();
 });
 
 test("a copy being regenerated keeps its file name on the card", async () => {

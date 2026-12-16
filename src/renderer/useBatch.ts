@@ -59,6 +59,7 @@ export function useBatch() {
         upsert(cs, {
           index: p.index,
           name: cs.find((c) => c.index === p.index)?.name ?? fallbackName(p.index),
+          ...(p.path ? { file: basename(p.path) } : {}),
           status: "rendering",
           fraction: p.fraction,
         })
@@ -82,6 +83,8 @@ export function useBatch() {
       setCopies((cs) => upsert(cs, {
         index: e.index,
         name: cs.find((c) => c.index === e.index)?.name ?? fallbackName(e.index),
+        // What was being written is gone, so the card goes back to its source's name.
+        file: undefined,
         status: "error",
         error: e.message,
       }));

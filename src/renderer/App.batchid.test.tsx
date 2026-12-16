@@ -89,7 +89,7 @@ test("a late copy-done of the batch that was stopped still shows its card", asyn
   const id = await run();
   fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
   act(() => bridge.copyDone?.({ batchId: id, index: 0, path: "/out/fskjweoVCSDOhfwe.mp4", thumb: "" }));
-  expect(within(screen.getByRole("main")).getByText("a.mp4")).toBeDefined();
+  expect(within(screen.getByRole("main")).getByText("из a.mp4")).toBeDefined();
 });
 
 test("a copy-done of an older batch does not land on the next batch's cards", async () => {

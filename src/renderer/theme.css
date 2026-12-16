@@ -1405,14 +1405,9 @@ input[type="range"]:active::-webkit-slider-thumb {
   color: var(--text);
   word-break: break-all;
   line-height: 1.35;
-  /* Downloaded clips have names of a hundred letters: two lines, the rest on hover. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
-/* the written file's own name, under its source's */
-.copy-file {
+/* what the file was made from, under its own name; the whole of it on hover */
+.copy-source {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

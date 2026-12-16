@@ -6,7 +6,8 @@ export interface UiCopy {
   index: number;
   /** The source's name, numbered when it has several copies. */
   name: string;
-  /** The written file's own name, a random key; absent until it is written. */
+  /** The new file's own name, a random key; absent until its render has begun
+   *  and for a copy that failed. */
   file?: string;
   status: CopyStatus;
   fraction?: number;

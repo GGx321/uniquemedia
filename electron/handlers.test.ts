@@ -191,10 +191,22 @@ const thumbOf = (payload: unknown): string =>
   typeof payload === "object" && payload !== null && "thumb" in payload && typeof payload.thumb === "string"
     ? payload.thumb
     : "";
+const pathOf = (payload: unknown): string =>
+  typeof payload === "object" && payload !== null && "path" in payload && typeof payload.path === "string"
+    ? payload.path
+    : "";
 const indexOf = (payload: unknown): number =>
   typeof payload === "object" && payload !== null && "index" in payload && typeof payload.index === "number"
     ? payload.index
     : -1;
+
+/** Every progress event names the file its copy is being written to, and that is
+ *  the one the copy is then done under. */
+const progressNamesMatchDone = (sent: Sent[]): boolean => {
+  const progress = sent.filter((s) => s.channel === CH.evtProgress).map((s) => s.payload);
+  const done = new Map(sent.filter((s) => s.channel === CH.evtCopyDone).map((s) => [indexOf(s.payload), pathOf(s.payload)]));
+  return progress.length > 0 && progress.every((p) => pathOf(p) !== "" && (done.get(indexOf(p)) ?? pathOf(p)) === pathOf(p));
+};
 
 test("the batch-done event follows the last copy-done event, thumbnail and all", async () => {
   // `onCopyDone` awaits a thumbnail and the pipeline does not await the
@@ -469,6 +481,7 @@ test("a metadata batch where file 2 fails reports its card, the failure, and a c
   const done = sent.filter((s) => s.channel === CH.evtCopyDone);
   const failed = sent.filter((s) => s.channel === CH.evtCopyError);
   expect(done.map((s) => s.payload)).toEqual([{ index: 0, path: expect.stringMatching(/\/meta-out\/[A-Za-z]{16}\.jpg$/), thumb: "thumb-1" }]);
+  expect(progressNamesMatchDone(sent)).toBe(true);
   expect(failed.map((s) => indexOf(s.payload))).toEqual([1]);
   expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 1, total: 2 } });
 });
@@ -557,6 +570,7 @@ test("every file's copies are reported by flat index, and the batch counts the c
   const progress = sent.filter((s) => s.channel === CH.evtProgress).map((s) => s.payload);
   expect(progress.length).toBeGreaterThan(0);
   expect(progress.every((p) => typeof p === "object" && p !== null && "count" in p && p.count === 4)).toBe(true);
+  expect(progressNamesMatchDone(sent)).toBe(true);
   expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 4, total: 4 } });
   // «Уникализация» is off: nothing was measured, so no card shows a distance.
   const verified = sent.filter((s) => s.channel === CH.evtCopyDone).some((s) => typeof s.payload === "object" && s.payload !== null && "verify" in s.payload && s.payload.verify !== undefined);

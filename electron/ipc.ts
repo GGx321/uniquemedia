@@ -144,7 +144,9 @@ export interface Api {
   cancel(): Promise<void>;
   openFile(path: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;
-  onBatchProgress(cb: (p: BatchIdentity & { index: number; count: number; fraction: number }) => void): void;
+  /** `path` is the file the copy is being written to; it is there to be named,
+   *  not opened, until `onCopyDone`. */
+  onBatchProgress(cb: (p: BatchIdentity & { index: number; count: number; fraction: number; path?: string }) => void): void;
   /** Fires again for a copy the inter-copy post-pass regenerated. `verify` is
    *  absent when nothing was measured: a metadata batch, or «Уникализация» off. */
   onCopyDone(cb: (c: BatchIdentity & { index: number; path: string; thumb: string; verify?: { minDistance: number; passed: boolean } }) => void): void;

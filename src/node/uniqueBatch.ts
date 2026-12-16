@@ -27,7 +27,8 @@ export interface UniqueBatchConfig {
   /** Folder of the frame-mode backgrounds, or what extracts it: asked only when
    *  frame mode is on and the batch has a video. */
   framePackDir?: string | (() => Promise<string | undefined>);
-  onProgress?: (index: number, fraction: number) => void;
+  /** `outputPath` is where the copy is being written: its name is already final. */
+  onProgress?: (index: number, fraction: number, outputPath: string) => void;
   /** Fires again for a copy the inter-copy post-pass regenerated. */
   onCopyDone?: (result: BatchCopyDone) => void;
   /** One call for each copy that was not delivered. Silent after a stop. */
@@ -158,7 +159,10 @@ export async function uniquifyBatch(
           claimed.set(copy, path);
           return path;
         },
-        onProgress: (copy, _attempt, fraction) => config.onProgress?.(flat(copy), fraction),
+        onProgress: (copy, _attempt, fraction) => {
+          const path = claimed.get(copy);
+          if (path !== undefined) config.onProgress?.(flat(copy), fraction, path);
+        },
         onCopyDone: (r) => {
           const result: BatchCopyDone = {
             index: flat(r.index),

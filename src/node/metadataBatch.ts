@@ -22,7 +22,8 @@ export interface MetaBatchConfig {
   /** Files processed at once (one ffmpeg each). Default 1. */
   concurrency?: number;
   signal?: AbortSignal;
-  onProgress?: (index: number, fraction: number) => void;
+  /** `outputPath` is where the copy is being written: its name is already final. */
+  onProgress?: (index: number, fraction: number, outputPath: string) => void;
   onFileDone?: (result: MetaFileDone) => void;
   onFileError?: (index: number, message: string) => void;
   /** Test seam; defaults to `routeForInput(input, backends)`. */
@@ -63,7 +64,7 @@ export async function rewriteMetadataBatch(
       const output = claimOutput(route.outputExtension);
       claimed = { route, output };
       const seed = config.seedBase + index * 1000;
-      const progress = (fraction: number) => config.onProgress?.(index, fraction);
+      const progress = (fraction: number) => config.onProgress?.(index, fraction, output);
       // Same per-slot derivation as a copy in `pipeline.ts`: the phone is the
       // file's own, whatever the render did.
       const profile = sampleDeviceProfile(seed, config.nowMs);

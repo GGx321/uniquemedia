@@ -90,8 +90,8 @@ test("after Stop only the written and the failed file stay, and a late progress 
 
   const queue = screen.getByRole("main");
   expect(queue.querySelectorAll(".copy-card").length).toBe(2);
-  // The card stays under its source's name; the button opens the file that was written.
-  expect(within(queue).getByText("a.mp4")).toBeDefined();
+  // The card says what the file was made from; the button opens the file that was written.
+  expect(within(queue).getByText("из a.mp4")).toBeDefined();
   fireEvent.click(within(queue).getByText("Открыть"));
   expect(opened).toEqual(["/out/fskjweoVCSDOhfwe.mp4"]);
   expect(within(queue).getByText("b.jpg")).toBeDefined();

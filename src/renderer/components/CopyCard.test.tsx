@@ -13,10 +13,21 @@ test("renders unique badge", () => {
   expect(screen.getByText(/Уникально/)).toBeDefined();
 });
 
-test("a done card keeps its source's name and tells the file's own", () => {
-  render(<CopyCard copy={done} onOpen={() => {}} onReveal={() => {}} />);
-  expect(screen.getByText("clip.mp4 · 7")).toBeDefined();
-  expect(screen.getByText("fskjweoVCSDOhfwe.mp4")).toBeDefined();
+const LONG = "SaveClip.App_AQOVAjbFRisC4q9oIwAw9qnZ6H6fzKs4RBSbTLQ9G2G3nKois3BXLF7YBSwYJe3-s.mp4";
+
+test("a card is titled by its new file while it renders and when it is done, its source shortened below", () => {
+  for (const status of ["rendering", "done"] as const) {
+    const { container, unmount } = render(<CopyCard copy={{ ...done, name: LONG, status }} onOpen={() => {}} onReveal={() => {}} />);
+    expect(container.querySelector(".copy-name")?.textContent).toBe("fskjweoVCSDOhfwe.mp4");
+    expect(screen.getByTitle(LONG).textContent?.length).toBeLessThan(40);
+    unmount();
+  }
+});
+
+test("a card with no file yet is titled by its source, shortened", () => {
+  render(<CopyCard copy={{ index: 0, name: LONG, status: "pending" }} onOpen={() => {}} onReveal={() => {}} />);
+  expect(screen.getByTitle(LONG).className).toBe("copy-name");
+  expect(screen.queryByText(LONG)).toBeNull();
 });
 
 test("the buttons fire with the copy's index", () => {
