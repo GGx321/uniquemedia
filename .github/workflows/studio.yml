@@ -41,18 +41,22 @@ on:
     # A `studio-v*` tag must point at a commit at or after c82a9aa5: older commits still carry the upload and release steps.
     tags:
       - "studio-v*"
-    # Studio builds on src/core and src/node, so a uniquifier-side change that
-    # breaks it must fail here before a Studio tag run is green. GitHub does not apply `paths`
-    # to tag pushes, so tags always run.
+    # Studio is built on a few modules of the uniquifier, named below one by one: a change to one of them
+    # must fail here before a Studio tag run is green. Not all of src/, and not package.json: every uniquifier
+    # release touches those, and this workflow then held all five macOS jobs of the free plan while the release
+    # waited for one. A changed dependency shows in bun.lock. studio/scripts/ciPaths.test.ts fails when Studio
+    # imports a file that is not covered here. GitHub does not apply `paths` to tag pushes, so tags always run.
     branches:
       - main
     paths:
       - "studio/**"
-      - "src/core/**"
-      - "src/node/**"
+      - "src/core/pdq/**"
+      - "src/core/rng.ts"
+      - "src/node/ffmpegProgress.ts"
+      - "src/node/movSignature.ts"
+      - "nativeGlobals.ts"
       - "electron.studio.vite.config.ts"
       - "electron-builder.studio.yml"
-      - "package.json"
       - "bun.lock"
       - ".github/workflows/studio.yml"
       - ".github/actions/studio-install/**"
