@@ -1,5 +1,5 @@
 import { copyLengthSec, recipeTimeline } from "./timeline";
-import { audioComplex, outputAudioRate } from "./audioGraph";
+import { audioComplex, outputAudioChannels, outputAudioRate } from "./audioGraph";
 import { outputSize, videoComplex } from "./videoGraph";
 import type { MediaInfo, Recipe } from "./types";
 
@@ -79,27 +79,36 @@ function encodeBudget(recipe: Recipe, info: MediaInfo) {
     Math.floor((MAX_FILE_MB * 1024 * 8 * 0.92) / Math.max(1, copyLengthSec(recipe, info))) - audioKbps
   );
   const capKbps = Math.min(MAX_VIDEO_KBPS, fileCapKbps);
-  return { enc, fps, aBitrate, tl, audio, audioKbps, fileCapKbps, capKbps };
+  return { enc, fps, aBitrate, tl, audio, audioKbps, capKbps };
 }
 
-/** The most bytes a finished copy may hold: the ceiling's bits over the copy's
- *  length, plus the one VBV buffer x264 may spend above it. A bigger file means
- *  the encoder ignored its target (VideoToolbox does on noisy footage). */
+/** How far above its target VideoToolbox may land over a long clip, container
+ *  included. Real footage stays within 5 % or so. */
+const APPLE_OVERSHOOT = 1.1;
+
+/** The size above which an Apple copy is made again with x264: its rate with a
+ *  little to spare and one VBV buffer for a short clip, and never more than the
+ *  50 MB. Bigger means the encoder ignored its target, as it does on noise. */
 export function maxCopyBytes(recipe: Recipe, info: MediaInfo): number {
   const { audioKbps, capKbps } = encodeBudget(recipe, info);
-  const kbit = (capKbps + audioKbps) * Math.max(1, copyLengthSec(recipe, info)) + capKbps * VBV_WINDOW_SEC;
-  return Math.ceil((kbit * 1000) / 8);
+  const seconds = Math.max(1, copyLengthSec(recipe, info));
+  const kbit = (capKbps + audioKbps) * seconds * APPLE_OVERSHOOT + capKbps * VBV_WINDOW_SEC;
+  return Math.min(MAX_FILE_MB * 1024 * 1024, Math.floor((kbit * 1000) / 8));
 }
 
-/** VideoToolbox rate control keeps no VBV, so the only knob is the average
- *  bitrate. It is scaled down with the picture (x264 spends far less on a small
- *  one; at a flat 4000k VideoToolbox gives it four times the bytes) and never
- *  goes above the same caps x264 is held to. 8160 MBs is 1080x1920. */
-const APPLE_REFERENCE_MBS = 8160;
+/** VideoToolbox has no constant quality under a ceiling, only an average rate.
+ *  It gets the ceiling from 720p (3600 MBs) up, where x264 uses it on footage
+ *  with motion, and less below: a 480p copy at 4000k weighs twice what x264
+ *  makes of the same quality. */
+const APPLE_FULL_RATE_MBS = 3600;
 const APPLE_SIZE_EXPONENT = 0.75;
 
+/** More than two channels do not survive `aac_at` in this ffmpeg: the rear pair
+ *  of a four-channel sound comes out silent, 7.1 loses its bass channel. */
+const APPLE_MAX_CHANNELS = 2;
+
 function appleTargetKbps(mbs: number, capKbps: number): number {
-  const scaled = MAX_VIDEO_KBPS * Math.pow(mbs / APPLE_REFERENCE_MBS, APPLE_SIZE_EXPONENT);
+  const scaled = MAX_VIDEO_KBPS * Math.pow(Math.min(1, mbs / APPLE_FULL_RATE_MBS), APPLE_SIZE_EXPONENT);
   return Math.max(1, Math.floor(Math.min(scaled, capKbps)));
 }
 
@@ -133,7 +142,8 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true, encode
   if (audio !== null) {
     // The reference's sound was written by Apple's AAC encoder too; its priming
     // (2112 samples) is what `aac_at` leaves and the native encoder does not.
-    args.push("-map", "[outa]", "-c:a", apple ? "aac_at" : "aac", "-b:a", `${aBitrate}k`);
+    const appleSound = apple && (outputAudioChannels(recipe, info) ?? Infinity) <= APPLE_MAX_CHANNELS;
+    args.push("-map", "[outa]", "-c:a", appleSound ? "aac_at" : "aac", "-b:a", `${aBitrate}k`);
   } else {
     args.push("-an");
   }

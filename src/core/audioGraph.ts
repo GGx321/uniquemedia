@@ -41,6 +41,12 @@ export function outputAudioRate(recipe: Recipe, info: MediaInfo): number | undef
   return (info.hasAudio ? info.audioSampleRate : b.info.audioSampleRate) ?? FALLBACK_AUDIO_RATE;
 }
 
+/** How many channels the copy's sound has: the footage's own, or two as soon as
+ *  a banner's sound is in it. Undefined when the footage does not say. */
+export function outputAudioChannels(recipe: Recipe, info: MediaInfo): number | undefined {
+  return recipe.banner?.info.hasAudio ? 2 : info.audioChannels;
+}
+
 /**
  * Mono to both sides at full level. Left to `aformat`, ffmpeg's own upmix puts
  * a mono channel on the two sides 3 dB down, so a sound that is mixed with

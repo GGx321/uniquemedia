@@ -8,7 +8,7 @@ import type { MediaInfo, Recipe } from "./types";
  */
 
 const info: MediaInfo = {
-  kind: "video", durationSec: 10, width: 1080, height: 1920, hasAudio: true, audioSampleRate: 44100,
+  kind: "video", durationSec: 10, width: 1080, height: 1920, hasAudio: true, audioSampleRate: 44100, audioChannels: 2,
 };
 
 const recipe: Recipe = {
@@ -57,10 +57,17 @@ test("apple: the default choice is today's x264 list", () => {
   expect(buildArgs(recipe, info)).toContain("libx264");
 });
 
-test("apple: a small picture gets a smaller target than the ceiling", () => {
-  // 480x854 is 30 x 54 = 1620 MBs: 4000 * (1620 / 8160) ^ 0.75 = 1190.
-  const small = buildArgs({ ...recipe, exportFormat: "original" }, { ...info, width: 480, height: 854 }, true, "apple");
-  expect(valueAfter(small, "-b:v")).toBe("1189k");
+test("apple: the full rate down to 720p, less for a smaller picture", () => {
+  const target = (width: number, height: number) =>
+    valueAfter(buildArgs({ ...recipe, exportFormat: "original" }, { ...info, width, height }, true, "apple"), "-b:v");
+  expect(target(720, 1280)).toBe("4000k");
+  // 480x854 is 30 x 54 = 1620 MBs: 4000 * (1620 / 3600) ^ 0.75.
+  expect(target(480, 854)).toBe("2197k");
+});
+
+test("apple: sound with more than two channels, or an unknown number, stays with the native encoder", () => {
+  const codec = (audioChannels: number | undefined) => valueAfter(buildArgs(recipe, { ...info, audioChannels }, true, "apple"), "-c:a");
+  expect([1, 2, 4, 8, undefined].map(codec)).toEqual(["aac_at", "aac_at", "aac", "aac", "aac"]);
 });
 
 test("apple: on a long clip the 50 MB cap wins over the picture's target", () => {
@@ -70,7 +77,9 @@ test("apple: on a long clip the 50 MB cap wins over the picture's target", () =>
   expect(kbps).toBe(Number(valueAfter(buildArgs(recipe, { ...info, durationSec: 600 }), "-maxrate")?.replace("k", "")));
 });
 
-test("maxCopyBytes: ceiling and audio over the length, plus one buffer", () => {
-  // (4000 + 128) kbit/s * 10 s + 8000 kbit buffer = 49280 kbit = 6_160_000 bytes.
-  expect(maxCopyBytes(recipe, info)).toBe(6_160_000);
+test("maxCopyBytes: the rate with a tenth to spare and one buffer, never above 50 MB", () => {
+  // (4000 + 128) kbit/s * 10 s * 1.1 + 8000 kbit = 53408 kbit.
+  expect(maxCopyBytes(recipe, info)).toBe(6_676_000);
+  // At 95 s the tenth to spare would reach past 50 MB.
+  expect(maxCopyBytes(recipe, { ...info, durationSec: 95 })).toBe(50 * 1024 * 1024);
 });

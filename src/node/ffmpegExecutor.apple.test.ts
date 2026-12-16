@@ -66,6 +66,9 @@ const unbounded = (args: string[]): string[] => {
   return out;
 };
 
+/** A first try that works and comes out far above the ceiling. */
+const tooBig = (): string[] => unbounded(buildArgs(recipe, noisyInfo, true, "x264"));
+
 /** An executor on a "Mac" whose Apple attempt is `first(...)`; the encoders asked for are logged. */
 function macWith(first: (args: string[], encoder: VideoEncoder) => string[], onBuild?: (e: VideoEncoder) => void) {
   const asked: VideoEncoder[] = [];
@@ -110,6 +113,13 @@ test.skipIf(!appleOpens)("a Mac copy shows its frames at even steps, none moved 
   expect(new Set(pts.slice(1).map((t, i) => t - pts[i])).size).toBe(1);
 }, 60_000);
 
+test("off a Mac Apple's encoder is never tried", async () => {
+  const asked: VideoEncoder[] = [];
+  const build: typeof buildArgs = (r, i, z, encoder = "x264") => { asked.push(encoder); return buildArgs(r, i, z, encoder); };
+  await new FfmpegExecutor({ platform: "win32", build }).render(clip, info, recipe, join(dir, "win.mov"));
+  expect(asked).toEqual(["x264"]);
+}, 60_000);
+
 test("an Apple attempt that fails gives a finished x264 copy", async () => {
   const { exec, asked } = macWith((args) => withEncoder(args, "h264_no_such_encoder"));
   const out = join(dir, "failed.mov");
@@ -125,7 +135,7 @@ test("both attempts failing reports the second one's error", async () => {
 
 test("an oversized Apple copy is made again within the ceiling", async () => {
   const ceiling = maxCopyBytes(recipe, noisyInfo);
-  const { exec, asked } = macWith((args) => unbounded(withEncoder(args, "libx264")));
+  const { exec, asked } = macWith(tooBig);
   const out = join(dir, "oversized.mov");
   await exec.render(noisy, noisyInfo, recipe, out);
   expect(asked).toEqual(["apple", "x264"]);
@@ -138,7 +148,7 @@ test("an oversized Apple copy is made again within the ceiling", async () => {
 }, 120_000);
 
 test("a stop during the first attempt starts nothing more", async () => {
-  const { exec, asked } = macWith((args) => unbounded(withEncoder(args, "libx264")));
+  const { exec, asked } = macWith(tooBig);
   const out = join(dir, "stopped.mov");
   const done = exec.render(noisy, noisyInfo, recipe, out);
   await Bun.sleep(400);
@@ -153,7 +163,7 @@ test("a stop during the first attempt starts nothing more", async () => {
 test("a stop between the two attempts starts nothing and leaves no file", async () => {
   // The first try ends oversized; the stop lands as the second one is prepared.
   let stop = () => {};
-  const { exec, asked } = macWith((args) => unbounded(withEncoder(args, "libx264")), (e) => { if (e === "x264") stop(); });
+  const { exec, asked } = macWith(tooBig, (e) => { if (e === "x264") stop(); });
   stop = () => exec.cancel();
   const out = join(dir, "between.mov");
   await expect(exec.render(noisy, noisyInfo, recipe, out)).rejects.toThrow(/stopped/);
