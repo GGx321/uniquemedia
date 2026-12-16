@@ -6,10 +6,10 @@ import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { FFPROBE } from "./ffmpegRun";
 import { FfmpegExecutor } from "./ffmpegExecutor";
-import { makeTestClip } from "./testClip";
+import { makeChapteredClip, makeTestClip } from "./testClip";
 import { sampleRecipe } from "../core/sampler";
 import { sampleDeviceProfile } from "../core/deviceProfile";
-import { IDENTITY_MODES } from "../core/types";
+import { IDENTITY_MODES, WINDOW_IDENTITY_MODES } from "../core/types";
 import type { ResolvedCopyOptions, IdentityMode } from "../core/types";
 
 /**
@@ -283,3 +283,25 @@ test("clean: the H.264 stream carries no SEI NAL units at all", () => {
   expect(nalTypes).toContain(7);
   expect(nalTypes).toContain(8);
 });
+
+// ── the source's chapters ─────────────────────────────────────────────────
+
+test("no chapter of the source, nor its name, reaches a copy", async () => {
+  const input = join(dir, "chapters.mp4");
+  makeChapteredClip(input, ["PRIVATEONE", "PRIVATETWO"]);
+  expect(readFileSync(input).includes("PRIVATEONE")).toBe(true);
+  const info = await exec.probe(input);
+
+  for (const identity of WINDOW_IDENTITY_MODES) {
+    const output = join(dir, `chapters_${identity}.mp4`);
+    await exec.render(input, info, sampleRecipe({ ...baseOpts, identity }, SEED, 1), output);
+    await exec.applyIdentity(output, identity, sampleDeviceProfile(SEED, NOW_MS), false);
+    const bytes = readFileSync(output);
+    expect(bytes.includes("PRIVATEONE")).toBe(false);
+    expect(bytes.includes("PRIVATETWO")).toBe(false);
+    const streams = spawnSync(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output], {
+      encoding: "utf8",
+    });
+    expect(streams.stdout.trim().split(/\s+/)).toEqual(["video", "audio"]);
+  }
+}, 60_000);

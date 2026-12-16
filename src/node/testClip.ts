@@ -35,6 +35,20 @@ export function makeHighEntropyClip(path: string, durationSec = 10): void {
   ]);
 }
 
+/** The test clip with two named chapters, the way an editor exports them: the
+ *  names live in a text track of their own, not in the metadata. */
+export function makeChapteredClip(path: string, titles: readonly [string, string]): void {
+  const plain = `${path}.plain.mp4`;
+  const chapters = `${path}.chapters.txt`;
+  makeTestClip(plain);
+  writeFileSync(
+    chapters,
+    ";FFMETADATA1\n" +
+      titles.map((title, i) => `[CHAPTER]\nTIMEBASE=1/1\nSTART=${i}\nEND=${i + 1}\ntitle=${title}\n`).join("")
+  );
+  ffmpeg("makeChapteredClip", ["-y", "-i", plain, "-i", chapters, "-map", "0", "-map_chapters", "1", "-c", "copy", path]);
+}
+
 /** Same clip with no audio track — the case where "has an audio stream" cannot
  *  be what tells video apart from a still. */
 export function makeSilentTestClip(path: string): void {

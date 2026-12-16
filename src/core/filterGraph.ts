@@ -147,7 +147,9 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
   } else {
     args.push("-g", String(gop), "-keyint_min", String(keyintMin), "-movflags", "+faststart");
   }
-  args.push("-map_metadata", "-1");
+  // Chapters are not metadata to ffmpeg: it copies them from the source on its
+  // own, names included, as a text track. `-map_metadata -1` leaves them in.
+  args.push("-map_metadata", "-1", "-map_chapters", "-1");
 
   if (recipe.identity !== "engine") {
     // `-map_metadata -1` above strips what the SOURCE carried; ffmpeg's own

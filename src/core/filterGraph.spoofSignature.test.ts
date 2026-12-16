@@ -123,6 +123,7 @@ test("no-spoof: the encode tail is byte-identical to what ships today", () => {
     "-keyint_min", "30",
     "-movflags", "+faststart",
     "-map_metadata", "-1",
+    "-map_chapters", "-1",
   ]);
 });
 
@@ -144,6 +145,7 @@ test("no-spoof without audio: the encode tail is byte-identical to what ships to
     "-keyint_min", "30",
     "-movflags", "+faststart",
     "-map_metadata", "-1",
+    "-map_chapters", "-1",
   ]);
 });
 
@@ -169,6 +171,7 @@ test("spoof: the encode tail is the non-spoof tail plus exactly the spoof flags"
     "-keyint_min", "16",
     "-sc_threshold", "0",
     "-map_metadata", "-1",
+    "-map_chapters", "-1",
     "-fflags", "+bitexact",
     "-flags:v", "+bitexact",
     "-flags:a", "+bitexact",
@@ -251,6 +254,7 @@ test("clean: the encode tail is the engine tail plus exactly the scrub flags", (
     "-keyint_min", "30",
     "-movflags", "+faststart",
     "-map_metadata", "-1",
+    "-map_chapters", "-1",
     "-fflags", "+bitexact",
     "-flags:v", "+bitexact",
     "-flags:a", "+bitexact",
