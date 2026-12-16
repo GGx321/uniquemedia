@@ -6,8 +6,8 @@ export function CopyCard({
   onReveal,
 }: {
   copy: UiCopy;
-  onOpen: (path: string) => void;
-  onReveal: (path: string) => void;
+  onOpen: (index: number) => void;
+  onReveal: (index: number) => void;
 }) {
   const passed = copy.verify?.passed;
   // A done file with nothing measured is one of a metadata batch: its picture
@@ -59,7 +59,8 @@ export function CopyCard({
       </div>
 
       <div className="copy-body">
-        <span className="copy-name">{copy.name}</span>
+        <span className="copy-name" title={copy.name}>{copy.name}</span>
+        {copy.file && <span className="copy-file" title={copy.file}>{copy.file}</span>}
 
         {rendering ? (
           <div className="copy-progress">
@@ -88,11 +89,11 @@ export function CopyCard({
 
         {copy.status === "done" && (
           <div className="copy-actions">
-            <button className="ghost-btn" onClick={() => onOpen(copy.name)}>
+            <button className="ghost-btn" onClick={() => onOpen(copy.index)}>
               <PlayGlyph />
               Открыть
             </button>
-            <button className="ghost-btn" onClick={() => onReveal(copy.name)}>
+            <button className="ghost-btn" onClick={() => onReveal(copy.index)}>
               <FolderGlyph />
               Папка
             </button>

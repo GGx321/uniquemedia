@@ -1405,6 +1405,22 @@ input[type="range"]:active::-webkit-slider-thumb {
   color: var(--text);
   word-break: break-all;
   line-height: 1.35;
+  /* Downloaded clips have names of a hundred letters: two lines, the rest on hover. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* the written file's own name, under its source's */
+.copy-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 /* status row: badge + distance read-out */

@@ -21,12 +21,14 @@ const startedMeta: MetaStartRequest[] = [];
 /** Each open of the host's multi-select dialog answers with the next list. */
 const picks: string[][] = [];
 
+const opened: string[] = [];
 const fakeApi: Api = makeFakeApi({
   pickFiles: async () => picks.shift() ?? [],
   startMeta: async (req) => { startedMeta.push(req); lastId = req.batchId; },
   onBatchProgress: (cb) => { bridge.progress = cb; },
   onCopyDone: (cb) => { bridge.copyDone = cb; },
   onCopyError: (cb) => { bridge.copyError = cb; },
+  openFile: async (path) => { opened.push(path); },
 });
 
 let App: () => React.JSX.Element;
@@ -80,7 +82,7 @@ test("after Stop only the written and the failed file stay, and a late progress 
   fireEvent.click(runButton());
   await waitFor(() => expect(screen.getByRole("button", { name: /Стоп/ })).toBeDefined());
 
-  act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/a.mp4", thumb: "" }));
+  act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/fskjweoVCSDOhfwe.mp4", thumb: "" }));
   act(() => bridge.copyError?.({ batchId: lastId, index: 1, message: "ffmpeg exited with code 1" }));
   fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
   // c.mov was already in ffmpeg when Stop came; its render still reports.
@@ -88,7 +90,10 @@ test("after Stop only the written and the failed file stay, and a late progress 
 
   const queue = screen.getByRole("main");
   expect(queue.querySelectorAll(".copy-card").length).toBe(2);
+  // The card stays under its source's name; the button opens the file that was written.
   expect(within(queue).getByText("a.mp4")).toBeDefined();
+  fireEvent.click(within(queue).getByText("Открыть"));
+  expect(opened).toEqual(["/out/fskjweoVCSDOhfwe.mp4"]);
   expect(within(queue).getByText("b.jpg")).toBeDefined();
   expect(within(queue).queryByText("c.mov")).toBeNull();
 });

@@ -78,17 +78,19 @@ beforeEach(() => {
 const routeFor = async (input: string) => routeForKind(input.endsWith(".jpg") ? "photo" : "video", backends);
 const plain: StartOptions = { strength: 1, exportFormat: "original", allowMirror: false, targetDistance: 30, identity: "engine", edgeMode: "crop", uniquify: false };
 const files = () => readdirSync(outDir).sort();
+/** Names in the order they are claimed: k1, k2, ... */
+const counted = () => { let n = 0; return () => `k${++n}`; };
 
 function run(inputs: string[], opts: StartOptions, copies: number, extra: Partial<Parameters<typeof uniquifyBatch>[4]> = {}) {
   const done: BatchCopyDone[] = [];
   const errors: Array<[number, string]> = [];
   const result = uniquifyBatch(inputs, opts, copies, backends, {
-    outDir, seedBase: 1000, nowMs: NOW, routeFor, onCopyDone: (d) => done.push(d), onCopyError: (i, m) => errors.push([i, m]), ...extra,
+    outDir, seedBase: 1000, nowMs: NOW, routeFor, newKey: counted(), onCopyDone: (d) => done.push(d), onCopyError: (i, m) => errors.push([i, m]), ...extra,
   });
   return { result, done, errors };
 }
 
-test("every file gets its copies, numbered flat by file and copy, and two files with one stem both survive", async () => {
+test("every file gets its copies, numbered flat by file and copy, under names of its own", async () => {
   const { result, errors } = run(["/a/clip.mp4", "/b/clip.mp4", "/c/shot.jpg"], plain, 2);
   const results = await result;
   expect(errors).toEqual([]);
@@ -97,12 +99,7 @@ test("every file gets its copies, numbered flat by file and copy, and two files 
     [2, "/b/clip.mp4", "video"], [3, "/b/clip.mp4", "video"],
     [4, "/c/shot.jpg", "photo"], [5, "/c/shot.jpg", "photo"],
   ]);
-  expect(files()).toEqual(["clip_1.mp4", "clip_2.mp4", "clip_3.mp4", "clip_4.mp4", "shot_1.jpg", "shot_2.jpg"]);
-});
-
-test("one copy of a file takes the plain name", async () => {
-  await run(["/a/clip.mp4"], plain, 1).result;
-  expect(files()).toEqual(["clip.mp4"]);
+  expect(files()).toEqual(["k1.mp4", "k2.mp4", "k3.mp4", "k4.mp4", "k5.jpg", "k6.jpg"]);
 });
 
 test("a video the banner does not fit is skipped without a render, its card says why, the others go on", async () => {
@@ -115,7 +112,7 @@ test("a video the banner does not fit is skipped without a render, its card says
   expect(done.map((d) => d.index).sort()).toEqual([0, 1]);
   expect(errors.map(([i]) => i).sort()).toEqual([2, 3]);
   expect(errors[0][1]).toMatch(/Баннер не помещается: нужно 1 с, а ролик длится 0,5 с/);
-  expect(files()).toEqual(["long_1.mp4", "long_2.mp4"]);
+  expect(files()).toEqual(["k1.mp4", "k2.mp4"]);
 });
 
 test("a banner past the picture's end is a misfit although the container runs on", async () => {
@@ -145,7 +142,7 @@ test("a photo in the same batch ignores the banner and is rendered", async () =>
   const { result, errors } = run(["/a/shot.jpg"], { ...plain, banner }, 1);
   await result;
   expect(errors).toEqual([]);
-  expect(files()).toEqual(["shot.jpg"]);
+  expect(files()).toEqual(["k1.jpg"]);
 });
 
 test("a banner that cannot be read fails the whole batch before any render", async () => {
@@ -156,13 +153,13 @@ test("a banner that cannot be read fails the whole batch before any render", asy
 });
 
 test("a file that fails reports each copy it did not deliver, drops its half-written outputs and lets the rest go on", async () => {
-  v.failOutput = (o) => o.endsWith("bad_2.mp4");
+  v.failOutput = (o) => o.endsWith("k2.mp4");
   const { result, done, errors } = run(["/a/bad.mp4", "/a/good.mp4"], plain, 2, { concurrency: 1 });
   await result;
   expect(done.map((d) => d.index).sort()).toEqual([0, 2, 3]);
   expect(errors.map(([i]) => i)).toEqual([1]);
   expect(errors[0][1]).toContain("ffmpeg exited 1");
-  expect(files()).toEqual(["bad_1.mp4", "good_1.mp4", "good_2.mp4"]);
+  expect(files()).toEqual(["k1.mp4", "k3.mp4", "k4.mp4"]);
 });
 
 test("a file longer than the limit fails alone, with the limit's own sentence", async () => {
@@ -170,7 +167,7 @@ test("a file longer than the limit fails alone, with the limit's own sentence", 
   const { result, errors } = run(["/a/huge.mp4", "/a/ok.mp4"], plain, 1);
   await result;
   expect(errors).toEqual([[0, expect.stringMatching(/10 минут/)]]);
-  expect(files()).toEqual(["ok.mp4"]);
+  expect(files()).toEqual(["k1.mp4"]);
 });
 
 test("Stop at any moment leaves only the copies that were finished", async () => {
@@ -263,20 +260,20 @@ test("a failed inter-copy check after every copy was delivered keeps the files a
   const warnings: string[] = [];
   const errors: Array<[number, string]> = [];
   const result = await uniquifyBatch(["/a/clip.mp4"], { ...plain, uniquify: true, targetDistance: 0 }, 2, backends, {
-    outDir, seedBase: 1000, nowMs: NOW, routeFor,
+    outDir, seedBase: 1000, nowMs: NOW, routeFor, newKey: counted(),
     onCopyDone: () => { if (++delivered === 2) broken = true; },
     onCopyError: (i, m) => errors.push([i, m]),
     onWarning: (m) => warnings.push(m),
   });
   expect(result).toHaveLength(2);
   expect(errors).toEqual([]);
-  expect(files()).toEqual(["clip_1.mp4", "clip_2.mp4"]);
+  expect(files()).toEqual(["k1.mp4", "k2.mp4"]);
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toMatch(/сравнить/);
 });
 
 test("a copy that was not delivered is an error on its card and no warning", async () => {
-  v.failOutput = (o) => o.endsWith("bad_2.mp4");
+  v.failOutput = (o) => o.endsWith("k2.mp4");
   const warnings: string[] = [];
   const { result } = run(["/a/bad.mp4"], plain, 2, { onWarning: (m) => warnings.push(m) });
   await result;

@@ -85,11 +85,11 @@ test("a copy being regenerated keeps its file name on the card", async () => {
   // they must not rename a card that already knows its file.
   render(<App />);
   await startBatch();
-  act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/still_1.jpg", thumb: "", verify: { minDistance: 50, passed: true } }));
-  expect(screen.getByText("still_1.jpg")).toBeDefined();
+  act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/fskjweoVCSDOhfwe.jpg", thumb: "", verify: { minDistance: 50, passed: true } }));
+  expect(screen.getByText("fskjweoVCSDOhfwe.jpg")).toBeDefined();
 
   act(() => bridge.progress?.({ batchId: lastId, index: 0, count: 10, fraction: 0.3 }));
 
-  expect(screen.getByText("still_1.jpg")).toBeDefined();
+  expect(screen.getByText("fskjweoVCSDOhfwe.jpg")).toBeDefined();
   expect(screen.queryByText("Копия 1")).toBeNull();
 });

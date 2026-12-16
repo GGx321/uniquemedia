@@ -126,19 +126,20 @@ class BatchStub extends StubBackend<unknown> {
     info: MediaInfo,
     private readonly frameFor: (path: string) => Uint8Array,
     private readonly behaviour: {
-      failRenderOf?: (output: string) => boolean;
+      failRenderOf?: (input: string, output: string) => boolean;
       /** How long the n-th thumbnail (1-based) takes. */
       thumbDelayMs?: (n: number) => number;
     } = {}
   ) {
     super(info);
   }
-  async render(_input: string, _info: MediaInfo, _recipe: unknown, output: string, onProgress?: (fraction: number) => void): Promise<void> {
+  async render(input: string, _info: MediaInfo, _recipe: unknown, output: string, onProgress?: (fraction: number) => void): Promise<void> {
     onProgress?.(0.5);
-    if (this.behaviour.failRenderOf?.(output)) throw new Error(`ffmpeg exited 1: ${output}`);
+    if (this.behaviour.failRenderOf?.(input, output)) throw new Error(`ffmpeg exited 1: ${output}`);
   }
   async extractGrayFrames(input: string, count: number): Promise<Uint8Array[]> {
-    const frame = input.endsWith("in.jpg") ? new Uint8Array(64 * 64) : this.frameFor(input);
+    // The source, never a copy: a copy's random key has no dash or slash in it.
+    const frame = /[-/\\]in\.jpg$/.test(input) ? new Uint8Array(64 * 64) : this.frameFor(input);
     return Array.from({ length: count }, () => frame);
   }
   async extractThumbnail(_input?: string, atSec?: number): Promise<string> {
@@ -224,8 +225,9 @@ test("reports the inter-copy check to the renderer as its own event", async () =
 test("a copy that fails is reported on its own while the batch carries on, and the card reports settle first", async () => {
   // Copy 1 is done and its thumbnail is in flight when copy 2's render fails.
   // The batch is then summed up after both: nothing is thrown, nothing overtakes.
+  const outputs = new Set<string>();
   const sent = await runStubbedBatch(2, () => frameOfDistance(5), {
-    failRenderOf: (output) => output.endsWith("_2.jpg"),
+    failRenderOf: (_input, output) => [...outputs.add(output)].indexOf(output) === 1,
   });
   const channels = sent.map((s) => s.channel);
   expect(channels).not.toContain(CH.evtError);
@@ -462,11 +464,11 @@ test("a metadata batch where file 2 fails reports its card, the failure, and a c
   const outDir = join(dir, "meta-out");
   const sent = await runStubbedMetaBatch(
     { inputs: [a, b], opts: { identity: "iphone", capcutMark: false }, outDir },
-    { failRenderOf: (output) => output.endsWith("meta-b.jpg") }
+    { failRenderOf: (input) => input === b }
   );
   const done = sent.filter((s) => s.channel === CH.evtCopyDone);
   const failed = sent.filter((s) => s.channel === CH.evtCopyError);
-  expect(done.map((s) => s.payload)).toEqual([{ index: 0, path: join(outDir, "meta-a.jpg"), thumb: "thumb-1" }]);
+  expect(done.map((s) => s.payload)).toEqual([{ index: 0, path: expect.stringMatching(/\/meta-out\/[A-Za-z]{16}\.jpg$/), thumb: "thumb-1" }]);
   expect(failed.map((s) => indexOf(s.payload))).toEqual([1]);
   expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 1, total: 2 } });
 });
@@ -825,7 +827,7 @@ test("every event of a metadata batch carries its batch id, a failed file's incl
   makeTestPhoto(b);
   const sent = await runStubbedMetaBatch(
     { batchId: "m-1", inputs: [a, b], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "id-meta-out") },
-    { failRenderOf: (output) => output.endsWith("id-meta-b.jpg") }
+    { failRenderOf: (input) => input === b }
   );
   expect(sent.map((s) => s.channel)).toContain(CH.evtCopyError);
   expect(new Set(batchIdsOf(sent))).toEqual(new Set(["m-1"]));

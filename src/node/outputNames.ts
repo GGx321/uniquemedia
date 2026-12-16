@@ -1,47 +1,34 @@
+import { randomInt } from "node:crypto";
 import { lstatSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { join } from "node:path";
 
-/** macOS volumes are case-insensitive, so two names differing only in case are
- *  one file there; comparing lower-cased is safe on the case-sensitive ones too
- *  (it can only rename a file that did not strictly need it). APFS also folds
- *  the NFC and NFD spellings of a name into one, so the key is normalised
- *  first, before lower-casing. */
-const keyOf = (path: string): string => resolve(path).normalize("NFC").toLowerCase();
+const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const KEY_LENGTH = 16;
+
+const randomKey = (): string => Array.from({ length: KEY_LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
 /**
- * Hands out the output name of each file or copy of a batch, never one that
- * could write over something that is not ours to replace.
+ * Hands out the output name of each file of a batch: a random key and the
+ * extension. Nothing of the source's name goes into it, as that tells where
+ * the file came from (`SaveClip.App_...`, `IMG_0042`).
  *
- * `copyNumber` is the 1-based number of a copy when a file has several:
- * `<stem>_1.ext`, `<stem>_2.ext`, ... Absent, the file has one output and takes
- * the plain `<stem>.ext`. A name that is not free moves on to the next number,
- * so a rerun lands on the next free one, never on the old file.
+ * A name that is taken is never handed out, however unlikely a random key is
+ * to meet one: the output folder is full of the user's own videos. Taken means
+ * given out earlier in this batch (compared lower-cased, macOS and Windows
+ * volumes ignore case) or present on disk (lstat, so a dangling symlink counts:
+ * ffmpeg would write through it and discard would delete the user's link).
  */
-export function createOutputNamer(
-  outDir: string,
-  inputs: readonly string[]
-): (input: string, extension: string, copyNumber?: number) => string {
-  // Three guards against writing over something that is not ours to replace.
-  // Every source of the batch is reserved up front (a later input already
-  // sitting at `<outDir>/<stem>.mp4` would be overwritten before it is read),
-  // by a lower-cased resolved path because macOS volumes are case-insensitive.
-  // A name an earlier file of this batch took is reserved too. And a path that
-  // exists on disk is skipped (lstat, so a dangling symlink counts: ffmpeg
-  // would write through it and discard would delete the user's link): that is an unrelated file or a previous run's
-  // output, and it also catches a source the string key misses (a symlinked
-  // folder, an NFC/NFD spelling). So a rerun lands on `_2`, never on the old file.
-  const taken = new Set(inputs.map(keyOf));
+export function createOutputNamer(outDir: string, newKey: () => string = randomKey): (extension: string) => string {
+  const taken = new Set<string>();
 
   /** Synchronous on purpose: no await between the check and the add, so two
    *  workers can never be handed the same name. */
-  return (input, extension, copyNumber) => {
-    const stem = basename(input, extname(input));
-    for (let n = copyNumber ?? 1; ; n++) {
-      const plain = copyNumber === undefined && n === 1;
-      const candidate = join(outDir, plain ? `${stem}${extension}` : `${stem}_${n}${extension}`);
-      const key = keyOf(candidate);
-      if (!taken.has(key) && lstatSync(candidate, { throwIfNoEntry: false }) === undefined) {
-        taken.add(key);
+  return (extension) => {
+    for (;;) {
+      const name = `${newKey()}${extension}`;
+      const candidate = join(outDir, name);
+      if (!taken.has(name.toLowerCase()) && lstatSync(candidate, { throwIfNoEntry: false }) === undefined) {
+        taken.add(name.toLowerCase());
         return candidate;
       }
     }

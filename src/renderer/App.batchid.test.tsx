@@ -88,7 +88,7 @@ test("a late copy-done of the batch that was stopped still shows its card", asyn
   await openMeta();
   const id = await run();
   fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
-  act(() => bridge.copyDone?.({ batchId: id, index: 0, path: "/out/a.mp4", thumb: "" }));
+  act(() => bridge.copyDone?.({ batchId: id, index: 0, path: "/out/fskjweoVCSDOhfwe.mp4", thumb: "" }));
   expect(within(screen.getByRole("main")).getByText("a.mp4")).toBeDefined();
 });
 

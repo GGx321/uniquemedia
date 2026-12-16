@@ -69,10 +69,14 @@ test("a real batch renders what fits, skips the video the banner does not fit, a
     host(video, new PhotoExecutor(), new AbortController().signal)
   );
 
-  expect(readdirSync(outDir).sort()).toEqual(["ok_1.mp4", "ok_2.mp4", "photo_1.jpg", "photo_2.jpg"]);
+  const written = readdirSync(outDir);
+  expect(written.filter((n) => /^[A-Za-z]{16}\.jpg$/.test(n))).toHaveLength(2);
+  const clips = written.filter((n) => /^[A-Za-z]{16}\.mp4$/.test(n));
+  expect(clips).toHaveLength(2);
+  expect(written).toHaveLength(4);
   expect(video.renderedInputs).toEqual([ok, ok]);
   // 3 s of footage with the 1 s banner held in the middle.
-  for (const name of ["ok_1.mp4", "ok_2.mp4"]) expect(durationOf(join(outDir, name))).toBeCloseTo(4, 0);
+  for (const name of clips) expect(durationOf(join(outDir, name))).toBeCloseTo(4, 0);
   const errors = sent.filter((e) => e.channel === CH.evtCopyError);
   expect(errors.map((e) => e.payload.index)).toEqual([2, 3]);
   expect(String(errors[0].payload.message)).toContain("Баннер должен начаться раньше конца ролика");

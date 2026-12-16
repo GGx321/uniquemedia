@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rewriteMetadataBatch, type MetaBatchConfig } from "./metadataBatch";
@@ -23,15 +23,9 @@ class FakeBackend<R> implements MediaBackend<R> {
   async probe(): Promise<MediaInfo> { return this.info; }
   /** Runs after a render succeeds; lets a test stop the batch at that moment. */
   afterRender: () => void = () => {};
-  /** Really write the output, so a name collision shows up on disk. */
-  writeFiles = false;
   async render(input: string, _info: MediaInfo, _recipe: R, output: string): Promise<void> {
     if (this.failOn(input)) throw new Error(`cannot read ${input}`);
     this.rendered.push(output);
-    if (this.writeFiles) {
-      await new Promise((r) => setTimeout(r, 1)); // a real turn of the loop, as ffmpeg takes
-      writeFileSync(output, input);
-    }
     this.afterRender();
   }
   async extractGrayFrames(): Promise<Uint8Array[]> { return []; }
@@ -64,29 +58,25 @@ const routeFor = (backends: Backends) => async (input: string): Promise<MediaRou
 
 const OPTS: MetaOptions = { identity: "iphone", capcutMark: true };
 const OUT = "/out";
+/** Names in the order they are claimed: k1, k2, ... */
+const counted = () => { let n = 0; return () => `k${++n}`; };
 const base = (backends: Backends, over: Partial<MetaBatchConfig> = {}): MetaBatchConfig => ({
-  outDir: OUT, seedBase: 1000, nowMs: 1_780_000_000_000, routeFor: routeFor(backends), ...over,
+  outDir: OUT, seedBase: 1000, nowMs: 1_780_000_000_000, routeFor: routeFor(backends), newKey: counted(), ...over,
 });
 
-test("two inputs with one stem get distinct output names", async () => {
+test("every file gets a name of its own, with nothing of its source in it", async () => {
   const { backends } = fakes();
   const done = await rewriteMetadataBatch(["/a/clip.mov", "/b/clip.mov"], OPTS, backends, base(backends, { concurrency: 2 }));
-  expect(done.map((d) => d.outputPath)).toEqual([join(OUT, "clip.mp4"), join(OUT, "clip_2.mp4")]);
-});
-
-test("every other input is reserved, so no output can land on a source not yet read", async () => {
-  const { backends } = fakes();
-  const done = await rewriteMetadataBatch(["/a/clip.mov", join(OUT, "CLIP.mp4")], OPTS, backends, base(backends));
-  expect(done.map((d) => d.outputPath)).toEqual([join(OUT, "clip_2.mp4"), join(OUT, "CLIP_3.mp4")]);
+  expect(done.map((d) => d.outputPath)).toEqual([join(OUT, "k1.mp4"), join(OUT, "k2.mp4")]);
 });
 
 test("an unrelated file already in the output folder is neither overwritten nor discarded", async () => {
   const outDir = mkdtempSync(join(tmpdir(), "uniq-meta-"));
   try {
-    writeFileSync(join(outDir, "IMG_1.mp4"), "keep");
+    writeFileSync(join(outDir, "k1.mp4"), "keep");
     const { backends } = fakes();
     const done = await rewriteMetadataBatch(["/a/IMG_1.mov"], OPTS, backends, base(backends, { outDir }));
-    expect(done[0].outputPath).toBe(join(outDir, "IMG_1_2.mp4"));
+    expect(done[0].outputPath).toBe(join(outDir, "k2.mp4"));
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
@@ -95,10 +85,10 @@ test("an unrelated file already in the output folder is neither overwritten nor 
 test("when that file fails, only the claimed name is discarded", async () => {
   const outDir = mkdtempSync(join(tmpdir(), "uniq-meta-"));
   try {
-    writeFileSync(join(outDir, "IMG_1.mp4"), "keep");
+    writeFileSync(join(outDir, "k1.mp4"), "keep");
     const { backends, video } = fakes(() => true);
     await rewriteMetadataBatch(["/a/IMG_1.mov"], OPTS, backends, base(backends, { outDir }));
-    expect(video.discarded).toEqual([join(outDir, "IMG_1_2.mp4")]);
+    expect(video.discarded).toEqual([join(outDir, "k2.mp4")]);
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
@@ -121,8 +111,8 @@ test("a still is written as a jpg and a clip as an mp4", async () => {
   const { backends } = fakes();
   const done = await rewriteMetadataBatch(["/a/pic.png", "/a/vid.mov"], OPTS, backends, base(backends));
   expect(done.map((d) => [d.kind, d.outputPath])).toEqual([
-    ["photo", join(OUT, "pic.jpg")],
-    ["video", join(OUT, "vid.mp4")],
+    ["photo", join(OUT, "k1.jpg")],
+    ["video", join(OUT, "k2.mp4")],
   ]);
 });
 
@@ -134,7 +124,7 @@ test("a failing file is reported, its output discarded, and the next file is sti
   }));
   expect(errors.map(([i]) => i)).toEqual([0]);
   expect(errors[0][1]).toContain("bad.mov");
-  expect(video.discarded).toEqual([join(OUT, "bad.mp4")]);
+  expect(video.discarded).toEqual([join(OUT, "k1.mp4")]);
   expect(done.map((d) => d.index)).toEqual([1]);
 });
 
@@ -178,7 +168,7 @@ test("an abort during a render ends quietly: no error is reported", async () => 
   expect(errors).toEqual([]);
   expect(done).toEqual([]);
   expect(video.identities).toEqual([]);
-  expect(video.discarded).toEqual([join(OUT, "one.mp4")]);
+  expect(video.discarded).toEqual([join(OUT, "k1.mp4")]);
 });
 
 test("a stop that lands right after a successful render ships nothing and removes the file", async () => {
@@ -188,33 +178,16 @@ test("a stop that lands right after a successful render ships nothing and remove
   const done = await rewriteMetadataBatch(["/a/one.mov"], OPTS, backends, base(backends, { signal: controller.signal }));
   expect(done).toEqual([]);
   expect(video.identities).toEqual([]);
-  expect(video.discarded).toEqual([join(OUT, "one.mp4")]);
-});
-
-test("NFC and NFD spellings of one stem never share an output name", async () => {
-  const outDir = mkdtempSync(join(tmpdir(), "uniq-meta-"));
-  try {
-    const { backends, video } = fakes();
-    video.writeFiles = true;
-    const done = await rewriteMetadataBatch(
-      ["/a/\u0439.mov".normalize("NFC"), "/b/\u0439.mov".normalize("NFD")],
-      OPTS, backends, base(backends, { outDir, concurrency: 2 })
-    );
-    expect(done.length).toBe(2);
-    // Two files on disk, not one overwritten: APFS folds the spellings together.
-    expect(readdirSync(outDir).length).toBe(2);
-  } finally {
-    rmSync(outDir, { recursive: true, force: true });
-  }
+  expect(video.discarded).toEqual([join(OUT, "k1.mp4")]);
 });
 
 test("a dangling symlink in the output folder counts as taken", async () => {
   const outDir = mkdtempSync(join(tmpdir(), "uniq-meta-"));
   try {
-    symlinkSync(join(outDir, "nowhere"), join(outDir, "IMG_1.mp4"));
+    symlinkSync(join(outDir, "nowhere"), join(outDir, "k1.mp4"));
     const { backends } = fakes();
     const done = await rewriteMetadataBatch(["/a/IMG_1.mov"], OPTS, backends, base(backends, { outDir }));
-    expect(done[0].outputPath).toBe(join(outDir, "IMG_1_2.mp4"));
+    expect(done[0].outputPath).toBe(join(outDir, "k2.mp4"));
     expect(existsSync(join(outDir, "nowhere"))).toBe(false);
   } finally {
     rmSync(outDir, { recursive: true, force: true });

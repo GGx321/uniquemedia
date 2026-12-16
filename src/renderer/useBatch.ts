@@ -50,8 +50,8 @@ export function useBatch() {
       setCount(0);
       setPostPass(null);
     };
-    // A card that already knows its file (one the post-pass is regenerating)
-    // keeps that name rather than the placeholder.
+    // A card keeps the name it was queued under, its source's: the file's own
+    // is a random key and says nothing about where it came from.
     const mine = (e: { batchId?: string }) => e.batchId === batchId.current;
     api.onBatchProgress((p) => {
       if (!mine(p) || !live.current) return;
@@ -70,7 +70,9 @@ export function useBatch() {
       if (!mine(c)) return;
       pathByIndex.current.set(c.index, c.path);
       setCopies((cs) => upsert(cs, {
-        index: c.index, name: basename(c.path), status: "done",
+        index: c.index,
+        name: cs.find((x) => x.index === c.index)?.name ?? fallbackName(c.index),
+        file: basename(c.path), status: "done",
         thumb: c.thumb, verify: c.verify,
       }));
     });
@@ -130,15 +132,13 @@ export function useBatch() {
     setCopies((cs) => cs.filter((c) => c.status === "done" || c.status === "error"));
   }
 
-  // By the whole file name: a metadata batch keeps the sources' names, and
-  // `1.mp4` is the tail of `11.mp4`.
-  const pathOf = (name: string) => [...pathByIndex.current.values()].find((p) => basename(p) === name);
-  const open = (name: string) => {
-    const p = pathOf(name);
+  // By index: two files of a batch can have the same name in different folders.
+  const open = (index: number) => {
+    const p = pathByIndex.current.get(index);
     if (p) api.openFile(p);
   };
-  const reveal = (name: string) => {
-    const p = pathOf(name);
+  const reveal = (index: number) => {
+    const p = pathByIndex.current.get(index);
     if (p) api.revealInFolder(p);
   };
 

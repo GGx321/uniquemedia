@@ -4,7 +4,7 @@ import { CopyCard } from "./CopyCard";
 import type { UiCopy } from "../types";
 
 const done: UiCopy = {
-  index: 6, name: "copy_07.mp4", status: "done",
+  index: 6, name: "clip.mp4 · 7", file: "fskjweoVCSDOhfwe.mp4", status: "done",
   verify: { minDistance: 118, passed: true }, thumb: "data:image/jpeg;base64,AAAA",
 };
 
@@ -13,11 +13,18 @@ test("renders unique badge", () => {
   expect(screen.getByText(/Уникально/)).toBeDefined();
 });
 
-test("open button fires with the copy name", () => {
-  let opened = "";
-  render(<CopyCard copy={done} onOpen={() => (opened = done.name)} onReveal={() => {}} />);
+test("a done card keeps its source's name and tells the file's own", () => {
+  render(<CopyCard copy={done} onOpen={() => {}} onReveal={() => {}} />);
+  expect(screen.getByText("clip.mp4 · 7")).toBeDefined();
+  expect(screen.getByText("fskjweoVCSDOhfwe.mp4")).toBeDefined();
+});
+
+test("the buttons fire with the copy's index", () => {
+  const fired: string[] = [];
+  render(<CopyCard copy={done} onOpen={(i) => fired.push(`open ${i}`)} onReveal={(i) => fired.push(`reveal ${i}`)} />);
   fireEvent.click(screen.getByText(/Открыть/));
-  expect(opened).toBe("copy_07.mp4");
+  fireEvent.click(screen.getByText(/Папка/));
+  expect(fired).toEqual(["open 6", "reveal 6"]);
 });
 
 test("a done file with nothing measured reads as written, with no distance", () => {

@@ -8,8 +8,8 @@ export function CopyQueue({
   emptyHint = "Очередь пуста — добавьте файлы и запустите обработку.",
 }: {
   copies: UiCopy[];
-  onOpen: (path: string) => void;
-  onReveal: (path: string) => void;
+  onOpen: (index: number) => void;
+  onReveal: (index: number) => void;
   /** What to do to fill the queue, in the words of the current mode. */
   emptyHint?: string;
 }) {

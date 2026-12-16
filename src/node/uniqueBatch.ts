@@ -39,6 +39,8 @@ export interface UniqueBatchConfig {
   onWarning?: (message: string) => void;
   /** Test seam; defaults to `routeForInput(input, backends)`. */
   routeFor?: (input: string) => Promise<MediaRoute>;
+  /** Test seam; the key an output is named by, random by default. */
+  newKey?: () => string;
 }
 
 /**
@@ -105,7 +107,7 @@ export async function uniquifyBatch(
     }
   }
 
-  const claimOutput = createOutputNamer(config.outDir, inputs);
+  const claimOutput = createOutputNamer(config.outDir, config.newKey);
   // Files at once, and what each may spend: the total stays near `concurrency`
   // whether the batch is one file of many copies or many files of one.
   const fileWorkers = Math.min(concurrency, inputs.length);
@@ -152,7 +154,7 @@ export async function uniquifyBatch(
         outputPath: (copy) => {
           const known = claimed.get(copy);
           if (known !== undefined) return known;
-          const path = claimOutput(input, route.outputExtension, copies > 1 ? copy + 1 : undefined);
+          const path = claimOutput(route.outputExtension);
           claimed.set(copy, path);
           return path;
         },

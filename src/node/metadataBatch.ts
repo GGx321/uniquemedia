@@ -27,6 +27,8 @@ export interface MetaBatchConfig {
   onFileError?: (index: number, message: string) => void;
   /** Test seam; defaults to `routeForInput(input, backends)`. */
   routeFor?: (input: string) => Promise<MediaRoute>;
+  /** Test seam; the key an output is named by, random by default. */
+  newKey?: () => string;
 }
 
 /**
@@ -45,7 +47,7 @@ export async function rewriteMetadataBatch(
   config: MetaBatchConfig
 ): Promise<MetaFileDone[]> {
   const routeFor = config.routeFor ?? ((input: string) => routeForInput(input, backends, config.signal));
-  const claimOutput = createOutputNamer(config.outDir, inputs);
+  const claimOutput = createOutputNamer(config.outDir, config.newKey);
 
   async function processFile(index: number): Promise<MetaFileDone | null> {
     const input = inputs[index];
@@ -58,7 +60,7 @@ export async function rewriteMetadataBatch(
       assertDurationAllowed(info);
       // Stop can land during the probe; nothing is claimed or rendered then.
       if (config.signal?.aborted) return null;
-      const output = claimOutput(input, route.outputExtension);
+      const output = claimOutput(route.outputExtension);
       claimed = { route, output };
       const seed = config.seedBase + index * 1000;
       const progress = (fraction: number) => config.onProgress?.(index, fraction);
