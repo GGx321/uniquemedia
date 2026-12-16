@@ -1,4 +1,5 @@
 import { m } from "../i18n";
+import { userReason } from "./mediaFileError";
 import { footageSec, nominalTimeline, timelineMisfit } from "../core/timeline";
 import { assertDurationAllowed } from "../core/util";
 import { createOutputNamer } from "./outputNames";
@@ -55,8 +56,6 @@ const SEED_SPAN_PER_COPY = 1000 + 7919 + 1;
 
 type Entry = { route: MediaRoute } | { error: string };
 
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 /**
  * Renders `copies` copies of every input into `config.outDir`, each file with
  * the options as chosen. A file that fails — or whose banner or delay does not
@@ -84,7 +83,7 @@ export async function uniquifyBatch(
   const entries: Entry[] = new Array(inputs.length);
   await runPool(inputs.length, concurrency, async (f) => {
     if (aborted()) return;
-    entries[f] = await routeFor(inputs[f]).then((route) => ({ route }), (err) => ({ error: messageOf(err) }));
+    entries[f] = await routeFor(inputs[f]).then((route) => ({ route }), (err) => ({ error: userReason(err) }));
   });
   if (aborted()) return [];
   const hasVideo = entries.some((e) => "route" in e && e.route.kind === "video");
@@ -173,7 +172,7 @@ export async function uniquifyBatch(
         onPostPass: (finished, total) => config.onPostPass?.(f, finished, total),
       });
     } catch (err) {
-      failure = messageOf(err);
+      failure = userReason(err);
     }
     // What was not delivered is not kept: a half-written file after a failure,
     // a render that beat Stop by a moment. The finished copies stay.

@@ -320,8 +320,7 @@ test("picking footage as the cover reports that the first frame takes a still, a
 
   expect(picked).toBeNull();
   expect(reported.length).toBe(1);
-  expect(reported[0].toLowerCase()).toContain("still");
-  expect(reported[0]).toContain(clip);
+  expect(reported[0]).toBe("The first frame needs a photo, but cover.mp4 is a video.");
 });
 
 test("a photo first frame with no cover is reported as an error event, and no copy is done", async () => {
@@ -542,14 +541,14 @@ test.each([
   ["zero copies", (b: Req) => ({ ...b, copies: 0 }), /copies/i],
   ["a fractional number of copies", (b: Req) => ({ ...b, copies: 1.5 }), /copies/i],
   ["more copies in all than a queue holds", (b: Req) => ({ ...b, inputs: [b.inputs[0], b.inputs[0], b.inputs[0]], copies: 1000 }), /too many/i],
-  ["a banner time past the longest copy", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 99999, volume: 1, pauseVideo: false } } }), /start time/i],
+  ["a banner time past the longest copy", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 99999, volume: 1, pauseVideo: false } } }), /banner|start/i],
   ["no options", (b: Req) => ({ ...b, opts: undefined }), /settings/i],
   ["an export format it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, exportFormat: "wide" } }), /format/i],
   ["a strength that is text", (b: Req) => ({ ...b, opts: { ...b.opts, strength: "1" } }), /strength/i],
   ["a target distance that is not a number", (b: Req) => ({ ...b, opts: { ...b.opts, targetDistance: Number.NaN } }), /distance/i],
   ["a volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, videoVolume: 1.5 } }), /video volume/i],
   ["a frame delay of minus one", (b: Req) => ({ ...b, opts: { ...b.opts, frameDelaySec: -1 } }), /delay/i],
-  ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /start time/i],
+  ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /banner|start/i],
   ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /banner volume/i],
   ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /pause/i],
   ["a distortion axis it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, distortionAxis: "diagonal" } }), /axis/i],
@@ -877,12 +876,28 @@ test.each([
   ["a folder", (): string => { const d = join(dir, "reason-folder.mp4"); mkdirSync(d, { recursive: true }); return d; }, "This is a folder"],
   ["a file that is not media at all", (): string => { const f = join(dir, "reason-text.mp4"); writeFileSync(f, "not a video"); return f; }, "The file is damaged or is not a video"],
   ["a file that is gone", (): string => join(dir, "reason-gone.mp4"), "File not found"],
-  ["a HEIC photo", (): string => { const f = join(dir, "reason.heic"); makeTestHeif(f); return f; }, "HEIC cannot be opened: save it as JPEG or PNG"],
-])("%s is listed with a short reason in Russian, without its path", async (_name, make, reason) => {
+  ["a HEIC photo", (): string => { const f = join(dir, "reason.heic"); makeTestHeif(f); return f; }, "HEIC files cannot be opened: save it as JPEG or PNG"],
+])("%s is listed with a short reason, without its path", async (_name, make, reason) => {
   const path = make();
   const [entry] = await inspectFilesForHost([path], stubBackends());
   expect(entry.info).toBeNull();
   expect(entry.error).toBe(reason);
+});
+
+test("a damaged file of a metadata batch says why on its card, in the chosen language and without its path", async () => {
+  const broken = join(dir, "meta-broken.mp4");
+  writeFileSync(broken, "not a video");
+  const ask = async (): Promise<string> => {
+    const sent = await runStubbedMetaBatch({ inputs: [broken], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "meta-broken-out") });
+    return JSON.stringify(sent.filter((s) => s.channel === CH.evtCopyError).map((s) => s.payload));
+  };
+  expect(await ask()).toContain('"message":"The file is damaged or is not a video"');
+  setLangForHost("ru");
+  try {
+    expect(await ask()).not.toMatch(/Cannot|meta-broken/);
+  } finally {
+    setLangForHost("en");
+  }
 });
 
 test("the host refuses in the language the window last told it, and refuses an unknown one", async () => {

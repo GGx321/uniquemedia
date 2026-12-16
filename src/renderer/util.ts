@@ -37,6 +37,7 @@ const SHORT_NAME_TAIL = 14;
 /** A name on one short line: the middle goes, the start and the end (the kind,
  *  a copy's number) stay. Downloaded clips have names of a hundred letters. */
 export function shortName(name: string): string {
-  if (name.length <= SHORT_NAME_LENGTH) return name;
-  return `${name.slice(0, SHORT_NAME_LENGTH - SHORT_NAME_TAIL - 1)}…${name.slice(-SHORT_NAME_TAIL)}`;
+  const chars = Array.from(name); // whole characters: an emoji is two units of a string
+  if (chars.length <= SHORT_NAME_LENGTH) return name;
+  return `${chars.slice(0, SHORT_NAME_LENGTH - SHORT_NAME_TAIL - 1).join("")}…${chars.slice(-SHORT_NAME_TAIL).join("")}`;
 }

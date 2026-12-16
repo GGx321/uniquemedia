@@ -75,5 +75,5 @@ test("shows a warning badge when not passed", () => {
       onReveal={() => {}}
     />
   );
-  expect(screen.getByText(/Weak/)).toBeDefined();
+  expect(screen.getByText(/Too similar/)).toBeDefined();
 });

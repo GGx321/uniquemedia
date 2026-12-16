@@ -152,7 +152,7 @@ describe("inspectBanner refusals", () => {
 
   test.each([0, Number.NaN, -1])("refuses a duration of %p", async (durationSec) => {
     const fake = async (): Promise<MediaInfo> => ({ kind: "video", durationSec, width: 320, height: 240, hasAudio: false });
-    await expect(inspectBanner(f("green.mp4"), fake)).rejects.toThrow(/length/);
+    await expect(inspectBanner(f("green.mp4"), fake)).rejects.toThrow(/how long/);
   });
 });
 

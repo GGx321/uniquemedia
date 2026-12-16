@@ -7,7 +7,7 @@ const mount = (misfits: number) =>
 
 test("says how many files the delay does not fit and that they are skipped", () => {
   mount(2);
-  expect(screen.getByRole("status").textContent).toBe("The video will not have time to appear in 2 files: they will be skipped.");
+  expect(screen.getByRole("status").textContent).toBe("2 files will be skipped: too short for this delay.");
 });
 
 test("says nothing when every file fits", () => {

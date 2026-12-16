@@ -48,7 +48,7 @@ export const enWindow = {
 
   queue: {
     heading: "Queue",
-    empty: "The queue is empty. Add files and run.",
+    empty: "The queue is empty. Add files to start.",
     emptyMeta: "The queue is empty. Add files and press Change metadata.",
   },
 
@@ -57,8 +57,8 @@ export const enWindow = {
     dropRest: "here",
     dropSub: "several at once · or click",
     label: "Files",
-    unreadable: "The file could not be read.",
-    working: "running",
+    unreadable: "Could not read the file",
+    working: "processing",
     clear: "Clear",
     reading: "reading",
     previewTag: "preview",
@@ -72,7 +72,7 @@ export const enWindow = {
     label: "Copies per file",
     aria: "copies per file",
     tooMany: (queueSize: number, max: number): string =>
-      `${queueSize} copies is too many for one run, the limit is ${max}. Remove files or lower the number of copies.`,
+      `${queueSize} copies is too many for one run; the limit is ${max}. Remove some files or make fewer copies.`,
   },
 
   format: {
@@ -94,7 +94,7 @@ export const enWindow = {
     pause: "Pause video during the banner",
     pauseHint: "picture and sound freeze",
     misfit: (n: number): string =>
-      `The banner does not fit in ${n} ${pluralEn(n, "file", "files")}: ${n === 1 ? "it will be skipped" : "they will be skipped"}.`,
+      `${n} ${pluralEn(n, "file", "files")} will be skipped: the banner does not fit.`,
   },
 
   videoVolume: "Video volume",
@@ -102,9 +102,9 @@ export const enWindow = {
   frame: {
     label: "In a frame",
     delay: "Video appears after",
-    delayHint: "only the background until then, with sound",
+    delayHint: "background only until then, sound plays",
     misfit: (n: number): string =>
-      `The video will not have time to appear in ${n} ${pluralEn(n, "file", "files")}: ${n === 1 ? "it will be skipped" : "they will be skipped"}.`,
+      `${n} ${pluralEn(n, "file", "files")} will be skipped: too short for this delay.`,
   },
 
   secondsField: {
@@ -115,7 +115,7 @@ export const enWindow = {
 
   uniq: {
     label: "Uniquify",
-    strength: "Strength of changes",
+    strength: "Strength",
     mirror: "Mirror image (flips text)",
     mirrorAria: "Mirror image",
     keepAudio: "Keep the original sound",
@@ -149,7 +149,7 @@ export const enWindow = {
     info: "What the modes mean",
     tipEngine: "the source's metadata is removed, but the encoder's signature (ffmpeg, x264) stays in the file.",
     tipIphone:
-      "the file looks shot on an iPhone: QuickTime container, capture date, Apple signatures. A photo also gets a model, a location and a lens. No traces of the encoder.",
+      "the file looks like it was shot on an iPhone: QuickTime container, capture date, Apple signatures. A photo also gets a model, a location and a lens. No traces of the encoder.",
     tipClean: "no metadata and no signatures at all. A bare file.",
   },
 
@@ -175,7 +175,7 @@ export const enWindow = {
   copy: {
     error: "Error",
     unique: "✓ Unique",
-    weak: "⚠ Weak",
+    weak: "⚠ Too similar",
     done: "✓ Done",
     pending: "Queued",
     from: (name: string): string => `from ${name}`,
@@ -192,14 +192,14 @@ export const enWindow = {
   preview: {
     label: "Preview",
     emptyTitle: "The preview will appear here",
-    emptyText: "Add a video and it will play with your settings.",
+    emptyText: "Add a video to see it with your settings.",
     photosTitle: "Only photos in the list",
-    photosText: "The preview shows videos; there is nothing to play for a photo.",
-    failedTitle: "The preview failed",
+    photosText: "Only videos can be previewed.",
+    failedTitle: "Preview failed",
     prepareFailed: "Could not prepare the preview.",
     buildFailed: "Could not build the preview.",
     another: "Another variant",
-    firstOfMany: "This is the first video. The rest will be made with the same settings.",
+    firstOfMany: "This is the first video. The others get the same settings.",
     bannerNotShown: (reason: string): string => `The banner is not shown: ${reason}`,
     play: "Play",
     pause: "Pause",

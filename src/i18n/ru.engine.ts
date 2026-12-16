@@ -41,6 +41,11 @@ export const ruEngine: typeof enEngine = {
     pauseMissing: "Не задано, ставить ли видео на паузу под баннером.",
   },
 
+  cover: {
+    cannotUse: (name, reason) => `${name} нельзя поставить первым кадром. ${reason}.`,
+    notAPicture: (name) => `Для первого кадра нужно фото, а ${name} — это видео.`,
+  },
+
   framePack: {
     noCredits: (dir) => `Для режима «В рамке» нужен набор фонов с файлом CREDITS.json, а в папке ${dir} его нет.`,
     badCredits: (dir) =>

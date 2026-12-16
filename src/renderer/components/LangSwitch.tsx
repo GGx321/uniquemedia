@@ -1,8 +1,7 @@
 import { useId } from "react";
-import { m, type Lang } from "../../i18n";
+import { LANGS, m, type Lang } from "../../i18n";
 import { Segmented } from "./AdvancedPanel";
 
-const LANG_CODES = ["en", "ru"] as const;
 // Each language's own name: the buttons read the same whichever one is on.
 const LANG_LABELS: Record<Lang, string> = { en: "EN", ru: "RU" };
 
@@ -13,7 +12,7 @@ export function LangSwitch({ value, onChange }: { value: Lang; onChange: (lang: 
   return (
     <div className="lang-switch">
       <span id={labelId} className="sr-only">{m().language.label}</span>
-      <Segmented className="seg-lang" labelId={labelId} modes={LANG_CODES} labels={LANG_LABELS} value={value} onChange={onChange} />
+      <Segmented className="seg-lang" labelId={labelId} modes={LANGS} labels={LANG_LABELS} value={value} onChange={onChange} />
     </div>
   );
 }
