@@ -55,6 +55,8 @@ on:
       - "src/node/ffmpegProgress.ts"
       - "src/node/movSignature.ts"
       - "nativeGlobals.ts"
+      - "tsconfig.json"
+      - ".bun-version"
       - "electron.studio.vite.config.ts"
       - "electron-builder.studio.yml"
       - "bun.lock"

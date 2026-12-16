@@ -68,53 +68,68 @@ jobs:
             release/*.exe
           # An installer that is missing must stop the release, not pass silently.
           if-no-files-found: error
-  # Only when BOTH systems built and passed the check: a release with one
-  # installer is worse than none. It does not `need` the builds: that would wait
-  # for every mac queue, so it polls for Windows and the first mac instead.
-  # The only job that can write. A manual run does everything but publish.
-  release:
+  # Waits for Windows and the first mac. It does not `need` the builds: that
+  # would wait for every mac queue. Apart from the release, because it waits for
+  # hours and runs the repo's code, and so gets a token that can only read.
+  pick:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:
-      contents: write
-      # To start landing-downloads.yml and to cancel what is left of this run.
-      actions: write
+      contents: read
+      actions: read
+    outputs:
+      windows: ${{ steps.pick.outputs.windows }}
+      mac: ${{ steps.pick.outputs.mac }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - name: Wait for Windows and the first mac
-        id: pick
+          no-cache: true
+      - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/pickInstallers.ts
+  # Only when BOTH systems built and passed the check: a release with one
+  # installer is worse than none. The only job that can write. A manual run, on
+  # a tag too, does everything but publish.
+  release:
+    needs: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # To start landing-downloads.yml and to cancel what is left of this run.
+      actions: write
+    steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ steps.pick.outputs.windows }}
+          name: ${{ needs.pick.outputs.windows }}
           path: release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ steps.pick.outputs.mac }}
+          name: ${{ needs.pick.outputs.mac }}
           path: release
       - name: List what is attached
         run: ls -l release
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push'
         with:
           files: |
             release/*.dmg
             release/*.exe
-      # Started by hand: the run itself ends cancelled below, or much later, so
-      # its end cannot be the signal.
+      # Started by hand: the end of this run cannot be the signal, it ends
+      # cancelled below.
       - name: Put the installers on the site
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run landing-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$GITHUB_REF_NAME"
-      # Last: frees the mac queues. The run then shows as cancelled although the
-      # release is out.
-      - name: Drop the mac builds still waiting
+      # Last. The run then shows as cancelled although the release is out.
+      - name: Drop the mac build that still waits
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+        run: |
+          waiting="$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs \
+            --jq '[.jobs[] | select((.name | startswith("build ")) and .status != "completed")] | length')"
+          if [ "$waiting" != 0 ]; then gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"; fi
