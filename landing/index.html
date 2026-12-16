@@ -3,280 +3,680 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>uniquemedia — уникализатор видео для Instagram</title>
+    <title>uniquemedia — уникальные копии роликов и фото для Instagram</title>
     <meta
       name="description"
-      content="Десктоп-приложение: из одного видео делает N уникальных копий для Instagram. Гарантированная уникальность по PDQ, подделка метаданных iPhone, локально и бесплатно."
+      content="Приложение для macOS и Windows: добавляешь пачку роликов и фото, каждый выходит отдельной копией с другой картинкой, звуком, скоростью и метаданными. Баннер, рамка, живое превью. Всё на твоём компьютере, бесплатно."
     />
+    <meta name="theme-color" content="#07070b" />
+    <link rel="canonical" href="https://uniquemedia.asmlk.dev/" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="uniquemedia" />
+    <meta property="og:url" content="https://uniquemedia.asmlk.dev/" />
+    <meta property="og:title" content="uniquemedia — уникальные копии роликов и фото. Пачкой" />
+    <meta
+      property="og:description"
+      content="Каждый файл выходит отдельной копией. Баннер, рамка, живое превью, смена метаданных. Локально и бесплатно, для macOS и Windows."
+    />
+    <meta property="og:image" content="https://uniquemedia.asmlk.dev/assets/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Окно uniquemedia: список файлов, настройки баннера и превью ролика с таймлайном" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="fonts/geologica-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      /* Fonts: SIL Open Font License 1.1, see fonts/LICENSE.txt */
+      @font-face { font-family: "Geologica"; font-style: normal; font-weight: 100 900; font-display: swap;
+        src: url("fonts/geologica-cyrillic-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: "Geologica"; font-style: normal; font-weight: 100 900; font-display: swap;
+        src: url("fonts/geologica-latin-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+      @font-face { font-family: "Onest"; font-style: normal; font-weight: 100 900; font-display: swap;
+        src: url("fonts/onest-cyrillic-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: "Onest"; font-style: normal; font-weight: 100 900; font-display: swap;
+        src: url("fonts/onest-latin-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+      @font-face { font-family: "Martian Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+        src: url("fonts/martian-mono-cyrillic-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: "Martian Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+        src: url("fonts/martian-mono-latin-wght-normal.woff2") format("woff2-variations");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+
       :root {
-        --bg: #0d0d12;
-        --panel: #16161e;
-        --panel-2: #1c1c26;
-        --border: #2a2a36;
-        --text: #e9e9f0;
-        --muted: #9595a6;
-        --faint: #6a6a7a;
-        --brand: #7c6cff;
-        --brand-2: #a78bff;
+        /* the app's own palette (src/renderer/theme.css) */
+        --bg: #07070b;
+        --bg-elev: #0c0c12;
+        --panel: #13131c;
+        --panel-2: #181824;
+        --border: #262633;
+        --border-soft: #1c1c27;
+        --text: #ecedf5;
+        --muted: #a3a4b8;   /* 8.0:1 on --bg */
+        --caption: #8c8da3; /* 6.0:1 on --bg, 5.4:1 on --panel */
         --accent: #7c6cff;
-        --accent-2: #a78bff;
-        --accent-deep: #5a45e0;
-        --ok: #58d3a0;
-        --grad: linear-gradient(120deg, var(--accent-2), var(--ok));
-        /* text on accent fills */
-        --on-accent: #fff;
-        /* small captions: 5.3:1 on --panel, 5.7:1 on --bg */
-        --caption: #8a8a9c;
-        --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        /* header (86px) */
-        --above-hero: 86px;
+        --accent-2: #a69bff;
+        --accent-deep: #5a49e0;
+        --ok: #4fe0b0;
+        --warn: #f0b840;
+        --display: "Geologica", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --body: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+        --page: 1200px;
+        --gutter: clamp(20px, 4vw, 40px);
       }
       * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
+      html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
       body {
-        margin: 0;
-        position: relative;
-        background: var(--bg);
-        color: var(--text);
-        font-family: var(--sans);
-        line-height: 1.5;
-        -webkit-font-smoothing: antialiased;
+        margin: 0; background: var(--bg); color: var(--text);
+        font-family: var(--body); font-size: 17px; line-height: 1.55;
+        -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+        overflow-x: clip;
       }
       body::before {
-        content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+        content: ""; position: absolute; inset: 0 0 auto 0; height: 1100px; z-index: -1; pointer-events: none;
         background:
-          radial-gradient(900px 500px at 20% -10%, rgba(124, 108, 255, 0.16), transparent 60%),
-          radial-gradient(700px 500px at 90% 0%, rgba(88, 211, 160, 0.08), transparent 55%);
+          radial-gradient(900px 560px at 14% -6%, rgba(124, 108, 255, 0.2), transparent 62%),
+          radial-gradient(760px 520px at 96% 2%, rgba(79, 224, 176, 0.06), transparent 58%);
       }
-
-      .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+      img, video { max-width: 100%; height: auto; display: block; }
       a { color: inherit; }
-
-      /* header */
-      header { padding: 26px 0; display: flex; align-items: center; justify-content: space-between; }
-      .brand { display: flex; align-items: center; gap: 11px; }
-      .logo {
-        width: 34px; height: 34px; border-radius: 9px;
-        background: linear-gradient(140deg, var(--brand), #4f3ad6);
-        display: grid; place-items: center;
-        box-shadow: 0 6px 20px rgba(124, 108, 255, 0.35);
-      }
-      .logo svg { width: 20px; height: 20px; }
-      .wordmark { font-weight: 800; letter-spacing: -0.02em; font-size: 18px; }
-      .wordmark span { color: var(--brand-2); }
-      .ver { font-family: var(--mono); font-size: 12px; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-
-
-      /* hero — fills the viewport under the header so the CTA sits centered on screen */
-      .hero {
-        min-height: calc(100vh - var(--above-hero));
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        text-align: center; padding: 0 0 60px;
-      }
-      .badge {
-        display: inline-block; font-family: var(--mono); font-size: 13px;
-        color: var(--accent-2);
-        background: color-mix(in srgb, var(--accent) 10%, transparent);
-        border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-        border-radius: 999px;
-        padding: 7px 15px; margin-bottom: 28px;
-      }
-      h1 { font-size: clamp(42px, 8vw, 84px); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 22px; }
-      h1 .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-      .lead { font-size: clamp(17px, 2.6vw, 22px); color: var(--muted); max-width: 680px; margin: 0 auto 40px; }
-
-      .downloads { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
-      .btn {
-        display: inline-flex; align-items: center; gap: 12px;
-        padding: 17px 28px; border-radius: 14px; text-decoration: none;
-        font-weight: 600; font-size: 16px; border: 1px solid var(--border);
-        background: var(--panel-2); color: var(--text); transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
-      }
-      .btn:hover { transform: translateY(-2px); border-color: var(--accent); }
-      .btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
-      .btn .os { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
-      .btn .os small { font-size: 11px; color: var(--muted); font-weight: 500; }
-      .btn svg { width: 22px; height: 22px; }
-      .btn.primary {
-        background: linear-gradient(135deg, var(--accent), var(--accent-deep));
-        border-color: transparent; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 35%, transparent);
-      }
-      .btn.primary .os small { color: color-mix(in srgb, var(--on-accent) 75%, transparent); }
-      .btn.disabled { opacity: 0.45; cursor: default; box-shadow: none; }
-      .btn.disabled:hover { transform: none; border-color: var(--border); }
-      .sub-links { margin-top: 18px; font-size: 13px; color: var(--faint); }
-      .sub-links a { color: var(--muted); text-decoration: none; border-bottom: 1px dashed var(--border); }
-      .sub-links a:hover { color: var(--accent-2); }
-
-      /* sections */
-      section { padding: 44px 0; }
-      .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
-      h2 { font-size: clamp(24px, 4vw, 32px); letter-spacing: -0.02em; margin: 0 0 26px; }
-
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-      .card { background: var(--panel); border: 1px solid var(--border); border-radius: 15px; padding: 20px; }
-      .card .ic { width: 34px; height: 34px; border-radius: 9px; background: var(--panel-2); display: grid; place-items: center; margin-bottom: 13px; color: var(--accent-2); font-size: 18px; }
-      .card h3 { margin: 0 0 7px; font-size: 16px; }
-      .card p { margin: 0; color: var(--muted); font-size: 14px; }
-
-      .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; counter-reset: step; }
-      .step { background: var(--panel); border: 1px solid var(--border); border-radius: 15px; padding: 20px; position: relative; }
-      .step::before {
-        counter-increment: step; content: counter(step);
-        font-family: var(--mono); font-weight: 700; font-size: 13px;
-        width: 26px; height: 26px; border-radius: 8px;
-        background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-2);
-        display: grid; place-items: center; margin-bottom: 12px;
-      }
-      .step h3 { margin: 0 0 6px; font-size: 15px; }
-      .step p { margin: 0; color: var(--muted); font-size: 14px; }
-
-      .note { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 12px; padding: 16px 18px; color: var(--muted); font-size: 14px; }
-      .note + .note { margin-top: 12px; }
-      .note b { color: var(--text); }
-      .note[hidden] { display: none; }
-
-      footer { padding: 36px 0 50px; border-top: 1px solid var(--border); margin-top: 30px; color: var(--faint); font-size: 13px; text-align: center; }
-      footer a { color: var(--muted); }
+      :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 6px; }
+      .wrap { max-width: calc(var(--page) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .skip { position: absolute; left: 12px; top: -60px; background: var(--accent); color: #fff; padding: 10px 14px; border-radius: 10px; text-decoration: none; z-index: 10; }
+      .skip:focus { top: 12px; }
       .mono { font-family: var(--mono); }
+      b, strong { font-weight: 600; color: var(--text); }
 
+      /* ── header ── */
+      .top { display: flex; align-items: center; gap: 18px; padding: 22px 0; }
+      .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+      .logo { width: 32px; height: 32px; flex: none; filter: drop-shadow(0 0 10px rgba(124, 108, 255, 0.45)); }
+      .wordmark { font-family: var(--display); font-weight: 600; font-size: 19px; letter-spacing: -0.02em; }
+      .wordmark b { color: var(--accent-2); font-weight: 600; }
+      .top nav { margin-left: auto; display: flex; gap: 4px; }
+      .top nav a { font-size: 14.5px; color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 9px; }
+      .top nav a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+      .ver { font-family: var(--mono); font-size: 11.5px; color: var(--caption); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
+      .ver[hidden] { display: none; }
+
+      /* ── hero ── */
+      .hero { padding: clamp(28px, 5vw, 64px) 0 0; }
+      .hero-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); align-items: end; }
+      .kicker { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); margin: 0 0 20px; }
+      h1, h2, h3 { font-family: var(--display); margin: 0; }
+      h1 { font-weight: 650; font-size: clamp(38px, 6.1vw, 78px); line-height: 1; letter-spacing: -0.04em; text-wrap: balance; }
+      h1 em { font-style: normal; color: var(--accent-2); }
+      .lead { color: var(--muted); font-size: clamp(16.5px, 1.5vw, 19px); margin: 0 0 26px; max-width: 34em; }
+      .downloads { display: flex; gap: 12px; flex-wrap: wrap; }
+      .btn {
+        display: inline-flex; align-items: center; gap: 12px; min-height: 60px;
+        padding: 12px 22px 12px 18px; border-radius: 14px; text-decoration: none;
+        font-weight: 600; font-size: 15.5px; border: 1px solid var(--border);
+        background: var(--panel-2); color: var(--text);
+        transition: transform 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+      }
+      .btn svg { width: 22px; height: 22px; flex: none; }
+      .btn .os { display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
+      .btn .os b { font-weight: 600; color: inherit; }
+      .btn .os small { font-family: var(--mono); font-size: 10.5px; color: var(--muted); font-weight: 400; margin-top: 3px; }
+      .btn:hover { transform: translateY(-2px); border-color: var(--accent); }
+      .btn.primary {
+        background: linear-gradient(100deg, #8e80ff, var(--accent-deep)); border-color: transparent; color: #fff;
+        box-shadow: 0 10px 34px rgba(124, 108, 255, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
+      .btn.primary .os small { color: rgba(255, 255, 255, 0.86); }
+      .btn.disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+      .btn.disabled:hover { transform: none; border-color: var(--border); }
+      .btn.primary.disabled:hover { border-color: transparent; }
+      .dl-note { margin: 14px 0 0; font-size: 14px; color: var(--caption); }
+      .dl-error { margin: 12px 0 0; font-size: 14px; color: var(--warn); }
+      .dl-error[hidden] { display: none; }
+
+      .shot { margin: clamp(34px, 5vw, 60px) 0 0; }
+      .window {
+        border-radius: 16px; overflow: hidden; border: 1px solid #2c2c3d; background: var(--bg);
+        box-shadow: 0 0 0 1px rgba(124, 108, 255, 0.08), 0 40px 120px -30px rgba(90, 73, 224, 0.5), 0 24px 60px -20px rgba(0, 0, 0, 0.9);
+      }
+      .window img { width: 100%; }
+      figcaption { font-size: 13.5px; color: var(--caption); margin-top: 14px; }
+
+      /* ── facts under the hero ── */
+      .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: clamp(36px, 5vw, 56px) 0 0; padding: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+      .facts div { padding: 20px 20px 20px 0; }
+      .facts div + div { padding-left: 20px; border-left: 1px solid var(--border); }
+      .facts dt { font-family: var(--display); font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+      .facts dd { margin: 3px 0 0; font-size: 14.5px; color: var(--muted); }
+
+      /* ── sections ── */
+      section { padding: clamp(64px, 9vw, 124px) 0 0; }
+      .lane { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--caption); margin: 0 0 18px; }
+      .lane::before { content: ""; width: 34px; height: 10px; border-radius: 3px; background: rgba(124, 108, 255, 0.28); border: 1px solid var(--accent); }
+      .lane.ok::before { background: rgba(79, 224, 176, 0.18); border-color: var(--ok); }
+      .lane.warn::before { background: rgba(240, 184, 64, 0.16); border-color: var(--warn); }
+      h2 { font-weight: 620; font-size: clamp(28px, 3.7vw, 46px); line-height: 1.06; letter-spacing: -0.03em; text-wrap: balance; }
+      h3 { font-weight: 600; font-size: 19px; letter-spacing: -0.01em; }
+      .sec-head { max-width: 760px; margin-bottom: clamp(28px, 4vw, 48px); }
+      .sec-head p { color: var(--muted); margin: 18px 0 0; max-width: 40em; }
+      .prose p { color: var(--muted); margin: 0 0 16px; max-width: 36em; }
+      .prose p:last-child { margin-bottom: 0; }
+      .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+      .split.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+      .split .sec-head { margin-bottom: 22px; }
+      .ui { border-radius: 14px; border: 1px solid var(--border); overflow: hidden; background: var(--bg); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9); }
+      /* a crop of the window: it runs on past the right and bottom edges */
+      .ui.cut img { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent), linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent), linear-gradient(to bottom, #000 82%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+      .ui.cut { border-right-color: transparent; border-bottom-color: transparent; box-shadow: none; }
+      .ticks { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 14px; }
+      .ticks li { position: relative; padding-left: 26px; color: var(--muted); max-width: 36em; }
+      .ticks li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 12px; height: 2px; background: var(--accent); border-radius: 2px; }
+      code, .file { font-family: var(--mono); font-size: 0.82em; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+      /* ── the demo: a real output file with its timeline ── */
+      .demo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+      .player { position: relative; border-radius: 22px; overflow: hidden; border: 1px solid #2c2c3d; background: #000; aspect-ratio: 9 / 16; box-shadow: 0 30px 90px -30px rgba(90, 73, 224, 0.55); }
+      .player video { width: 100%; height: 100%; object-fit: cover; }
+      .play {
+        position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px;
+        font: 500 12px var(--mono); color: #fff; background: rgba(7, 7, 11, 0.72); border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 999px; padding: 8px 13px 8px 11px; cursor: pointer; backdrop-filter: blur(8px);
+      }
+      .play svg { width: 11px; height: 11px; }
+      .play:hover { background: rgba(7, 7, 11, 0.9); }
+      .steps { list-style: none; margin: 0; padding: 0; display: grid; }
+      .step {
+        display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 14px; width: 100%; text-align: left;
+        font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--border);
+        padding: 18px 14px 18px 0; cursor: pointer; position: relative;
+      }
+      .steps li:last-child .step { border-bottom: 1px solid var(--border); }
+      .step time { font-family: var(--mono); font-size: 13px; color: var(--caption); padding-top: 4px; padding-left: 14px; }
+      .step h3 { transition: color 0.2s; }
+      .step p { grid-column: 2; margin: 2px 0 0; color: var(--muted); font-size: 15.5px; max-width: 38em; }
+      .step::before { content: ""; position: absolute; left: 0; top: -1px; bottom: 0; width: 2px; background: transparent; }
+      .step:hover h3 { color: var(--accent-2); }
+      .step.on::before { background: var(--accent); }
+      .step.on time, .step.on h3 { color: var(--accent-2); }
+
+      .tl { grid-column: 1 / -1; margin-top: 6px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 14px; padding: 12px 18px 16px; }
+      .tl-grid { display: grid; grid-template-columns: 62px minmax(0, 1fr); row-gap: 6px; align-items: center; position: relative; }
+      .tl-name { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--caption); text-transform: uppercase; }
+      .tl-ruler { grid-column: 2; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--caption); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 4px; }
+      .tl-track { position: relative; height: 18px; background: rgba(255, 255, 255, 0.025); border-radius: 4px; }
+      .clip { position: absolute; top: 0; bottom: 0; border-radius: 4px; border: 1px solid var(--accent); background: rgba(124, 108, 255, 0.26); }
+      .clip.bg { border-color: rgba(79, 224, 176, 0.7); background: rgba(79, 224, 176, 0.16); }
+      .clip.hidden { border-style: dashed; border-color: rgba(124, 108, 255, 0.5); background: rgba(124, 108, 255, 0.07); }
+      .clip.held { background: repeating-linear-gradient(135deg, rgba(124, 108, 255, 0.34) 0 5px, rgba(124, 108, 255, 0.1) 5px 10px); }
+      .clip.banner { border-color: #c9c2ff; background: rgba(166, 155, 255, 0.4); }
+      .tl-head { position: absolute; top: 0; bottom: 0; left: 62px; right: 0; pointer-events: none; }
+      .tl-head i { position: absolute; top: 14px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; left: calc(var(--p, 0.5) * 100%); border-radius: 2px; }
+      .tl-head i::before { content: ""; position: absolute; top: -5px; left: -4px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; }
+      .tl-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--caption); }
+      .tl-key li { display: inline-flex; align-items: center; gap: 8px; }
+      .tl-key .clip { position: static; width: 26px; height: 10px; display: inline-block; }
+      .demo-foot { display: grid; grid-template-columns: minmax(0, 335px) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; margin-top: clamp(36px, 5vw, 64px); }
+
+      /* ── uniqueness ── */
+      .measure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); }
+      .changes { margin: 0; padding: 0; }
+      .changes div { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; padding: 13px 0; border-top: 1px solid var(--border); }
+      .changes div:last-child { border-bottom: 1px solid var(--border); }
+      .changes dt { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-2); padding-top: 4px; }
+      .changes dd { margin: 0; color: var(--muted); font-size: 15.5px; }
+      .small { font-size: 14px; color: var(--caption); margin: 14px 0 0; }
+      .loop { list-style: none; counter-reset: n; margin: 0; padding: 0; display: grid; gap: 18px; }
+      .loop li { counter-increment: n; position: relative; padding-left: 50px; color: var(--muted); }
+      .loop li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font: 600 13px var(--mono); color: var(--ok); background: rgba(79, 224, 176, 0.1); border: 1px solid rgba(79, 224, 176, 0.4); }
+      .badges { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 24px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 15px; }
+      .badges li { display: flex; align-items: baseline; gap: 10px; }
+      .badge { font-family: var(--mono); font-size: 11.5px; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+      .badge.ok { color: var(--ok); background: rgba(79, 224, 176, 0.1); border: 1px solid rgba(79, 224, 176, 0.4); }
+      .badge.warn { color: var(--warn); background: rgba(240, 184, 64, 0.1); border: 1px solid rgba(240, 184, 64, 0.4); }
+      .honest { margin-top: clamp(32px, 4vw, 52px); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: 14px; background: var(--panel); padding: clamp(20px, 3vw, 30px) clamp(20px, 3vw, 34px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px clamp(24px, 4vw, 56px); }
+      .honest h3 { margin-bottom: 8px; }
+      .honest p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+      /* ── metadata modes ── */
+      .modes { margin: 22px 0 0; padding: 0; display: grid; gap: 0; }
+      .modes div { padding: 14px 0; border-top: 1px solid var(--border); }
+      .modes div:last-child { border-bottom: 1px solid var(--border); }
+      .modes dt { font-family: var(--display); font-weight: 600; font-size: 17px; }
+      .modes dd { margin: 4px 0 0; color: var(--muted); font-size: 15.5px; max-width: 36em; }
+
+      /* ── the rest ── */
+      .rest { display: grid; grid-template-columns: minmax(0, 335px) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: start; }
+      .rest dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(24px, 4vw, 48px); }
+      .rest dl div { padding: 18px 0; border-top: 1px solid var(--border); }
+      .rest dt { font-family: var(--display); font-weight: 600; font-size: 18px; }
+      .rest dd { margin: 6px 0 0; color: var(--muted); font-size: 15.5px; }
+
+      /* ── download ── */
+      .get { margin-top: clamp(64px, 9vw, 124px); padding: clamp(28px, 5vw, 60px); border-radius: 24px; border: 1px solid var(--border);
+        background: radial-gradient(700px 380px at 0% 0%, rgba(124, 108, 255, 0.2), transparent 65%), var(--panel); }
+      .get-head { display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: end; justify-content: space-between; margin-bottom: clamp(28px, 4vw, 44px); }
+      .get-head p { color: var(--muted); margin: 14px 0 0; max-width: 32em; }
+      .first { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); border-top: 1px solid var(--border); padding-top: clamp(24px, 3vw, 36px); }
+      .first h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+      .first h3 svg { width: 20px; height: 20px; color: var(--accent-2); }
+      .first p { color: var(--muted); font-size: 15.5px; margin: 0 0 12px; }
+      .first ol { margin: 0; padding-left: 22px; color: var(--muted); font-size: 15.5px; display: grid; gap: 8px; }
+      .first ol li::marker { font-family: var(--mono); font-size: 13px; color: var(--accent-2); }
+      .first .small { margin-top: 12px; }
+
+      footer { margin-top: clamp(48px, 7vw, 90px); border-top: 1px solid var(--border); padding: 28px 0 48px; color: var(--caption); font-size: 13.5px; }
+      .foot { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+      .foot p { margin: 0; max-width: 46em; }
+      .foot .brand { margin-right: auto; }
+
+      /* ── page load: one staggered rise of the hero ── */
+      @media (prefers-reduced-motion: no-preference) {
+        .rise { opacity: 0; transform: translateY(14px); animation: rise 0.7s var(--ease) forwards; }
+        .rise.d1 { animation-delay: 0.08s; } .rise.d2 { animation-delay: 0.16s; } .rise.d3 { animation-delay: 0.26s; }
+        @keyframes rise { to { opacity: 1; transform: none; } }
+      }
       @media (prefers-reduced-motion: reduce) {
         html { scroll-behavior: auto; }
-        .btn { transition: none; }
+        .btn, .step h3 { transition: none; }
+      }
+
+      /* ── tablet ── */
+      @media (max-width: 900px) {
+        .hero-head { grid-template-columns: 1fr; align-items: start; gap: 22px; }
+        .split, .split.flip, .measure, .rest { grid-template-columns: 1fr; }
+        .split.flip > :first-child { order: 2; }
+        .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .facts div:nth-child(3) { padding-left: 0; border-left: 0; }
+        .facts div:nth-child(n + 3) { border-top: 1px solid var(--border); }
+        .rest > .ui { max-width: 335px; }
+        .demo { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); }
+        .top nav a:not(.keep) { display: none; }
+      }
+      /* ── phone ── */
+      .phone-only { display: none; }
+      @media (max-width: 640px) {
+        .wide-only { display: none; }
+        .phone-only { display: inline; }
+        body { font-size: 16px; }
+        .top { padding: 16px 0; }
+        .downloads .btn { flex: 1 1 100%; }
+        .demo { grid-template-columns: 1fr; }
+        .player { max-width: 270px; margin: 0 auto; width: 100%; }
+        .tl { order: 2; padding: 10px 12px 14px; }
+        .steps { order: 3; }
+        .tl-grid { grid-template-columns: 52px minmax(0, 1fr); }
+        .tl-head { left: 52px; }
+        .step { grid-template-columns: 50px minmax(0, 1fr); padding-right: 0; }
+        .demo-foot, .honest, .first { grid-template-columns: 1fr; }
+        .demo-foot .ui { max-width: 335px; }
+        .rest dl { grid-template-columns: 1fr; }
+        .changes div { grid-template-columns: 96px minmax(0, 1fr); }
+        .facts div { padding: 16px 12px 16px 0; }
+        .facts div + div { padding-left: 14px; }
+        .facts div:nth-child(3) { padding-left: 0; }
+        .top nav { display: none; }
+        .top .ver { margin-left: auto; }
+        /* window crops stay legible: shown larger, from their left edge */
+        .ui.pan img, .ui.cut img { width: 165%; max-width: none; }
+        .ui.pan { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); border-right-color: transparent; }
+        .get { border-radius: 18px; margin-left: calc(var(--gutter) * -0.5); margin-right: calc(var(--gutter) * -0.5); }
       }
     </style>
   </head>
   <body>
+    <a class="skip" href="#main">К содержанию</a>
     <div class="wrap">
-      <header>
-        <div class="brand">
-          <span class="logo">
-            <svg viewBox="0 0 32 32" fill="none">
-              <rect x="6.5" y="6.5" width="19" height="19" rx="6" stroke="#fff" stroke-width="1.7" opacity="0.95" />
-              <circle cx="16" cy="16" r="4.6" stroke="#fff" stroke-width="1.7" />
-              <circle cx="16" cy="16" r="1.7" fill="#fff" />
-            </svg>
-          </span>
-          <span class="wordmark">unique<span>media</span></span>
-        </div>
-        <span class="ver mono version-badge" id="header-version" hidden></span>
+      <header class="top">
+        <a class="brand" href="#top" aria-label="uniquemedia, в начало страницы">
+          <svg class="logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="lm" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#a69bff" /><stop offset="1" stop-color="#5a49e0" />
+              </linearGradient>
+            </defs>
+            <rect x="5.5" y="5.5" width="21" height="21" rx="6" stroke="#7c6cff" stroke-width="1.6" opacity="0.22" transform="rotate(-12 16 16) scale(0.92)" transform-origin="16 16" />
+            <rect x="5.5" y="5.5" width="21" height="21" rx="6" stroke="#7c6cff" stroke-width="1.6" opacity="0.45" transform="rotate(-6 16 16)" />
+            <rect x="5.5" y="5.5" width="21" height="21" rx="6" stroke="url(#lm)" stroke-width="1.6" />
+            <circle cx="16" cy="16" r="5" stroke="url(#lm)" stroke-width="1.6" />
+            <circle cx="16" cy="16" r="1.8" fill="#a69bff" />
+          </svg>
+          <span class="wordmark">unique<b>media</b></span>
+        </a>
+        <nav aria-label="Разделы">
+          <a href="#effects">Баннер и рамка</a>
+          <a href="#check">Проверка</a>
+          <a href="#meta">Метаданные</a>
+          <a class="keep" href="#download">Первый запуск</a>
+        </nav>
+        <span class="ver version-badge" id="header-version" hidden></span>
       </header>
 
-      <main>
-        <div class="hero">
-          <span class="badge">Десктоп · macOS &amp; Windows · бесплатно</span>
-          <h1>Один ролик →<br /><span class="grad">десятки уникальных копий</span></h1>
-          <p class="lead">
-            uniquemedia делает из одного видео N по-настоящему уникальных копий для Instagram —
-            с гарантированной непохожестью на оригинал и реалистичными метаданными «снято на iPhone».
-          </p>
-
-          <div class="downloads">
-            <a class="btn disabled" id="mac" aria-disabled="true">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7c1.2 0 2-1.1 2.7-2.1.8-1.2 1.2-2.4 1.2-2.4s-2.3-.9-2.3-3.6zM14.3 5.7c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.8 1 0 2-.6 2.6-1.3z"/></svg>
-              <span class="os"><b>Скачать для Mac</b><small>.dmg · Apple Silicon</small></span>
-            </a>
-            <a class="btn disabled" id="win" aria-disabled="true">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.3 21 3v8.5h-9.5V4.3zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
-              <span class="os"><b>Скачать для Windows</b><small>.exe · установщик</small></span>
-            </a>
+      <main id="main">
+        <div class="hero" id="top">
+          <div class="hero-head">
+            <div class="rise">
+              <p class="kicker">Для Reels и постов · macOS и Windows</p>
+              <h1>Уникальные копии роликов и&nbsp;фото. <em>Пачкой.</em></h1>
+            </div>
+            <div class="rise d1">
+              <p class="lead">
+                Добавь сразу все файлы. Каждый выйдет отдельной копией, которая отличается от исходника картинкой,
+                звуком, скоростью и метаданными. Сверху можно положить баннер, а видео поставить в рамку.
+              </p>
+              <div class="downloads">
+                <a class="btn disabled" id="mac" aria-disabled="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7c1.2 0 2-1.1 2.7-2.1.8-1.2 1.2-2.4 1.2-2.4s-2.3-.9-2.3-3.6zM14.3 5.7c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.8 1 0 2-.6 2.6-1.3z"/></svg>
+                  <span class="os"><b>Скачать для Mac</b><small>.dmg · Apple Silicon</small></span>
+                </a>
+                <a class="btn disabled" id="win" aria-disabled="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.3 21 3v8.5h-9.5V4.3zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
+                  <span class="os"><b>Скачать для Windows</b><small>.exe · установщик</small></span>
+                </a>
+              </div>
+              <p class="dl-error" id="download-error" role="status" hidden>Не удалось получить ссылку на скачивание — обнови страницу.</p>
+              <p class="dl-note">Бесплатно. Всё считается на твоём компьютере, файлы никуда не загружаются.</p>
+            </div>
           </div>
-          <div class="sub-links" id="download-error" role="status" hidden>Не удалось получить ссылку на скачивание — обновите страницу</div>
+
+          <figure class="shot rise d3">
+            <div class="window">
+              <picture>
+                <source media="(max-width: 640px)" srcset="assets/window-phone.webp" width="1100" height="967" />
+                <img
+                  src="assets/window-2000.webp"
+                  srcset="assets/window-1200.webp 1200w, assets/window-2000.webp 2000w"
+                  sizes="(max-width: 1280px) 94vw, 1200px"
+                  width="2000" height="1371" fetchpriority="high" decoding="async"
+                  alt="Окно uniquemedia. Слева список из пяти файлов и настройки баннера: появится через 4 секунды, пауза видео включена, предупреждение, что баннер не поместится в один файл. Справа превью ролика в рамке с баннером «Скидка» и таймлайн с дорожками «Фон», «Видео» и «Баннер»."
+                />
+              </picture>
+            </div>
+            <figcaption>Окно приложения<span class="wide-only">: файлы и настройки слева, превью того, что получится, справа</span><span class="phone-only">: превью того, что получится</span>.</figcaption>
+          </figure>
+
+          <dl class="facts">
+            <div><dt>Локально</dt><dd>Ничего не загружается в интернет</dd></div>
+            <div><dt>Бесплатно</dt><dd>Без регистрации</dd></div>
+            <div><dt>macOS и Windows</dt><dd>Mac — только Apple Silicon</dd></div>
+            <div><dt>Русский и English</dt><dd>Интерфейс на двух языках</dd></div>
+          </dl>
         </div>
 
-        <section>
-          <div class="eyebrow">Возможности</div>
-          <h2>Что умеет</h2>
-          <div class="grid">
-            <div class="card">
-              <div class="ic">∞</div>
-              <h3>1 видео → N копий</h3>
-              <p>Загрузил один ролик, указал количество — получил пачку разных копий за один проход.</p>
+        <section id="effects" aria-labelledby="h-effects">
+          <div class="sec-head">
+            <p class="lane">Баннер · В рамке</p>
+            <h2 id="h-effects">Баннер и рамка — сразу в каждом ролике</h2>
+            <p>Ниже готовый файл из приложения. Под ним дорожки: что в какую секунду на экране.</p>
+          </div>
+
+          <div class="demo" id="demo">
+            <div class="player">
+              <video id="demo-video" muted loop playsinline preload="none" poster="assets/result-poster.webp" width="432" height="768"
+                aria-label="Пример готового ролика: сначала виден только фон с природой, затем видео плавно появляется в рамке, на четвёртой секунде выезжает баннер «Скидка», и видео под ним замирает на три секунды.">
+                <source src="assets/result.mp4" type="video/mp4" />
+              </video>
+              <button class="play" id="demo-play" type="button" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="demo-icon" d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>
+                <span id="demo-label">Включить</span>
+              </button>
             </div>
-            <div class="card">
-              <div class="ic">✓</div>
-              <h3>Гарантированная уникальность</h3>
-              <p>Каждая копия проверяется перцептивным хэшем PDQ (тем же классом, что у Instagram) и доводится до порога непохожести.</p>
+
+            <ol class="steps">
+              <li>
+                <button class="step" type="button" data-at="0">
+                  <time>0:00</time>
+                  <h3>Виден только фон</h3>
+                  <p>Режим «В рамке» кладёт видео поверх случайного фона с природой. Видео может появиться не сразу: звук идёт с первой секунды, а картинку пока закрывает фон.</p>
+                </button>
+              </li>
+              <li>
+                <button class="step" type="button" data-at="2">
+                  <time>0:02</time>
+                  <h3>Видео плавно проявляется</h3>
+                  <p>Через сколько секунд — задаёшь сам. Ролик от этого длиннее не становится.</p>
+                </button>
+              </li>
+              <li>
+                <button class="step on" type="button" data-at="4">
+                  <time>0:04</time>
+                  <h3>Выезжает баннер, видео замирает</h3>
+                  <p>Баннер — твой промо-ролик на зелёном или синем фоне либо прозрачный <span class="file">.webm</span>. Ставишь секунду, на которой он появится. С паузой картинка и звук под ним останавливаются.</p>
+                </button>
+              </li>
+              <li>
+                <button class="step" type="button" data-at="7">
+                  <time>0:07</time>
+                  <h3>Видео идёт дальше</h3>
+                  <p>С того же места, где остановилось. Без паузы баннер просто проходит поверх.</p>
+                </button>
+              </li>
+            </ol>
+
+            <div class="tl" aria-hidden="true">
+              <div class="tl-grid">
+                <span></span>
+                <div class="tl-ruler"><span>0:00</span><span>0:02</span><span>0:04</span><span>0:06</span><span>0:08</span><span>0:10</span></div>
+                <span class="tl-name">Фон</span>
+                <div class="tl-track"><i class="clip bg" style="left:0;width:20%"></i></div>
+                <span class="tl-name">Видео</span>
+                <div class="tl-track">
+                  <i class="clip hidden" style="left:0;width:20%"></i><i class="clip" style="left:20%;width:20%"></i>
+                  <i class="clip held" style="left:40%;width:30%"></i><i class="clip" style="left:70%;width:30%"></i>
+                </div>
+                <span class="tl-name">Баннер</span>
+                <div class="tl-track"><i class="clip banner" style="left:40%;width:30%"></i></div>
+                <div class="tl-head"><i></i></div>
+              </div>
+              <ul class="tl-key">
+                <li><i class="clip hidden"></i>видео идёт, но скрыто фоном</li>
+                <li><i class="clip held"></i>видео на паузе</li>
+              </ul>
             </div>
-            <div class="card">
-              <div class="ic">🍎</div>
-              <h3>Метаданные iPhone</h3>
-              <p>Каждой копии — свой случайный iPhone (11–17 Pro Max), iOS, дата, таймзона и GPS-город США. Выглядит как реальная съёмка.</p>
+          </div>
+
+          <div class="demo-foot">
+            <div class="ui">
+              <img src="assets/panel-banner.webp" width="670" height="590" loading="lazy" decoding="async"
+                alt="Блок «Баннер» в приложении: файл promo-green.mp4 длиной 3 секунды, поле «Появится через 4 с», громкость баннера 100%, включён переключатель «Пауза видео на время баннера» и предупреждение «Баннер не поместится в 1 файл: он будет пропущен»." />
             </div>
-            <div class="card">
-              <div class="ic">▦</div>
-              <h3>Форматы под площадки</h3>
-              <p>Оригинал, Reels 9:16, Лента 4:5, Квадрат 1:1 — приведение к нужному соотношению.</p>
+            <ul class="ticks">
+              <li><b>Две громкости.</b> У видео своя, у баннера своя.</li>
+              <li><b>Не поместился — узнаешь до запуска.</b> Если ролик короче, чем нужно баннеру, приложение покажет это прямо в списке и пропустит только этот файл. Остальные сделает.</li>
+              <li><b>Один баннер на всю пачку.</b> Настроил один раз — он ляжет на каждый ролик.</li>
+            </ul>
+          </div>
+          <p class="small">Ролик уменьшен для сайта. Баннер «Скидка» придуман для примера, фото — из набора фонов приложения.</p>
+        </section>
+
+        <section aria-labelledby="h-preview">
+          <div class="sec-head">
+            <p class="lane">Превью</p>
+            <h2 id="h-preview">Смотришь результат до запуска</h2>
+            <p>
+              Превью показывает первое видео из списка с текущими настройками: рамку, баннер, паузу, первый кадр,
+              наклон. Под ним таймлайн, как в видеоредакторе. Включи или перемотай — и увидишь, что будет на любой секунде.
+            </p>
+          </div>
+          <div class="ui pan">
+            <img src="assets/timeline.webp" width="2008" height="274" loading="lazy" decoding="async"
+              alt="Таймлайн превью: время 0:05,4 из 0:15,0, дорожки «Фон», «Видео» и «Баннер». На дорожке видео заштрихован участок паузы под баннером." />
+          </div>
+          <p class="small">Зерно и мелкие изменения скорости в превью не показываются — они появляются уже в готовом файле.</p>
+        </section>
+
+        <section aria-labelledby="h-batch">
+          <div class="split">
+            <div>
+              <div class="sec-head">
+                <p class="lane">Очередь</p>
+                <h2 id="h-batch">Много файлов за один запуск</h2>
+              </div>
+              <div class="prose">
+                <p>Перетащи в окно все ролики и фото разом. Из каждого выйдет одна копия. Нужно несколько из одного — поставь число в поле «Копий с каждого».</p>
+              </div>
+              <ul class="ticks">
+                <li><b>Имя файла — случайный ключ</b> вроде <span class="file">fskjweoVCSDOhfwe.mp4</span>. По нему не видно, откуда взят исходник.</li>
+                <li><b>Ничего не перезаписывается.</b> Можно сохранять прямо в папку со своими видео.</li>
+                <li><b>Ошибка в одном файле не останавливает остальные.</b></li>
+              </ul>
             </div>
-            <div class="card">
-              <div class="ic">⚡</div>
-              <h3>Параллельная обработка</h3>
-              <p>Копии считаются одновременно по числу ядер процессора — батч готов в разы быстрее.</p>
-            </div>
-            <div class="card">
-              <div class="ic">🔒</div>
-              <h3>Локально и приватно</h3>
-              <p>Вся обработка на твоём компьютере. Видео никуда не загружается. Бесплатно.</p>
+            <div class="ui cut">
+              <img src="assets/queue.webp" width="1300" height="1240" loading="lazy" decoding="async"
+                alt="Очередь готовых файлов. У каждого имя из случайных букв, строка «из IMG_4121.mp4», зелёная отметка «Уникально» и измеренное отличие, например Δ80." />
             </div>
           </div>
         </section>
 
-        <section>
-          <div class="eyebrow">Как это работает</div>
-          <h2>Четыре шага</h2>
-          <div class="steps">
-            <div class="step">
-              <h3>Перетащи видео</h3>
-              <p>Брось ролик в окно или выбери файл. Приложение покажет размеры и длительность.</p>
+        <section id="check" aria-labelledby="h-check">
+          <div class="sec-head">
+            <p class="lane ok">Проверка</p>
+            <h2 id="h-check">Отличие измеряется, а не обещается</h2>
+            <p>Каждой копии достаётся свой случайный набор небольших изменений. Потом приложение проверяет, насколько копия на самом деле ушла от исходника.</p>
+          </div>
+          <div class="measure">
+            <div>
+              <dl class="changes">
+                <div><dt>Цвет</dt><dd>Контраст до +6%, насыщенность до +8%. Яркость и оттенок не трогаются.</dd></div>
+                <div><dt>Кадр</dt><dd>Увеличение на 5–8% с обрезкой краёв, поворот до ±0,05°. Зеркало — только если включишь: оно переворачивает текст.</dd></div>
+                <div><dt>Зерно</dt><dd>Лёгкое, у каждой копии своё.</dd></div>
+                <div><dt>Скорость</dt><dd>Ролик делится на 3–5 отрезков, каждый идёт на 0,95–1,05×. Голоса не становятся выше или ниже.</dd></div>
+                <div><dt>Звук</dt><dd>Лёгкий эквалайзер, до ±2,5 дБ. Отключается переключателем «Сохранить оригинальный звук».</dd></div>
+              </dl>
+              <p class="small">Цифры — для силы изменений 100%. Её можно поставить от 50 до 150%.</p>
             </div>
-            <div class="step">
-              <h3>Настрой</h3>
-              <p>Укажи число копий и формат. В «Дополнительно» — сила изменений и другие тонкие настройки.</p>
+            <div>
+              <ol class="loop">
+                <li>После рендера считается <b>PDQ</b> — перцептивный хэш. Это отпечаток того, как картинка выглядит, а не байтов файла.</li>
+                <li>Копия сравнивается с исходником и с другими копиями того же файла.</li>
+                <li>Слишком похожа — рендерится заново, с изменениями посильнее. До трёх попыток.</li>
+              </ol>
+              <ul class="badges">
+                <li><span class="badge ok">✓ Уникально</span> порог пройден, рядом — измеренное отличие</li>
+                <li><span class="badge warn">⚠ Слабо</span> порог не взят и с третьей попытки — ты это увидишь</li>
+              </ul>
             </div>
-            <div class="step">
-              <h3>Уникализируй</h3>
-              <p>Нажми кнопку и выбери папку. Копии считаются параллельно с живым прогрессом.</p>
+          </div>
+          <div class="honest">
+            <div>
+              <h3>Чего приложение не обещает</h3>
+              <p>Как Instagram решает, что считать повтором, знает только Instagram. Приложение честно измеряет, насколько копия отличается, но не может сказать, как площадка отнесётся к файлу.</p>
             </div>
-            <div class="step">
-              <h3>Забери результат</h3>
-              <p>Готовые файлы с бейджем «✓ Уникально» — открой или покажи в папке прямо из очереди.</p>
+            <div>
+              <h3>Что остаётся за тобой</h3>
+              <p>Это инструмент для твоего собственного контента. Массовая публикация копий может нарушать правила площадки. Решать, что и как публиковать, — тебе, и отвечать тоже.</p>
             </div>
           </div>
         </section>
 
-        <section>
-          <div class="eyebrow">Под капотом</div>
-          <h2>Почему это работает</h2>
-          <p class="lead" style="margin:0 0 22px; text-align:left; max-width:760px;">
-            Instagram ловит повторы не по байтам файла, а по перцептивному отпечатку видео (PDQ-хэш). uniquemedia
-            случайно меняет цвет, лёгкую геометрию (зум-кроп), зерно, скорость и звук, и <b>измеримо</b> уводит отпечаток
-            каждой копии за порог совпадения — а не «на глаз». Плюс полностью переписывает контейнер и метаданные под
-            реальный iPhone.
-          </p>
-          <div class="note">
-            <b>Первый запуск.</b> Установщики без коммерческой подписи: на macOS — правый клик → «Открыть», на Windows —
-            «Подробнее → Выполнить». Для личного использования всё работает.
-          </div>
-          <div class="note">
-            <b>Ответственность.</b> Приложение трансформирует <b>твой</b> контент. Массовый постинг копий может нарушать
-            правила платформы — риск на стороне пользователя. «Уникальность» измеряется, но не гарантируется против
-            закрытого ML-алгоритма.
+        <section id="meta" aria-labelledby="h-meta">
+          <div class="split flip">
+            <div class="ui cut">
+              <img src="assets/meta.webp" width="1380" height="1065" loading="lazy" decoding="async"
+                alt="Режим «Метаданные»: список из четырёх файлов, выбор «Движок», «iPhone» или «Чисто», кнопка «Сменить метаданные». Справа начало очереди: готовые файлы с отметкой «Готово»." />
+            </div>
+            <div>
+              <div class="sec-head">
+                <p class="lane">Метаданные</p>
+                <h2 id="h-meta">Или поменять только метаданные</h2>
+              </div>
+              <div class="prose">
+                <p>В режиме «Метаданные» картинка и звук остаются как есть. Меняется то, что файл рассказывает о себе.</p>
+              </div>
+              <dl class="modes">
+                <div>
+                  <dt>iPhone</dt>
+                  <dd>Видео получает контейнер QuickTime, подписи Apple и свою дату съёмки у каждой копии. Модель телефона и геометка в видео не пишутся: в ролике, который собран в редакторе на iPhone, их тоже нет. Фото получает ещё модель, место и объектив.</dd>
+                </div>
+                <div><dt>Чисто</dt><dd>Никаких метаданных и подписей.</dd></div>
+                <div><dt>Движок</dt><dd>Данные исходника удалены, остаётся только подпись кодировщика.</dd></div>
+              </dl>
+              <p class="small">Те же три варианта есть и в основном режиме. А уникализацию там можно выключить: картинка и скорость останутся как есть, применятся только выбранные эффекты и метаданные.</p>
+            </div>
           </div>
         </section>
+
+        <section aria-labelledby="h-rest">
+          <div class="sec-head">
+            <p class="lane">Дополнительно</p>
+            <h2 id="h-rest">И ещё несколько настроек</h2>
+          </div>
+          <div class="rest">
+            <div class="ui">
+              <img src="assets/panel-more.webp" width="670" height="1006" loading="lazy" decoding="async"
+                alt="Блок «Дополнительно» в приложении: первый кадр — «Выкл», «Чёрный» или «Фото»; искажение с выбором оси и силой наклона 50% и маленьким превью наклонённого кадра; «Сохранять края кадра»; метаданные — «Движок», «iPhone», «Чисто»; метка CapCut." />
+            </div>
+            <dl>
+              <div><dt>Формат</dt><dd>Как в исходнике, Reels 9:16, лента 4:5 или квадрат 1:1.</dd></div>
+              <div><dt>Первый кадр</dt><dd>Чёрный или твоё фото. Фото у каждой копии чуть разное.</dd></div>
+              <div><dt>Искажение</dt><dd>Заметный наклон картинки: по горизонтали, вертикали или сразу по обеим осям. Сила настраивается, результат видно сразу.</dd></div>
+              <div><dt>Фото</dt><dd>Не только видео. Фото проходят тот же путь: свои изменения, проверка отличия, метаданные.</dd></div>
+              <div><dt>Что на выходе</dt><dd>Видео H.264 со звуком AAC, до 4000 кбит/с и не больше 50 МБ. Разрешение не раздувается.</dd></div>
+              <div><dt>Ограничение</dt><dd>Исходное видео — до 10 минут.</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <div class="get" id="download">
+          <div class="get-head">
+            <div>
+              <p class="lane">Установка</p>
+              <h2>Первый запуск</h2>
+              <p>Установщики не подписаны платным сертификатом, поэтому система один раз переспросит. Это нормально, вот что нажимать.</p>
+              <p>Ставить руками нужно один раз. Когда выйдет новая версия, приложение само о ней скажет, а обновишь ты его кнопкой в окне.</p>
+            </div>
+            <a class="btn primary" href="#top">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+              <span class="os"><b>К кнопкам скачивания</b><small>Mac и Windows</small></span>
+            </a>
+          </div>
+          <div class="first">
+            <div>
+              <h3>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7c1.2 0 2-1.1 2.7-2.1.8-1.2 1.2-2.4 1.2-2.4s-2.3-.9-2.3-3.6zM14.3 5.7c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.8 1 0 2-.6 2.6-1.3z"/></svg>
+                Mac
+              </h3>
+              <ol>
+                <li>Открой скачанный <span class="file">.dmg</span> и перетащи uniquemedia в «Программы».</li>
+                <li>Запусти приложение. macOS покажет предупреждение — закрой его.</li>
+                <li>Открой «Системные настройки» → «Конфиденциальность и безопасность» и прокрути вниз до раздела «Безопасность».</li>
+                <li>Нажми «Все равно открыть» и подтверди паролем.</li>
+              </ol>
+              <p class="small">Кнопка видна примерно час после попытки запуска. Нужно это один раз. Подходит только Mac на Apple Silicon (M1 и новее).</p>
+            </div>
+            <div>
+              <h3>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.3 21 3v8.5h-9.5V4.3zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
+                Windows
+              </h3>
+              <ol>
+                <li>Запусти скачанный <span class="file">.exe</span>.</li>
+                <li>Если появилось синее окно «Система Windows защитила ваш компьютер», нажми «Подробнее».</li>
+                <li>Нажми «Выполнить в любом случае» и пройди установку.</li>
+              </ol>
+              <p class="small">Нужна 64-битная Windows.</p>
+            </div>
+          </div>
+        </div>
       </main>
 
       <footer>
-        <div class="brand" style="justify-content:center; margin-bottom:10px;">
-          <span class="wordmark">unique<span>media</span></span>
+        <div class="foot">
+          <a class="brand" href="#top" aria-label="uniquemedia, в начало страницы">
+            <span class="wordmark">unique<b>media</b></span>
+          </a>
+          <span class="version-badge" id="footer-version" hidden>Текущая версия: <span class="mono" data-version-text></span></span>
         </div>
-        <div>
-          <span class="version-badge" id="footer-version" hidden><span class="mono" data-version-text></span></span>
+        <div class="foot" style="margin-top: 12px">
+          <p>Фото в примерах — из набора фонов приложения, лицензия CC0. Шрифты Geologica, Onest и Martian Mono — SIL Open Font License.</p>
         </div>
       </footer>
     </div>
-
 
     <script>
       (function () {
@@ -333,6 +733,71 @@
             });
         }
         load(1);
+      })();
+
+      // The sample clip and its timeline: the playhead and the highlighted step
+      // follow the video. It starts by itself only when it is on screen and the
+      // visitor has not asked for reduced motion.
+      (function () {
+        var video = document.getElementById("demo-video");
+        var demo = document.getElementById("demo");
+        var button = document.getElementById("demo-play");
+        var label = document.getElementById("demo-label");
+        var icon = document.getElementById("demo-icon");
+        var steps = Array.prototype.slice.call(demo.querySelectorAll(".step"));
+        var LENGTH = 10; // seconds, the clip's own length
+        var PLAY = "M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5Z";
+        var PAUSE = "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z";
+        var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var stoppedByVisitor = false;
+        var frame = 0;
+
+        function paint() {
+          var t = video.currentTime;
+          demo.style.setProperty("--p", Math.min(1, t / (video.duration || LENGTH)).toFixed(4));
+          steps.forEach(function (step, i) {
+            var from = Number(step.dataset.at);
+            var to = i + 1 < steps.length ? Number(steps[i + 1].dataset.at) : Infinity;
+            step.classList.toggle("on", t >= from && t < to);
+          });
+        }
+        function loop() { paint(); frame = requestAnimationFrame(loop); }
+        function state() {
+          var playing = !video.paused;
+          label.textContent = playing ? "Пауза" : "Включить";
+          icon.setAttribute("d", playing ? PAUSE : PLAY);
+          button.setAttribute("aria-pressed", String(playing));
+          cancelAnimationFrame(frame);
+          if (playing) loop();
+        }
+        function play() { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+
+        video.addEventListener("play", state);
+        video.addEventListener("pause", state);
+        video.addEventListener("seeked", paint);
+        button.addEventListener("click", function () {
+          if (video.paused) { stoppedByVisitor = false; play(); } else { stoppedByVisitor = true; video.pause(); }
+        });
+        steps.forEach(function (step) {
+          step.addEventListener("click", function () {
+            var at = Number(step.dataset.at) + 0.05;
+            // Before the first play there is nothing loaded to seek in.
+            if (video.readyState < 1) {
+              video.addEventListener("loadedmetadata", function () { video.currentTime = at; }, { once: true });
+              video.load();
+            } else {
+              video.currentTime = at;
+            }
+            if (!calm && !stoppedByVisitor) play();
+          });
+        });
+        if (!calm && "IntersectionObserver" in window) {
+          new IntersectionObserver(function (entries) {
+            entries.forEach(function (e) {
+              if (e.isIntersecting) { if (!stoppedByVisitor) play(); } else { video.pause(); }
+            });
+          }, { threshold: 0.35 }).observe(video);
+        }
       })();
     </script>
   </body>
