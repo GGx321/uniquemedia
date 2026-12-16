@@ -152,15 +152,11 @@ app.whenReady().then(() => {
   backends.photo.warmup().catch(() => {});
   import("exiftool-vendored").then((m) => m.exiftool.version()).catch(() => {});
 });
-// macOS keeps the app alive without a window; a click on its Dock icon has to
-// bring one back.
-app.on("activate", () => { if (win === null) createWindow(); });
-app.on("window-all-closed", () => {
-  // A batch with no window is one nobody can see or stop (on macOS the app
-  // stays alive here), so it stops with its last window. Its cleanup runs on.
-  batchSlot.stop();
-  if (process.platform !== "darwin") app.quit();
-});
+// Closing the window quits, on macOS too. A process left behind there with no
+// window outlives an update: macOS answers a click on the new version by waking
+// the old process, so the old one keeps opening until it is quit by hand. A
+// running batch is stopped by the quit tasks below.
+app.on("window-all-closed", () => app.quit());
 // Electron does not wait for an async will-quit handler: the quit is held back
 // while the running batch is stopped and its unfinished files removed, the
 // previews' ffmpeg is stopped and its temp folders are removed, and exiftool
