@@ -13,8 +13,9 @@ export const ruWindow: typeof enWindow = {
   update: {
     label: "Обновление программы",
     available: (version) => `Вышла версия ${version}`,
-    waiting: "Подождёт, пока закончится очередь",
-    downloading: (percent) => `Скачиваем… ${percent}%`,
+    waiting: "Подождёт, пока закончится очередь, потом программа обновится и перезапустится сама",
+    downloading: (percent) => `Скачиваем… ${percent}%. Потом программа перезапустится сама.`,
+    ready: (version) => `Версия ${version} готова. После перезапуска список файлов будет пустым.`,
     installing: "Устанавливаем…",
     manual: "Закройте программу и перетащите новую из открывшегося окна в «Программы».",
     problems: {
@@ -26,6 +27,7 @@ export const ruWindow: typeof enWindow = {
     },
     install: "Обновить",
     later: "Позже",
+    restart: "Перезапустить",
     retry: "Ещё раз",
     openAgain: "Открыть ещё раз",
     site: "Открыть сайт",

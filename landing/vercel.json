@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/update.json",
+      "destination": "https://tympjxuqxtqztyzm.public.blob.vercel-storage.com/uniquemedia/update.json"
+    }
+  ]
+}

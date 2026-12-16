@@ -1,12 +1,16 @@
-import { rm } from "node:fs/promises";
+import { assertWhole } from "./download";
 import { InPlaceRefused, bundleOf, relaunchAfterExit, stageMacUpdate, swapMacUpdate } from "./macInstall";
+import type { UpdateAsset } from "./manifest";
+import { removeApp } from "./tools";
 import { canInstallSilently, startWinInstaller, winInstallerArgs } from "./winInstall";
 
 /** The last part of an update, for one system. */
 export interface UpdateInstaller {
   /** Everything that takes time or can be refused; the running app stays as it
-   *  is. Throws `InPlaceRefused` when the user has to do it by hand. */
-  prepare(file: string, version: string, signal: AbortSignal): Promise<PreparedUpdate>;
+   *  is. Throws `InPlaceRefused` when the user has to do it by hand. The file is
+   *  checked again in here, so what comes back has to be committed at once or
+   *  discarded: kept for later, it would be open to a swap like the file was. */
+  prepare(file: string, version: string, signal: AbortSignal, asset: UpdateAsset): Promise<PreparedUpdate>;
 }
 
 export interface PreparedUpdate {
@@ -26,17 +30,17 @@ export function macInstaller(opts: {
   opener?: string;
 }): UpdateInstaller {
   return {
-    async prepare(file, version, signal) {
+    async prepare(file, version, signal, asset) {
       const bundle = bundleOf(opts.exePath);
       if (bundle === null) throw new InPlaceRefused(`${opts.exePath} is not in an app that can be replaced`);
-      const staged = await stageMacUpdate({ dmg: file, version, bundle, signal });
-      await opts.beforeSwap();
+      await opts.beforeSwap(); // first: nothing may come between the checked copy and the swap
+      const staged = await stageMacUpdate({ dmg: file, asset, version, bundle, signal });
       return {
         commit() {
           swapMacUpdate(bundle, staged);
           relaunchAfterExit(opts.pid, bundle, opts.opener);
         },
-        discard: () => rm(staged, { recursive: true, force: true }),
+        discard: () => removeApp(staged).catch(() => {}),
       };
     },
   };
@@ -45,8 +49,9 @@ export function macInstaller(opts: {
 /** The installer does the replacing itself, after the app has gone. */
 export function winInstaller(opts: { exePath: string }): UpdateInstaller {
   return {
-    async prepare(file) {
+    async prepare(file, _version, _signal, asset) {
       const args = winInstallerArgs(await canInstallSilently(opts.exePath));
+      await assertWhole(file, asset); // last, so that only the start itself follows it
       return { commit: () => startWinInstaller(file, args), discard: async () => {} };
     },
   };

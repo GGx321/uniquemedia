@@ -50,6 +50,30 @@ test("a failure says what to do next, offers again and leads to the site", () =>
   expect(pressed).toEqual(["install", "site", "later"]);
 });
 
+test("the restart is announced while it waits and downloads", () => {
+  for (const state of [{ kind: "waiting", version }, { kind: "downloading", version, percent: 1 }] as const) {
+    expect(show(state).text()).toMatch(/restarts? by itself/);
+    document.body.innerHTML = "";
+  }
+});
+
+test("when all is ready it says what the restart costs and asks for it", () => {
+  const { pressed, text, buttons } = show({ kind: "ready", version });
+  expect(text()).toContain("Version 0.11.1 is ready. Restarting clears the file list.");
+  expect(buttons()).toEqual(["Restart now", "Later"]);
+  press("Restart now");
+  press("Later");
+  expect(pressed).toEqual(["install", "later"]);
+});
+
+test("a version this one cannot install by itself is offered through the site", () => {
+  const { pressed, text, buttons } = show({ kind: "onSite", version });
+  expect(text()).toContain("Version 0.11.1 is available");
+  expect(buttons()).toEqual(["Open the site", "Later"]);
+  press("Open the site");
+  expect(pressed).toEqual(["site"]);
+});
+
 test("a macOS that is too old is not asked to try again", () => {
   expect(show({ kind: "failed", version, problem: "system" }).buttons()).toEqual(["Later"]);
 });

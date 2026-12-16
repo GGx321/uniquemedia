@@ -53,12 +53,6 @@ describe("landing-downloads.yml", () => {
     expect(workflow).not.toMatch(/RUNNER_TEMP\/uploader/);
   });
 
-  test("every `uses:` is pinned to a full 40-character commit SHA, with its tag in a comment", () => {
-    const uses = workflow.split("\n").filter((line) => /^\s*-?\s*uses:/.test(line));
-    expect(uses.length).toBeGreaterThan(0);
-    for (const line of uses) expect(line).toMatch(/uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}\s+# v\d+(\.\d+){0,2}\s*$/);
-  });
-
   test("the Blob token and the update key are handed to exactly one step, the same one", () => {
     const steps = workflow.split(/\n      - /);
     for (const secret of ["BLOB_READ_WRITE_TOKEN", "UPDATE_SIGNING_KEY"]) {
@@ -73,5 +67,28 @@ describe("landing-downloads.yml", () => {
     const folder = here("../../.github/workflows/");
     const readers = readdirSync(folder).filter((name) => readFileSync(`${folder}${name}`, "utf8").includes("UPDATE_SIGNING_KEY"));
     expect(readers).toEqual(["landing-downloads.yml"]);
+  });
+});
+
+// build.yml makes the installers that update.json then vouches for: what runs there ends up behind our signature.
+describe.each(["build.yml", "landing-downloads.yml"])("%s", (name) => {
+  const text = readFileSync(here(`../../.github/workflows/${name}`), "utf8");
+
+  test("every `uses:` is pinned to a full 40-character commit SHA, with its tag in a comment", () => {
+    const uses = text.split("\n").filter((line) => /^\s*-?\s*uses:/.test(line));
+    expect(uses.length).toBeGreaterThan(0);
+    for (const line of uses) expect(line).toMatch(/uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}\s+# v\d+(\.\d+){0,2}\s*$/);
+  });
+
+  test("every `bun install` keeps to the lockfile", () => {
+    for (const line of text.split("\n").filter((l) => /run: .*\bbun install\b/.test(l))) expect(line).toContain("--frozen-lockfile");
+  });
+
+  test("every job has a time limit, so that a step that hangs does not hold a release for six hours", () => {
+    const workflow: unknown = Bun.YAML.parse(text);
+    const jobs: unknown = typeof workflow === "object" && workflow !== null ? Reflect.get(workflow, "jobs") : null;
+    const list = Object.entries(typeof jobs === "object" && jobs !== null ? jobs : {});
+    expect(list.length).toBeGreaterThan(0);
+    for (const [job, body] of list) expect(Number(Reflect.get(Object(body), "timeout-minutes")), job).toBeGreaterThan(0);
   });
 });

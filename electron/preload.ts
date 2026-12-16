@@ -22,6 +22,7 @@ const api: Api = {
   updateState: () => ipcRenderer.invoke(CH.updateState),
   updateInstall: () => ipcRenderer.invoke(CH.updateInstall),
   updateLater: () => ipcRenderer.invoke(CH.updateLater),
+  setListOpen: (open) => ipcRenderer.invoke(CH.listOpen, open),
   openSite: () => ipcRenderer.invoke(CH.openSite),
   onBatchProgress: (cb) => ipcRenderer.on(CH.evtProgress, (_e, p) => cb(p)),
   onCopyDone: (cb) => ipcRenderer.on(CH.evtCopyDone, (_e, c) => cb(c)),

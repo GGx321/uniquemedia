@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, mkdtemp, open, readdir, rename, rm, stat, statfs } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
-import { UPDATE_URL, compareVersions, type UpdateAsset, type UpdateManifest, type UpdatePlatform } from "./manifest";
+import { compareVersions, type UpdateAsset, type UpdateManifest, type UpdatePlatform } from "./manifest";
 import { UpdateError, systemCode } from "./problem";
 
 /** The part of `fetch` this needs. The app passes Electron's `net.fetch`, which
@@ -17,6 +17,13 @@ export type UpdateFetch = (
 const STALL_MS = 60_000;
 /** The real file is under 2 KB. */
 const MAX_UPDATE_JSON_BYTES = 64 * 1024;
+
+/** The store answered that it has no such file. */
+class NotInStore extends UpdateError {
+  constructor(url: string) {
+    super("network", `${url}: not in the store`);
+  }
+}
 
 /**
  * Reads one answer of the store to its end, handing over each chunk. Gives up
@@ -49,6 +56,7 @@ async function receive(opts: {
       gaveUp,
       opts.fetch(url, { signal: own.signal, redirect: "error", cache: "no-store", credentials: "omit" }),
     ]);
+    if (response.status === 404) throw new NotInStore(url);
     if (!response.ok || response.body === null) throw new UpdateError("network", `${url}: HTTP ${response.status}`);
     reader = response.body.getReader();
     let received = 0;
@@ -71,10 +79,19 @@ async function receive(opts: {
   }
 }
 
-/** The text of `update.json`, not looked at yet. */
-export async function fetchUpdateText(fetch: UpdateFetch, timeoutMs = 30_000): Promise<string> {
+/** The text of the `update.json` at `url`, not looked at yet; null when there is none,
+ *  which is how a version is taken back. Throws when the store cannot be reached. */
+export async function fetchUpdateText(fetch: UpdateFetch, url: string, signal?: AbortSignal, timeoutMs = 30_000): Promise<string | null> {
   const chunks: Uint8Array[] = [];
-  await receive({ fetch, url: UPDATE_URL, limit: MAX_UPDATE_JSON_BYTES, stallMs: timeoutMs, onChunk: (chunk) => { chunks.push(chunk); } });
+  try {
+    await receive({
+      fetch, url, limit: MAX_UPDATE_JSON_BYTES, stallMs: timeoutMs, signal,
+      onChunk: (chunk) => { chunks.push(chunk); },
+    });
+  } catch (err) {
+    if (err instanceof NotInStore) return null;
+    throw err;
+  }
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -96,21 +113,50 @@ export async function sha512OfFile(path: string): Promise<string> {
 /** Compared on the disk, not in flight: this is the file that will be opened. */
 async function isWhole(path: string, asset: UpdateAsset): Promise<boolean> {
   try {
-    return (await stat(path)).size === asset.size && (await sha512OfFile(path)) === asset.sha512;
+    const stat = await lstat(path);
+    return stat.isFile() && stat.size === asset.size && (await sha512OfFile(path)) === asset.sha512;
   } catch {
     return false;
   }
 }
 
+/**
+ * The same check once more, for the moment right before the file is opened or
+ * run: hours can lie between the download and that, and any program of the same
+ * user can write here. What fails is removed. Neither hdiutil nor Windows takes
+ * an open file instead of a path, so some milliseconds between this and their
+ * own look at the path remain; a program that can hit them could as well change
+ * the installed app itself.
+ */
+export async function assertWhole(path: string, asset: UpdateAsset): Promise<void> {
+  if (await isWhole(path, asset)) return;
+  await discard(path);
+  throw new UpdateError("damaged", `${path}: not the file that was signed`);
+}
+
 /** What cannot be removed now (Windows keeps a running installer) goes at the next start. */
-async function discard(path: string, patience: { maxRetries?: number; retryDelay?: number } = {}): Promise<void> {
-  await rm(path, { recursive: true, force: true, ...patience }).catch(() => {});
+async function discard(path: string): Promise<void> {
+  await rm(path, { recursive: true, force: true }).catch(() => {});
+}
+
+/** Never through a link: what that leads to is not ours. */
+const isFolder = (path: string): Promise<boolean> => lstat(path).then((s) => s.isDirectory(), () => false);
+
+/** The folders that downloads have made here, by the name `mkdtemp` gives them.
+ *  Whatever else lies in `updatesDir` is left alone. */
+export async function downloadFolders(updatesDir: string): Promise<{ path: string; version: string }[]> {
+  if (!(await isFolder(updatesDir))) return [];
+  const entries = await readdir(updatesDir, { withFileTypes: true });
+  return entries.flatMap((entry) => {
+    const version = /^(\d+\.\d+\.\d+)-[A-Za-z0-9]{6}$/.exec(entry.name)?.[1];
+    return entry.isDirectory() && version !== undefined ? [{ path: join(updatesDir, entry.name), version }] : [];
+  });
 }
 
 /**
  * The checked installer of this version and system, as a path under
  * `updatesDir`. One that an earlier press has downloaded is used again if it is
- * still whole; everything else in the folder is removed first. A download goes
+ * still whole; every other download is removed first. A new one goes
  * into a fresh folder and gets its real name only once size and sha512 agree;
  * whatever goes wrong, nothing of it stays.
  */
@@ -127,13 +173,16 @@ export async function obtainInstaller(opts: {
   const { manifest, platform, updatesDir } = opts;
   const asset = manifest[platform];
   const name = installerName(manifest.version, platform);
-  await mkdir(updatesDir, { recursive: true });
+  if (!(await isFolder(updatesDir))) {
+    await rm(updatesDir, { force: true }); // a link or a file in its place, not what it leads to
+    await mkdir(updatesDir, { recursive: true });
+  }
 
   let ready: string | null = null;
-  for (const entry of await readdir(updatesDir)) {
-    const path = join(updatesDir, entry, name);
+  for (const folder of await downloadFolders(updatesDir)) {
+    const path = join(folder.path, name);
     if (ready === null && (await isWhole(path, asset))) ready = path;
-    else await discard(join(updatesDir, entry));
+    else await discard(folder.path);
   }
   if (ready !== null) return ready;
 
@@ -174,13 +223,13 @@ export async function obtainInstaller(opts: {
 /** At start: keeps only a finished download of a version still to come. The
  *  patience is for Windows, where the installer that has just started this
  *  version may still be running from the folder. */
-export async function cleanUpdates(updatesDir: string, currentVersion: string): Promise<void> {
-  for (const entry of await readdir(updatesDir).catch((): string[] => [])) {
-    const version = /^(\d+\.\d+\.\d+)-/.exec(entry)?.[1];
-    if (version !== undefined && compareVersions(version, currentVersion) > 0) {
-      const files = await readdir(join(updatesDir, entry)).catch((): string[] => []);
+export async function cleanUpdates(updatesDir: string, currentVersion: string, log: (line: string) => void): Promise<void> {
+  for (const { path, version } of await downloadFolders(updatesDir)) {
+    if (compareVersions(version, currentVersion) > 0) {
+      const files = await readdir(path).catch((): string[] => []);
       if (files.includes(installerName(version, "mac")) || files.includes(installerName(version, "win"))) continue;
     }
-    await discard(join(updatesDir, entry), { maxRetries: 5, retryDelay: 1000 });
+    await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
+      .catch((err: unknown) => log(`${path} could not be removed: ${String(err)}`));
   }
 }

@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeAbortController, nativeResponse } from "../../../nativeGlobals";
-import { assertSpace, cleanUpdates, fetchUpdateText, obtainInstaller, type UpdateFetch } from "./download";
-import { STORE_ORIGIN, type UpdateManifest } from "./manifest";
+import { assertSpace, assertWhole, cleanUpdates, fetchUpdateText, obtainInstaller, type UpdateFetch } from "./download";
+import { STORE_ORIGIN, UPDATE_URLS, type UpdateManifest } from "./manifest";
 import { UpdateError } from "./problem";
 import { manifestOf, sha512Of } from "./testUpdate";
 
@@ -34,7 +34,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const viaServer: UpdateFetch = (url, init) => Bun.fetch(url.replace(STORE_ORIGIN, server.url.origin), init);
 
-function obtain(over: { manifest?: UpdateManifest; signal?: AbortSignal; onProgress?: (f: number) => void; stallMs?: number } = {}) {
+function obtain(over: { manifest?: UpdateManifest; updatesDir?: string; signal?: AbortSignal; onProgress?: (f: number) => void; stallMs?: number } = {}) {
   return obtainInstaller({
     fetch: viaServer, manifest, platform: "mac", updatesDir: dir, signal: new AbortController().signal, onProgress: () => {}, ...over,
   });
@@ -122,16 +122,57 @@ test("a new version's download replaces the older one's files", async () => {
 
 test("at start a finished download of a newer version stays; the installed one's, an older one's and an unfinished one go", async () => {
   const newer = await obtain();
-  for (const name of ["0.11.0-a", "0.10.0-b", "0.12.0-unfinished", "junk"]) {
+  for (const name of ["0.11.0-aaaaaa", "0.10.0-bbbbbb", "0.12.0-cccccc"]) {
     mkdirSync(join(dir, name));
-    writeFileSync(join(dir, name, name.includes("unfinished") ? "uniquemedia-0.12.0.dmg.part" : `uniquemedia-${name.slice(0, 6)}.dmg`), "x");
+    writeFileSync(join(dir, name, name.startsWith("0.12") ? "uniquemedia-0.12.0.dmg.part" : `uniquemedia-${name.slice(0, 6)}.dmg`), "x");
   }
-  await cleanUpdates(dir, "0.11.0");
+  await cleanUpdates(dir, "0.11.0", console.error);
   expect(readdirSync(dir)).toHaveLength(1);
   expect(existsSync(newer)).toBe(true);
-  await cleanUpdates(dir, "0.11.1");
+  await cleanUpdates(dir, "0.11.1", console.error);
   expect(readdirSync(dir)).toEqual([]);
-  await cleanUpdates(join(dir, "missing"), "0.11.1"); // a first start has no folder
+  await cleanUpdates(join(dir, "missing"), "0.11.1", console.error); // a first start has no folder
+});
+
+test("neither the cleaning nor a download touches what the app did not make, nor goes through a link", async () => {
+  const theirs = join(dir, "Documents");
+  mkdirSync(join(theirs, "0.10.0-aaaaaa"), { recursive: true }); // named like ours, in a folder that is not
+  writeFileSync(join(theirs, "0.10.0-aaaaaa", "taxes.txt"), "2025");
+  const updates = join(dir, "updates");
+  const kept = () => readFileSync(join(theirs, "0.10.0-aaaaaa", "taxes.txt"), "utf8") === "2025";
+
+  symlinkSync(theirs, updates);
+  await cleanUpdates(updates, "0.11.0", console.error);
+  expect(kept()).toBe(true);
+  const path = await obtain({ updatesDir: updates }); // the link gives way to a folder of our own
+  expect(kept()).toBe(true);
+  expect(lstatSync(updates).isDirectory()).toBe(true);
+  expect(existsSync(path)).toBe(true);
+
+  symlinkSync(join(theirs, "0.10.0-aaaaaa"), join(updates, "0.10.0-dddddd"));
+  mkdirSync(join(updates, "my notes"));
+  await cleanUpdates(updates, "0.11.0", console.error);
+  await obtain({ updatesDir: updates, manifest: manifestOf("0.11.2", bytes) });
+  expect(kept()).toBe(true);
+  expect(readdirSync(updates)).toContain("my notes");
+  expect(readdirSync(updates)).toContain("0.10.0-dddddd"); // not even the link, though it is named like ours
+});
+
+test("a file swapped after it was checked is refused and removed, by its content, its length or as a link", async () => {
+  const path = await obtain();
+  await assertWhole(path, manifest.mac);
+  const swaps: (() => void)[] = [
+    () => writeFileSync(path, bytes.slice().reverse()),
+    () => writeFileSync(path, bytes.slice(1)),
+    () => { writeFileSync(`${path}.real`, bytes); rmSync(path); symlinkSync(`${path}.real`, path); },
+    () => renameSync(path, `${path}.away`),
+  ];
+  for (const swap of swaps) {
+    writeFileSync(path, bytes);
+    swap();
+    expect(await problemOf(assertWhole(path, manifest.mac))).toBe("damaged");
+    expect(existsSync(path)).toBe(false);
+  }
 });
 
 test("too little disk space is told before the work starts", async () => {
@@ -141,11 +182,24 @@ test("too little disk space is told before the work starts", async () => {
 
 test("update.json is read whole, and one that is too long or never ends is given up", async () => {
   answer = () => new nativeResponse("{}");
-  expect(await fetchUpdateText(viaServer)).toBe("{}");
+  expect(await fetchUpdateText(viaServer, UPDATE_URLS[1])).toBe("{}");
   answer = () => hanging(new Uint8Array(200_000));
-  expect(await problemOf(fetchUpdateText(viaServer))).toBe("damaged");
+  expect(await problemOf(fetchUpdateText(viaServer, UPDATE_URLS[1]))).toBe("damaged");
   answer = () => hanging(new Uint8Array(10));
-  expect(await problemOf(fetchUpdateText(viaServer, 50))).toBe("network");
+  expect(await problemOf(fetchUpdateText(viaServer, UPDATE_URLS[1], undefined, 50))).toBe("network");
+});
+
+test("no update.json in the store is an answer, a store that fails is not", async () => {
   answer = () => new nativeResponse("none yet", { status: 404 });
-  expect(await problemOf(fetchUpdateText(viaServer))).toBe("network");
+  expect(await fetchUpdateText(viaServer, UPDATE_URLS[1])).toBeNull();
+  answer = () => new nativeResponse("", { status: 503 });
+  expect(await problemOf(fetchUpdateText(viaServer, UPDATE_URLS[1]))).toBe("network");
+});
+
+test("reading update.json ends at once when it is stopped, even if the answer never comes", async () => {
+  const silent: UpdateFetch = () => new Promise(() => {});
+  const abort = new AbortController();
+  const running = problemOf(fetchUpdateText(silent, UPDATE_URLS[1], abort.signal));
+  abort.abort();
+  expect(await running).toBe("network");
 });

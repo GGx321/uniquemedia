@@ -3,7 +3,8 @@
 // uniquemedia/update.json (the installed apps read it; signed with UPDATE_SIGNING_KEY).
 // The order of every upload, publish, wait and delete comes from planUpload (downloads.ts):
 // when the old and new version do not fit the store together it replaces one platform at a time.
-import { readdirSync } from "node:fs";
+import { signingKeyPem } from "./signingKey"; // first: it takes the key out of the environment
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { del, list, put, type ListBlobResultBlob } from "@vercel/blob";
@@ -27,6 +28,7 @@ import {
   type Platform,
   type PlanIo,
 } from "./downloads";
+import { minSystem } from "./minSystem";
 import { loadSigningKey, signUpdate } from "./updateJson";
 
 const CONTENT_TYPES: Record<Platform, string> = {
@@ -73,7 +75,9 @@ async function main(): Promise<void> {
   const force = process.env.FORCE === "true";
 
   // Validate everything that can be validated before touching the store.
-  const signingKey = loadSigningKey(process.env.UPDATE_SIGNING_KEY);
+  const signingKey = loadSigningKey(signingKeyPem);
+  const root: { devDependencies?: Record<string, string> } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const systems = minSystem(root.devDependencies?.electron);
   const version = parseVersion(tag);
   const names = classifyAssets(readdirSync(dir));
   const files = await Promise.all(
@@ -126,7 +130,7 @@ async function main(): Promise<void> {
   const assetOf = (platform: Platform, pathname: string): UpdateAsset => {
     const f = files.find((x) => x.platform === platform);
     if (!f) throw new Error(`No file for ${platform}`);
-    return { url: urlOf(pathname), size: f.file.size, sha512: f.sha512 };
+    return { url: urlOf(pathname), size: f.file.size, sha512: f.sha512, minSystem: systems[platform] };
   };
   const now = new Date();
   const io: PlanIo = {

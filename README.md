@@ -26,8 +26,10 @@ Closing the window quits the app, on macOS too.
 The app looks for a newer version shortly after it starts and every 6 hours, and
 offers it in a strip at the top of the window. Nothing is downloaded until you
 press **Update**. It then waits for a running queue, downloads the installer,
-checks its signature and hash, replaces itself and starts again. If macOS does
-not allow that, it opens the checked disk image for you to drag the app by hand.
+checks its signature and hash, replaces itself and starts again; with files in
+the list it asks before the restart, which clears them. If macOS does not allow
+the replacement, it opens the checked disk image for you to drag the app by hand.
+What went wrong is in `update.log` in the app's data folder.
 
 ### Releasing a version
 
@@ -36,7 +38,8 @@ not allow that, it opens the checked disk image for you to drag the app by hand.
    machines: what is inside, that closing the window quits, that an update
    installs. Only then does it publish the GitHub release.
 3. `landing-downloads.yml` copies the installers to the site's store, then writes
-   `latest.json` (read by the site) and `update.json` (read by the app).
+   `latest.json` (read by the site) and `update.json` (read by the app, through
+   `uniquemedia.asmlk.dev/update.json`, see `landing/vercel.json`).
 
 `update.json` is signed with an Ed25519 key, the repository secret
 `UPDATE_SIGNING_KEY`. The public half is in `src/node/update/manifest.ts`:
