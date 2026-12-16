@@ -44,7 +44,8 @@ const opts: ResolvedCopyOptions = {
 let dir: string;
 let output: string;
 let bytes: Buffer;
-const exec = new FfmpegExecutor();
+// x264 on every machine: these tests read x264's own output (its SEI, its keyframe spacing).
+const exec = new FfmpegExecutor({ platform: "linux" });
 
 interface Tags {
   format: Record<string, string>;

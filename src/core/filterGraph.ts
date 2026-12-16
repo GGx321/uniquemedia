@@ -53,18 +53,17 @@ const LEVEL_41_MAX_MBS = 8192;
 /** Keyframe spacing of a CapCut-for-Mac export, in frames, at 30 and 59.94 fps. */
 const CAPCUT_KEYFRAME_INTERVAL = 30;
 
-/**
- * `zscale` says whether the running ffmpeg has the zscale filter, which the
- * conversion of a non-BT.709 source uses (see `sourceToBt709`). Both bundled
- * builds have it; the executor asks the binary rather than assuming.
- */
-export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): string[] {
+/** The video media timescale of the reference, in ticks a second. */
+const IPHONE_VIDEO_TIMESCALE = 600;
+
+/** Which encoder makes the video. The Apple one only takes effect for the
+ *  `iphone` identity: the file it copies was written by VideoToolbox. */
+export type VideoEncoder = "x264" | "apple";
+
+/** What the recipe and the source leave of the encoder's budget. */
+function encodeBudget(recipe: Recipe, info: MediaInfo) {
   const enc = recipe.video.find((o) => o.id === "encode")?.params ?? {};
-  const crf = String(enc.crf ?? 21);
-  const preset = String(enc.preset ?? "medium");
   const fps = Number(enc.fps ?? 30);
-  const gop = Number(enc.gop ?? 60);
-  const keyintMin = Number(enc.keyintMin ?? 30);
   const aBitrate = Number(enc.audioKbps ?? DEFAULT_AUDIO_KBPS);
 
   // Two ceilings, the lower one wins. The 50 MB bound: total bits for ~46 MB
@@ -80,6 +79,41 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     Math.floor((MAX_FILE_MB * 1024 * 8 * 0.92) / Math.max(1, copyLengthSec(recipe, info))) - audioKbps
   );
   const capKbps = Math.min(MAX_VIDEO_KBPS, fileCapKbps);
+  return { enc, fps, aBitrate, tl, audio, audioKbps, fileCapKbps, capKbps };
+}
+
+/** The most bytes a finished copy may hold: the ceiling's bits over the copy's
+ *  length, plus the one VBV buffer x264 may spend above it. A bigger file means
+ *  the encoder ignored its target (VideoToolbox does on noisy footage). */
+export function maxCopyBytes(recipe: Recipe, info: MediaInfo): number {
+  const { audioKbps, capKbps } = encodeBudget(recipe, info);
+  const kbit = (capKbps + audioKbps) * Math.max(1, copyLengthSec(recipe, info)) + capKbps * VBV_WINDOW_SEC;
+  return Math.ceil((kbit * 1000) / 8);
+}
+
+/** VideoToolbox rate control keeps no VBV, so the only knob is the average
+ *  bitrate. It is scaled down with the picture (x264 spends far less on a small
+ *  one; at a flat 4000k VideoToolbox gives it four times the bytes) and never
+ *  goes above the same caps x264 is held to. 8160 MBs is 1080x1920. */
+const APPLE_REFERENCE_MBS = 8160;
+const APPLE_SIZE_EXPONENT = 0.75;
+
+function appleTargetKbps(mbs: number, capKbps: number): number {
+  const scaled = MAX_VIDEO_KBPS * Math.pow(mbs / APPLE_REFERENCE_MBS, APPLE_SIZE_EXPONENT);
+  return Math.max(1, Math.floor(Math.min(scaled, capKbps)));
+}
+
+/**
+ * `zscale` says whether the running ffmpeg has the zscale filter, which the
+ * conversion of a non-BT.709 source uses (see `sourceToBt709`). Both bundled
+ * builds have it; the executor asks the binary rather than assuming.
+ */
+export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true, encoder: VideoEncoder = "x264"): string[] {
+  const { enc, fps, aBitrate, tl, audio, capKbps } = encodeBudget(recipe, info);
+  const crf = String(enc.crf ?? 21);
+  const preset = String(enc.preset ?? "medium");
+  const gop = Number(enc.gop ?? 60);
+  const keyintMin = Number(enc.keyintMin ?? 30);
 
   const video = videoComplex(recipe, info, fps, zscale, tl);
   const complex = audio !== null ? `${video};${audio}` : video;
@@ -94,22 +128,37 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
   ];
   const args: string[] = [...inputs, "-filter_complex", complex, "-map", "[outv]"];
   const iphone = recipe.identity === "iphone";
+  const apple = iphone && encoder === "apple";
 
   if (audio !== null) {
-    args.push("-map", "[outa]", "-c:a", "aac", "-b:a", `${aBitrate}k`);
+    // The reference's sound was written by Apple's AAC encoder too; its priming
+    // (2112 samples) is what `aac_at` leaves and the native encoder does not.
+    args.push("-map", "[outa]", "-c:a", apple ? "aac_at" : "aac", "-b:a", `${aBitrate}k`);
   } else {
     args.push("-an");
   }
 
-  args.push("-c:v", "libx264", "-preset", preset);
+  args.push(...(apple ? ["-c:v", "h264_videotoolbox"] : ["-c:v", "libx264", "-preset", preset]));
 
+  const mbs = outputMacroblocks(recipe, info);
   if (iphone) {
     args.push("-profile:v", "high");
     // CapCut writes level 4.1 for every 1080p-class frame, at 59.94 fps too
     // (above the level's macroblock rate — x264 warns and still writes 41).
     // Left to itself x264 picks the lowest level that fits, which differs.
-    const mbs = outputMacroblocks(recipe, info);
     if (mbs > LEVEL_41_MIN_MBS_EXCLUSIVE && mbs <= LEVEL_41_MAX_MBS) args.push("-level:v", "4.1");
+  }
+  if (apple) {
+    // Two B-frames and a keyframe every 30 are what the reference carries. No
+    // `-maxrate`/`-bufsize` (VideoToolbox then undershoots by 30 % and looks
+    // worse), no `-crf`, `-preset`, `-keyint_min`, `-sc_threshold` (not its
+    // options). `-a53cc 0` keeps the source's closed captions out of the copy.
+    args.push(
+      "-bf", "2",
+      "-g", String(CAPCUT_KEYFRAME_INTERVAL),
+      "-b:v", `${appleTargetKbps(mbs, capKbps)}k`,
+      "-a53cc", "0",
+    );
   }
 
   // What the graph made the picture, stated for every identity: the tags are
@@ -124,15 +173,17 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     "-color_range", "tv",
   );
 
-  args.push(
-    "-crf", crf,
-    "-maxrate", `${capKbps}k`,
-    "-bufsize", `${capKbps * VBV_WINDOW_SEC}k`,
-    "-pix_fmt", "yuv420p",
-    "-r", String(fps),
-    "-fps_mode", "cfr",
-  );
-  if (iphone) {
+  if (!apple) {
+    args.push(
+      "-crf", crf,
+      "-maxrate", `${capKbps}k`,
+      "-bufsize", `${capKbps * VBV_WINDOW_SEC}k`,
+    );
+  }
+  args.push("-pix_fmt", "yuv420p", "-r", String(fps), "-fps_mode", "cfr");
+  if (!iphone) {
+    args.push("-g", String(gop), "-keyint_min", String(keyintMin), "-movflags", "+faststart");
+  } else if (!apple) {
     // A CapCut export has a keyframe every 30 frames, strictly periodic: no
     // scene-cut IDRs (`-sc_threshold 0`) and no spread between a min and a max
     // GOP, so the recipe's own gop/keyintMin are ignored here. `-keyint_min`
@@ -143,10 +194,9 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
       "-keyint_min", "16",
       "-sc_threshold", "0",
     );
-    // No faststart: CapCut writes ftyp, wide, mdat, moov — moov last.
-  } else {
-    args.push("-g", String(gop), "-keyint_min", String(keyintMin), "-movflags", "+faststart");
   }
+  // The iphone identity writes no faststart: CapCut writes ftyp, wide, mdat,
+  // moov — moov last.
   // Chapters are not metadata to ffmpeg: it copies them from the source on its
   // own, names included, as a text track. `-map_metadata -1` leaves them in.
   args.push("-map_metadata", "-1", "-map_chapters", "-1");
@@ -174,7 +224,19 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
     // (`FFMP`) are hardcoded by the muxer and are patched after the render.
     args.push("-fflags", "+bitexact", "-flags:v", "+bitexact");
     if (audio !== null) args.push("-flags:a", "+bitexact");
-    args.push("-bsf:v", "filter_units=remove_types=6");
+    // VideoToolbox's own SEI (a UUID that starts 47564adc) is in the reference
+    // too, so it stays there; only x264's option string is removed.
+    if (!apple) args.push("-bsf:v", "filter_units=remove_types=6");
+  }
+  if (apple) {
+    // ffmpeg starts VideoToolbox's decoding times one frame before the picture,
+    // but its B-frames are reordered two deep. Every fourth frame then decodes
+    // "after" it is shown, and the muxer mends that by moving the frame a tick.
+    // One frame earlier, as in the reference, nothing has to move. Rounded up:
+    // a tick short would bring the mending back. `pts` is named because setts
+    // sets it to the decoding time otherwise.
+    const frameTicks = Math.ceil(IPHONE_VIDEO_TIMESCALE / fps);
+    args.push("-bsf:v", `setts=pts=PTS:dts=DTS-${frameTicks}`);
   }
 
   if (iphone) {
@@ -186,7 +248,7 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true): strin
       "-metadata:s:v", "encoder=H.264",
       // The reference's video media timescale. The muxer otherwise derives one
       // from the frame rate (12800 for 15 fps), which no iPhone-made file has.
-      "-video_track_timescale", "600",
+      "-video_track_timescale", String(IPHONE_VIDEO_TIMESCALE),
     );
     // The movie timescale CapCut writes is the audio track's sample rate (the
     // graph never resamples, so the AAC keeps the source's); 600 with no audio.

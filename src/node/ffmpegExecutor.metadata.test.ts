@@ -70,7 +70,8 @@ const perTrack = (path: string, tag: string): { group: string; value: string }[]
   exif(path, tag).filter((e) => e.tag === tag && /^Track\d+$/.test(e.group));
 
 let dir: string;
-const exec = new FfmpegExecutor();
+// x264 on every machine: these tests read x264's own output (its SEI, its keyframe spacing).
+const exec = new FfmpegExecutor({ platform: "linux" });
 
 const NOW_MS = 1_748_000_000_000; // fixed for determinism
 const SEED_A = 42;

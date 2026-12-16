@@ -56,7 +56,8 @@ let plain: string;
 let spoofed: string;
 let clean: string;
 let control: string;
-const exec = new FfmpegExecutor();
+// x264 on every machine: these tests read x264's own output (its SEI, its keyframe spacing).
+const exec = new FfmpegExecutor({ platform: "linux" });
 
 /** Sizes of every packet of the first stream of `type`, in file order. JSON, not CSV:
  *  the CSV writer's row shape for packets differs between ffprobe versions. */

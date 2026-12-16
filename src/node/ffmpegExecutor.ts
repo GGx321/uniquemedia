@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { MediaFileError } from "./mediaFileError";
-import { rmSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
-import { buildArgs } from "../core/filterGraph";
+import { buildArgs, maxCopyBytes, type VideoEncoder } from "../core/filterGraph";
 import { sourceToBt709 } from "../core/colour";
 import { audioLagSec, copyLengthSec, footageSec } from "../core/timeline";
 import { FFMPEG, FFPROBE, runBinary } from "./ffmpegRun";
@@ -100,8 +100,26 @@ const hasZscale = async (): Promise<boolean> => (await ffmpegFilters()).has("zsc
 /** How far before the end an explicitly requested frame is kept. */
 const LAST_FRAME_MARGIN_SEC = 0.1;
 
+/** What a test may replace: the machine the executor believes it runs on, and
+ *  the argument builder (to make the Apple attempt fail or overshoot on any
+ *  machine). */
+export interface FfmpegExecutorOptions {
+  platform?: NodeJS.Platform;
+  build?: typeof buildArgs;
+}
+
 export class FfmpegExecutor implements RenderExecutor {
   private active = new Map<ReturnType<typeof spawn>, string>(); // child -> output path
+  /** Counts the stops. A render that began before one must not start another
+   *  ffmpeg: `cancel` can only kill a child that is already running. */
+  private stops = 0;
+  private readonly platform: NodeJS.Platform;
+  private readonly build: typeof buildArgs;
+
+  constructor(options: FfmpegExecutorOptions = {}) {
+    this.platform = options.platform ?? process.platform;
+    this.build = options.build ?? buildArgs;
+  }
 
   /**
    * Kills whatever is rendering and removes the file it was writing. The path
@@ -111,6 +129,7 @@ export class FfmpegExecutor implements RenderExecutor {
    * only ever take a half-written file with it.
    */
   cancel(): void {
+    this.stops++;
     for (const [child, out] of this.active) {
       child.kill("SIGKILL");
       try { rmSync(out, { force: true }); } catch { /* ignore */ }
@@ -142,6 +161,13 @@ export class FfmpegExecutor implements RenderExecutor {
     return info;
   }
 
+  /**
+   * An `iphone` copy on a Mac is encoded by Apple's own encoder, as the file it
+   * copies was. That encoder may be missing (a virtual Mac), refuse a picture
+   * (8K) or ignore its target on noisy footage, so a failed or oversized first
+   * try is made again with x264 into the same path. A stopped render never
+   * starts the second try.
+   */
   async render(
     input: string,
     info: MediaInfo,
@@ -149,7 +175,31 @@ export class FfmpegExecutor implements RenderExecutor {
     output: string,
     onProgress?: (fraction: number) => void
   ): Promise<void> {
-    const args = ["-y", "-i", input, ...buildArgs(recipe, info, await hasZscale())];
+    const stopsAtStart = this.stops;
+    const zscale = await hasZscale();
+    const attempt = (encoder: VideoEncoder) =>
+      this.encode(input, info, recipe, output, this.build(recipe, info, zscale, encoder), stopsAtStart, onProgress);
+
+    if (this.platform !== "darwin" || recipe.identity !== "iphone") return attempt("x264");
+    try {
+      await attempt("apple");
+      if (statSync(output).size <= maxCopyBytes(recipe, info)) return;
+    } catch (e) {
+      if (this.stops !== stopsAtStart) throw e;
+    }
+    return attempt("x264");
+  }
+
+  private encode(
+    input: string,
+    info: MediaInfo,
+    recipe: Recipe,
+    output: string,
+    buildArgsList: string[],
+    stopsAtStart: number,
+    onProgress?: (fraction: number) => void
+  ): Promise<void> {
+    const args = ["-y", "-i", input, ...buildArgsList];
     if (onProgress) args.push("-progress", "pipe:1", "-nostats");
     args.push(output);
 
@@ -157,6 +207,12 @@ export class FfmpegExecutor implements RenderExecutor {
     // longer than the source, and the bar would run past full.
     const lengthSec = copyLengthSec(recipe, info);
     return new Promise<void>((resolve, reject) => {
+      // A stop that landed before this child existed had nothing to kill, and
+      // an abandoned first try may have left its file at this path.
+      if (this.stops !== stopsAtStart) {
+        rmSync(output, { force: true });
+        return reject(new Error("ffmpeg stopped"));
+      }
       const child = spawn(FFMPEG, args);
       this.active.set(child, output);
       const err: Buffer[] = [];
