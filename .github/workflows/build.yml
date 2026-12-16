@@ -44,6 +44,13 @@ jobs:
           # Pinned, like studio.yml: the lockfile is read by this Bun (checked:
           # `bun install --frozen-lockfile` on 1.3.12 leaves bun.lock untouched).
           bun-version-file: .bun-version
+      # The app's icon needs actool 26, and this image starts with Xcode 16.
+      - name: Switch to Xcode 26 (macos-15)
+        if: matrix.os == 'macos-15'
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          sudo xcode-select --switch "$xcode"
+          xcodebuild -version
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bunx electron-builder --publish never
