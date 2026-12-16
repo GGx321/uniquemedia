@@ -326,6 +326,7 @@ const smokeSchema = z.object({
   clipBytes: z.number(),
   durationSec: z.number(),
   exiftoolVersion: z.string(),
+  ed25519: z.boolean(),
 });
 
 async function smoke(executable: string, asarFile: string): Promise<void> {
@@ -352,6 +353,7 @@ async function smoke(executable: string, asarFile: string): Promise<void> {
   if (r.clipBytes <= 0) fail("smoke: ffmpeg wrote an empty clip");
   if (!(r.durationSec > 0.8 && r.durationSec < 1.3)) fail(`smoke: ffprobe read a duration of ${r.durationSec} s from a 1 s clip`);
   if (!/^\d+\.\d+/.test(r.exiftoolVersion)) fail(`smoke: exiftool reported the version "${r.exiftoolVersion}"`);
+  if (!r.ed25519) fail("smoke: the app's crypto does not check an Ed25519 signature rightly, so no update would be accepted");
   console.log(`smoke ok: ffmpeg made a ${r.clipBytes}-byte clip, ffprobe read ${r.durationSec} s, exiftool ${r.exiftoolVersion}`);
 }
 

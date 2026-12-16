@@ -259,6 +259,44 @@ button {
   background: rgba(255, 255, 255, 0.015);
 }
 
+/* A newer version of the app: one line over the header, gone when put off. */
+.update-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px; /* the same with and without buttons */
+  padding: 7px 22px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.update-strip.is-failed {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.update-text {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.update-strip .ghost-btn {
+  flex: none;
+}
+.update-strip .ghost-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.update-strip .update-main {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.update-strip .update-main:hover {
+  background: var(--accent-deep);
+  color: #fff;
+}
+
 /* The interface language: the mode switch's pill at header size. */
 .lang-switch {
   flex: none;

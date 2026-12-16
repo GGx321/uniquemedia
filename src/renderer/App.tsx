@@ -15,12 +15,14 @@ import { ModeSwitch, type AppMode } from "./components/ModeSwitch";
 import { Segmented } from "./components/AdvancedPanel";
 import { LangSwitch } from "./components/LangSwitch";
 import { MetaPanel } from "./components/MetaPanel";
+import { UpdateStrip } from "./components/UpdateStrip";
 import { m } from "../i18n";
 import { PreviewPlayer } from "./preview/PreviewPlayer";
 import { planBatch, previewSourceOf } from "./batchPlan";
 import { chooseLang, useLang } from "./lang";
 import { useBatch } from "./useBatch";
 import { useFileList } from "./useFileList";
+import { useUpdate } from "./useUpdate";
 import { appendNew, basename } from "./util";
 
 /** What the right column shows in the main mode: the result as it will look,
@@ -53,6 +55,7 @@ export function App() {
   const uniqFiles = useFileList(inspectFiles, lang);
   const [metaFiles, setMetaFiles] = useState<string[]>([]);
   const batch = useBatch();
+  const update = useUpdate();
   const [side, setSide] = useState<Side>("preview");
   const sideLabelId = useId();
   // The verdicts hold sentences, so the plan is made again when the language changes.
@@ -155,6 +158,7 @@ export function App() {
 
   return (
     <div className="app">
+      <UpdateStrip state={update} onInstall={api.updateInstall} onLater={api.updateLater} onSite={api.openSite} />
       <header className="app-header reveal reveal-1">
         <span className="logo-mark" aria-hidden>
           <svg viewBox="0 0 32 32" fill="none">

@@ -21,12 +21,17 @@ export function makeFakeApi(overrides: Partial<Api> = {}): Api {
     cancel: async () => {},
     openFile: async () => {},
     revealInFolder: async () => {},
+    updateState: async () => ({ kind: "none" }),
+    updateInstall: async () => {},
+    updateLater: async () => {},
+    openSite: async () => {},
     onBatchProgress: () => {},
     onCopyDone: () => {},
     onCopyError: () => {},
     onPostPass: () => {},
     onBatchDone: () => {},
     onError: () => {},
+    onUpdateState: () => {},
     ...overrides,
   };
 }

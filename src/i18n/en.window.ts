@@ -11,6 +11,28 @@ export const enWindow = {
     label: "Interface language",
   },
 
+  /** The strip about a newer version of the app. */
+  update: {
+    label: "App update",
+    available: (version: string): string => `Version ${version} is available`,
+    waiting: "Waits for the queue to finish",
+    downloading: (percent: number): string => `Downloading… ${percent}%`,
+    installing: "Installing…",
+    manual: "Quit the app, then drag the new one from the opened window into Applications.",
+    problems: {
+      network: "The update did not download. Check the connection and try again.",
+      damaged: "The downloaded file is damaged. Try again or get it from the site.",
+      space: "Not enough disk space. Free about 1 GB and try again.",
+      system: "The new version needs a newer macOS. Update the system first.",
+      install: "The update did not install. Try again or get it from the site.",
+    },
+    install: "Update",
+    later: "Later",
+    retry: "Try again",
+    openAgain: "Open again",
+    site: "Open the site",
+  },
+
   mode: {
     label: "Mode",
     uniq: "Uniquify",

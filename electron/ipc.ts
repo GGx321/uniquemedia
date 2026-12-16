@@ -1,5 +1,6 @@
 import type { Lang } from "../src/i18n";
 import type { MediaInfo, MetaOptions, StartOptions } from "../src/core/types";
+import type { UpdateProblem } from "../src/node/update/problem";
 
 export type { MetaOptions };
 
@@ -68,6 +69,21 @@ export interface MetaStartRequest extends BatchIdentity {
   outDir: string;
 }
 
+/** Where the update of the app itself stands. A state with codes, never a
+ *  sentence: the strip says it in the window's language of the moment. */
+export type UpdateState =
+  /** Nothing to show: no newer version, not looked yet, or put off with Later. */
+  | { kind: "none" }
+  | { kind: "available"; version: string }
+  /** Pressed while a batch runs: it goes on by itself when the batch is done. */
+  | { kind: "waiting"; version: string }
+  | { kind: "downloading"; version: string; percent: number }
+  | { kind: "installing"; version: string }
+  /** macOS would not let the app replace itself: the image is open, the rest is by hand. */
+  | { kind: "manual"; version: string }
+  /** The old version goes on working, and the update can be asked for again. */
+  | { kind: "failed"; version: string; problem: UpdateProblem };
+
 export const CH = {
   setLang: "set-lang",
   pickFiles: "pick-files",
@@ -85,6 +101,10 @@ export const CH = {
   cancel: "cancel",
   openFile: "open-file",
   reveal: "reveal-in-folder",
+  updateState: "update-state",
+  updateInstall: "update-install",
+  updateLater: "update-later",
+  openSite: "open-site",
   // events (main -> renderer):
   evtProgress: "evt:batch-progress",
   evtCopyDone: "evt:copy-done",
@@ -92,6 +112,7 @@ export const CH = {
   evtPostPass: "evt:post-pass",
   evtBatchDone: "evt:batch-done",
   evtError: "evt:error",
+  evtUpdate: "evt:update",
 } as const;
 
 export interface Api {
@@ -150,6 +171,14 @@ export interface Api {
   cancel(): Promise<void>;
   openFile(path: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;
+  /** Where the app's own update stands now; what comes later is on `onUpdateState`. */
+  updateState(): Promise<UpdateState>;
+  /** The press on Update, and on trying again. Nothing is downloaded before it. */
+  updateInstall(): Promise<void>;
+  /** Hides the strip until the next start; stops a download that is under way. */
+  updateLater(): Promise<void>;
+  /** The public site in the browser, where the installers can be had by hand. */
+  openSite(): Promise<void>;
   /** `path` is the file the copy is being written to; it is there to be named,
    *  not opened, until `onCopyDone`. */
   onBatchProgress(cb: (p: BatchIdentity & { index: number; count: number; fraction: number; path?: string }) => void): void;
@@ -167,4 +196,5 @@ export interface Api {
   /** A failure of a batch carries its id and ends it. One without an id is not
    *  a batch's (a refused cover or banner): it is shown and ends nothing. */
   onError(cb: (e: { message: string; batchId?: string }) => void): void;
+  onUpdateState(cb: (s: UpdateState) => void): void;
 }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, shell } from "electron";
 import { join } from "node:path";
 import { cpus } from "node:os";
 import { createBackends } from "../src/node/mediaRoute";
@@ -16,11 +16,15 @@ import {
   pickerFilters,
   setLangForHost,
 } from "./handlers";
-import { CH } from "./ipc";
+import { CH, type UpdateState } from "./ipc";
 import { extractFramePack } from "./framePack";
 import { createBatchSlot } from "./batchSlot";
 import { createQuitTasks, createWillQuit } from "./shutdown";
 import { createWindowSend } from "./windowSend";
+import { createUpdater, type Updater } from "./updater";
+import { cleanUpdates } from "../src/node/update/download";
+import { macInstaller, winInstaller } from "../src/node/update/installer";
+import { bundleOf, cleanMacLeftovers } from "../src/node/update/macInstall";
 
 const backends = createBackends();
 const previews = createPreviews(backends);
@@ -31,6 +35,9 @@ const batchSlot = createBatchSlot(() => {
   backends.photo.cancel();
 });
 let win: BrowserWindow | null = null;
+
+// Loaded only when it is used, so its path is read late: see `beforeSwap`.
+const loadExiftool = () => import("exiftool-vendored");
 
 function createWindow() {
   win = new BrowserWindow({
@@ -147,13 +154,71 @@ ipcMain.handle(CH.startMeta, (_e, req: unknown) =>
   }))
 );
 
+/** The public site: where the installers can be had by hand. */
+const SITE_URL = "https://uniquemedia.asmlk.dev";
+const FIRST_UPDATE_CHECK_MS = 10_000;
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+
+const updatesDir = join(app.getPath("userData"), "updates");
+
+/** The app's own update. Only a packaged app has something to replace; the
+ *  store's address and the key are constants of the modules, not settings. */
+function createAppUpdater(): Updater | null {
+  if (!app.isPackaged || (process.platform !== "darwin" && process.platform !== "win32")) return null;
+  const mac = process.platform === "darwin";
+  const exePath = app.getPath("exe");
+  return createUpdater({
+    currentVersion: app.getVersion(),
+    platform: mac ? "mac" : "win",
+    updatesDir,
+    // Chromium's network stack rather than Node's: it follows the system's
+    // proxy settings and certificates. The file is written by us, so macOS puts
+    // no quarantine mark on it.
+    fetch: (url, init) => net.fetch(url, init),
+    batch: batchSlot,
+    installer: mac
+      ? macInstaller({
+          exePath,
+          pid: process.pid,
+          // The quit ends exiftool through this module. Electron keeps the old
+          // app.asar open, but a module read for the first time after the swap
+          // should not depend on that.
+          beforeSwap: () => loadExiftool().catch(() => {}),
+        })
+      : winInstaller({ exePath }),
+    openFile: async (path) => {
+      const problem = await shell.openPath(path);
+      if (problem !== "") throw new Error(problem);
+    },
+    send: (state) => send(CH.evtUpdate, state),
+    quit: () => app.quit(),
+  });
+}
+const updater = createAppUpdater();
+
+ipcMain.handle(CH.updateState, (): UpdateState => updater?.state() ?? { kind: "none" });
+// Not awaited: it takes as long as the download, and the strip hears every step.
+ipcMain.handle(CH.updateInstall, () => { void updater?.install(); });
+ipcMain.handle(CH.updateLater, () => updater?.later());
+ipcMain.handle(CH.openSite, () => shell.openExternal(SITE_URL));
+
+/** Removes what the update before this start has left, then looks for the next
+ *  one: in this order, so that the cleaning never meets a new download. */
+async function startUpdates(active: Updater): Promise<void> {
+  if (process.platform === "darwin") await cleanMacLeftovers(bundleOf(app.getPath("exe")), updatesDir);
+  await cleanUpdates(updatesDir, app.getVersion());
+  setTimeout(() => void active.check(), FIRST_UPDATE_CHECK_MS);
+  setInterval(() => void active.check(), UPDATE_CHECK_EVERY_MS);
+}
+
 app.whenReady().then(() => {
   createWindow();
   // Both backends spawn the same two static binaries; warming them here is what
   // keeps Gatekeeper's first-launch check off the user's first Run.
   backends.video.warmup().catch(() => {});
   backends.photo.warmup().catch(() => {});
-  import("exiftool-vendored").then((m) => m.exiftool.version()).catch(() => {});
+  loadExiftool().then((m) => m.exiftool.version()).catch(() => {});
+  if (updater !== null) void startUpdates(updater);
 });
 // Closing the window quits, on macOS too. A process left behind there with no
 // window outlives an update: macOS answers a click on the new version by waking
@@ -162,15 +227,17 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 // Electron does not wait for an async will-quit handler: the quit is held back
 // while the running batch is stopped and its unfinished files removed, the
-// previews' ffmpeg is stopped and its temp folders are removed, and exiftool
-// shuts down (after the batch, which uses it), then asked for again.
+// previews' ffmpeg is stopped and its temp folders are removed, exiftool shuts
+// down (after the batch, which uses it) and a half-done download is removed,
+// then asked for again.
 app.on(
   "will-quit",
   createWillQuit({
     tasks: createQuitTasks({
       previews,
       batch: batchSlot,
-      exiftool: { end: async () => (await import("exiftool-vendored")).exiftool.end() },
+      exiftool: { end: async () => (await loadExiftool()).exiftool.end() },
+      update: { close: async () => updater?.close() },
     }),
     quit: () => app.quit(),
     timeoutMs: 8000,

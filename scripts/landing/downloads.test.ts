@@ -12,6 +12,7 @@ import {
   executePlan,
   parseVersion,
   planUpload,
+  updateRefsOf,
   type Plan,
   type PlanIo,
 } from "./downloads";
@@ -136,27 +137,27 @@ describe("planUpload", () => {
   test("fits alongside the current version: upload all, publish, wait, delete the old version", () => {
     const plan = planUpload({ version: "0.7.1", current, blobs: store, files: files(150 * MB, 140 * MB) });
     expect(plan.mode).toBe("all");
-    expect(kinds(plan)).toEqual(["upload:mac", "upload:win", "publish", "wait", "delete"]);
-    expect(plan.steps[2]).toEqual({
-      kind: "publish",
-      version: "0.7.1",
-      mac: P("0.7.1", "n.dmg"),
-      win: P("0.7.1", "n.exe"),
-    });
-    expect(plan.steps[4]).toEqual({ kind: "delete", pathnames: [current.mac, current.win] });
+    expect(kinds(plan)).toEqual(["upload:mac", "upload:win", "publish", "publish-update", "wait", "delete"]);
+    const names = { version: "0.7.1", mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") };
+    expect(plan.steps[2]).toEqual({ kind: "publish", ...names });
+    expect(plan.steps[3]).toEqual({ kind: "publish-update", ...names });
+    expect(plan.steps[5]).toEqual({ kind: "delete", pathnames: [current.mac, current.win] });
     expect(plan.peakBytes).toBe((272 + 252 + 150 + 140) * MB);
   });
 
   test("the v0.7.1 incident rolls one platform at a time", () => {
-    const plan = planUpload({ version: "0.7.1", current, blobs: store, files: files(260 * MB, 218 * MB) });
+    const plan = planUpload({ version: "0.7.1", current, blobs: store, files: files(260 * MB, 218 * MB), updateRefs: [current.mac, current.win] });
     expect(plan.mode).toBe("rolling");
     expect(plan.steps).toEqual([
       { kind: "upload", platform: "mac", pathname: P("0.7.1", "n.dmg"), bytes: 260 * MB },
       { kind: "publish", version: "0.7.0", mac: P("0.7.1", "n.dmg"), win: current.win },
+      // The old update.json names the file that goes next, and a half-rolled version is not an update yet.
+      { kind: "withdraw-update" },
       { kind: "wait", seconds: CACHE_WAIT_SECONDS },
       { kind: "delete", pathnames: [current.mac] },
       { kind: "upload", platform: "win", pathname: P("0.7.1", "n.exe"), bytes: 218 * MB },
       { kind: "publish", version: "0.7.1", mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") },
+      { kind: "publish-update", version: "0.7.1", mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") },
       { kind: "wait", seconds: CACHE_WAIT_SECONDS },
       { kind: "delete", pathnames: [current.win] },
     ]);
@@ -180,7 +181,7 @@ describe("planUpload", () => {
 
   test("no current version: uploads and publishes, deletes nothing", () => {
     const plan = planUpload({ version: "0.7.1", current: null, blobs: [], files: files(260 * MB, 218 * MB) });
-    expect(kinds(plan)).toEqual(["upload:mac", "upload:win", "publish"]);
+    expect(kinds(plan)).toEqual(["upload:mac", "upload:win", "publish", "publish-update"]);
     expect(plan.peakBytes).toBe(478 * MB);
   });
 
@@ -208,11 +209,12 @@ describe("planUpload", () => {
     expect(plan.peakBytes).toBe((272 + 252 + 150 + 140) * MB);
   });
 
-  test("latest.json is never deleted and never counted, in either mode", () => {
-    const latest = { pathname: "uniquemedia/latest.json", size: 5 * MB };
+  test("latest.json and update.json are never deleted as files and never counted, in either mode", () => {
+    const notes = ["latest.json", "update.json"].map((name) => ({ pathname: `uniquemedia/${name}`, size: 5 * MB }));
     for (const [mac, win] of [[150 * MB, 140 * MB], [260 * MB, 218 * MB]]) {
-      const plan = planUpload({ version: "0.7.1", current, blobs: [latest, ...store], files: files(mac, win) });
-      expect(plan.steps.some((s) => s.kind === "delete" && s.pathnames.includes(latest.pathname))).toBe(false);
+      const plan = planUpload({ version: "0.7.1", current, blobs: [...notes, ...store], files: files(mac, win) });
+      const deleted = plan.steps.flatMap((s) => (s.kind === "delete" ? s.pathnames : []));
+      for (const { pathname } of notes) expect(deleted).not.toContain(pathname);
       expect(plan.peakBytes).toBe(planUpload({ version: "0.7.1", current, blobs: store, files: files(mac, win) }).peakBytes);
     }
   });
@@ -244,9 +246,14 @@ describe("planUpload", () => {
   test("a file already in the store with the same path and size is not uploaded again", () => {
     const blobs = [{ pathname: P("0.7.1", "n.dmg"), size: 150 * MB }, ...store];
     const plan = planUpload({ version: "0.7.1", current, blobs, files: files(150 * MB, 140 * MB) });
-    expect(kinds(plan)).toEqual(["upload:win", "publish", "wait", "delete"]);
+    expect(kinds(plan)).toEqual(["upload:win", "publish", "publish-update", "wait", "delete"]);
     const resized = planUpload({ version: "0.7.1", current, blobs, files: files(151 * MB, 140 * MB) });
     expect(kinds(resized)).toContain("upload:mac");
+  });
+
+  test("a file of the same size whose content differs is uploaded again: update.json signs the new content", () => {
+    const blobs = [{ pathname: P("0.7.1", "n.dmg"), size: 150 * MB, differs: true }, ...store];
+    expect(kinds(planUpload({ version: "0.7.1", current, blobs, files: files(150 * MB, 140 * MB) }))).toContain("upload:mac");
   });
 
   test("re-uploading the current version overwrites it and deletes nothing", () => {
@@ -287,10 +294,17 @@ describe("planUpload", () => {
 });
 
 /** Replays a plan against a fake store and checks what protects visitors and the quota. */
-function replay(blobs: { pathname: string; size: number }[], plan: Plan, current: { mac: string; win: string }, cachedAtStart: { mac: string; win: string }[] = []) {
+function replay(
+  blobs: { pathname: string; size: number }[],
+  plan: Plan,
+  current: { mac: string; win: string },
+  cachedAtStart: { mac: string; win: string }[] = [],
+  updateAtStart: { mac: string; win: string } | null = null,
+) {
   const store = new Map(blobs.map((b) => [b.pathname, b.size]));
   const sizes = new Map(plan.steps.flatMap((s) => (s.kind === "upload" ? [[s.pathname, s.bytes] as const] : [])));
   let live = current; // what latest.json says now
+  let update = updateAtStart; // what update.json says now; null when there is none
   let cached = [...cachedAtStart]; // copies a browser may still hold
   let peak = 0;
   const track = () => {
@@ -307,10 +321,20 @@ function replay(blobs: { pathname: string; size: number }[], plan: Plan, current
       cached.push(live);
       live = { mac: s.mac, win: s.win };
     },
+    publishUpdate: async (s) => {
+      expect(store.has(s.mac) && store.has(s.win)).toBe(true);
+      if (update) cached.push(update);
+      update = { mac: s.mac, win: s.win };
+    },
+    withdrawUpdate: async () => {
+      if (update) cached.push(update);
+      update = null;
+    },
     remove: async (pathnames) => {
       for (const p of pathnames) {
         expect(p).not.toBe("uniquemedia/latest.json");
         expect([live.mac, live.win]).not.toContain(p); // not referenced by the live latest.json
+        expect([update?.mac, update?.win]).not.toContain(p); // nor by the live update.json
         expect(cached.some((c) => c.mac === p || c.win === p)).toBe(false); // nor by a copy that may be cached
         store.delete(p);
       }
@@ -320,7 +344,7 @@ function replay(blobs: { pathname: string; size: number }[], plan: Plan, current
     },
   };
   track();
-  return { io, store, peak: () => peak, live: () => live };
+  return { io, store, peak: () => peak, live: () => live, update: () => update };
 }
 
 describe("executePlan", () => {
@@ -343,12 +367,14 @@ describe("executePlan", () => {
           { platform: "mac", name: "n.dmg", size: mac },
           { platform: "win", name: "n.exe", size: win },
         ],
+        updateRefs: [cur.mac, cur.win],
       });
-      const r = replay(blobs, plan, cur);
+      const r = replay(blobs, plan, cur, [], cur);
       await executePlan(plan, r.io);
       expect(r.peak()).toBe(plan.peakBytes);
       expect(r.peak()).toBeLessThanOrEqual(SIZE_LIMIT_BYTES);
       expect(r.live()).toEqual({ mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") });
+      expect(r.update()).toEqual(r.live());
       expect([...r.store.keys()].sort()).toEqual([P("0.7.1", "n.dmg"), P("0.7.1", "n.exe")]);
     });
   }
@@ -358,6 +384,8 @@ describe("executePlan", () => {
     const io: PlanIo = {
       upload: async () => {},
       publish: async () => {},
+      publishUpdate: async () => {},
+      withdrawUpdate: async () => {},
       remove: async () => {},
       sleep: async (ms) => void slept.push(ms),
     };
@@ -372,6 +400,8 @@ describe("executePlan", () => {
         throw new Error("boom");
       },
       publish: async () => void calls.push("publish"),
+      publishUpdate: async () => void calls.push("publish-update"),
+      withdrawUpdate: async () => void calls.push("withdraw-update"),
       remove: async () => void calls.push("remove"),
       sleep: async () => {},
     };
@@ -410,6 +440,40 @@ describe("garbage deletion on a re-run", () => {
     const r = replay(blobs, plan, cur, [{ mac: garbage.pathname, win: P("0.7.0", "b.exe") }]);
     await executePlan(plan, r.io);
     expect(r.store.has(garbage.pathname)).toBe(false);
+  });
+});
+
+describe("a run that died between latest.json and update.json", () => {
+  test("the next one takes the old update.json away before it deletes what that still names", async () => {
+    const old = { mac: P("0.7.0", "a.dmg"), win: P("0.7.0", "b.exe") };
+    const cur = { version: "0.7.1", mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") };
+    const blobs = [old.mac, old.win, cur.mac, cur.win].map((pathname) => ({ pathname, size: 100 * MB }));
+    const plan = planUpload({
+      version: "0.7.1",
+      current: cur,
+      blobs,
+      files: [
+        { platform: "mac", name: "n.dmg", size: 100 * MB },
+        { platform: "win", name: "n.exe", size: 100 * MB },
+      ],
+      updateRefs: [old.mac, old.win],
+    });
+    expect(plan.steps[0]).toEqual({ kind: "withdraw-update" });
+    const r = replay(blobs, plan, cur, [], old);
+    await executePlan(plan, r.io);
+    expect([...r.store.keys()].sort()).toEqual([cur.mac, cur.win]);
+    expect(r.update()).toEqual({ mac: cur.mac, win: cur.win });
+  });
+});
+
+describe("updateRefsOf", () => {
+  const envelope = (payload: unknown) => JSON.stringify({ payload: Buffer.from(JSON.stringify(payload)).toString("base64"), signature: "any" });
+  test("reads the installers update.json names, whatever key has signed it", () => {
+    const payload = { version: "0.7.0", mac: { url: `${BASE}/uniquemedia/0.7.0/a.dmg` }, win: { url: `${BASE}/uniquemedia/0.7.0/Setup%201.exe` } };
+    expect(updateRefsOf(envelope(payload))).toEqual(["uniquemedia/0.7.0/a.dmg", "uniquemedia/0.7.0/Setup 1.exe"]);
+  });
+  test("one that nobody can read names nothing", () => {
+    for (const text of ["", "null", "{}", '{"payload":1}', envelope(null), envelope({ mac: 1, win: { url: "nope" } })]) expect(updateRefsOf(text)).toEqual([]);
   });
 });
 

@@ -1,7 +1,11 @@
 // Pure helpers for publishing the installers to the public Vercel Blob store.
+import { compareVersions } from "../../src/node/update/manifest";
 
 export const BLOB_PREFIX = "uniquemedia/";
 export const LATEST_PATHNAME = `${BLOB_PREFIX}latest.json`;
+/** What the app itself reads to learn about a newer version; signed (updateJson.ts). */
+export const UPDATE_PATHNAME = `${BLOB_PREFIX}update.json`;
+const NOTES: readonly string[] = [LATEST_PATHNAME, UPDATE_PATHNAME];
 
 export type Platform = "mac" | "win";
 
@@ -63,13 +67,6 @@ export function currentVersionOf(latest: unknown): string {
   return v;
 }
 
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
-  return 0;
-}
-
 /** Refuse to publish an older version over a newer latest.json unless forced. */
 export function checkDowngrade(next: string, current: string | null, force: boolean): void {
   if (current && !force && compareVersions(next, current) < 0) {
@@ -79,9 +76,9 @@ export function checkDowngrade(next: string, current: string | null, force: bool
 
 
 /**
- * latest.json is put with a 60 s max-age. A copy can sit in the CDN for that long and then in a browser for
+ * latest.json and update.json are put with a 60 s max-age. A copy can sit in the CDN for that long and then in a browser for
  * another 60 s, so a file is deleted no earlier than twice that (plus a margin) after the last latest.json
- * that referenced it was replaced.
+ * or update.json that referenced it was replaced or withdrawn.
  */
 export const LATEST_CACHE_SECONDS = 60;
 export const CACHE_WAIT_SECONDS = 2 * LATEST_CACHE_SECONDS + 5;
@@ -97,6 +94,8 @@ export type PlanStep =
   | { kind: "delete"; pathnames: string[] }
   | { kind: "upload"; platform: Platform; pathname: string; bytes: number }
   | { kind: "publish"; version: string; mac: string; win: string }
+  | { kind: "publish-update"; version: string; mac: string; win: string }
+  | { kind: "withdraw-update" }
   | { kind: "wait"; seconds: number };
 
 export interface Plan {
@@ -109,6 +108,8 @@ export interface Plan {
 export interface PlanIo {
   upload(step: Extract<PlanStep, { kind: "upload" }>): Promise<void>;
   publish(step: Extract<PlanStep, { kind: "publish" }>): Promise<void>;
+  publishUpdate(step: Extract<PlanStep, { kind: "publish-update" }>): Promise<void>;
+  withdrawUpdate(): Promise<void>;
   remove(pathnames: string[]): Promise<void>;
   sleep(ms: number): Promise<void>;
 }
@@ -122,7 +123,7 @@ function pathnameOf(url: unknown): string {
       pathname = null;
     }
   }
-  if (!pathname || !pathname.startsWith(BLOB_PREFIX) || pathname === LATEST_PATHNAME) {
+  if (!pathname || !pathname.startsWith(BLOB_PREFIX) || NOTES.includes(pathname)) {
     throw new Error("Existing latest.json points outside uniquemedia/; refusing to guess what to keep");
   }
   return pathname;
@@ -156,8 +157,11 @@ function peakOf(start: Map<string, number>, steps: PlanStep[]): number {
 export function planUpload(input: {
   version: string;
   current: Current | null;
-  blobs: { pathname: string; size: number }[];
+  /** `differs`: the file at this path has the size of ours and another content. */
+  blobs: { pathname: string; size: number; differs?: boolean }[];
   files: { platform: Platform; name: string; size: number }[];
+  /** The installers the present update.json names; none when there is no such file. */
+  updateRefs?: string[];
   limitBytes?: number;
 }): Plan {
   const { version, current } = input;
@@ -167,30 +171,42 @@ export function planUpload(input: {
   const refs = current ? [current.mac, current.win] : [];
 
   const inStore = new Map(
-    input.blobs.filter((b) => b.pathname.startsWith(BLOB_PREFIX) && b.pathname !== LATEST_PATHNAME).map((b) => [b.pathname, b.size]),
+    input.blobs.filter((b) => b.pathname.startsWith(BLOB_PREFIX) && !NOTES.includes(b.pathname)).map((b) => [b.pathname, b.size]),
   );
+  // Files that go before the new update.json is out: the present one must stop naming them first. The apps then find
+  // none for some minutes, which they take for "nothing new".
+  let updateRefs = input.updateRefs ?? [];
+  const withdrawIfNamed = (pathnames: string[]): PlanStep[] => {
+    if (!pathnames.some((p) => updateRefs.includes(p))) return [];
+    updateRefs = [];
+    return [{ kind: "withdraw-update" }];
+  };
   // Leftovers nothing references (and the upload will not overwrite) go first; they never count toward the peak.
   const stale = [...inStore.keys()].filter((p) => !refs.includes(p) && !newPaths.has(p));
   const start = new Map([...inStore].filter(([p]) => !stale.includes(p)));
   // A latest.json cached from an earlier run may still point at them, so wait before deleting.
   const head: PlanStep[] =
-    stale.length > 0 ? [{ kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: stale }] : [];
+    stale.length > 0 ? [...withdrawIfNamed(stale), { kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: stale }] : [];
   const kept = refs.filter((p) => !newPaths.has(p) && start.has(p)); // the old installers that outlive the uploads
 
   // Nothing to send when the same path with the same size is already there (a re-run after a partial one).
+  const differing = new Set(input.blobs.filter((b) => b.differs).map((b) => b.pathname));
   const uploadOf = (platform: Platform): PlanStep[] => {
     const f = files.find((x) => x.platform === platform) as (typeof files)[number];
-    return inStore.get(f.pathname) === f.size ? [] : [{ kind: "upload", platform, pathname: f.pathname, bytes: f.size }];
+    return inStore.get(f.pathname) === f.size && !differing.has(f.pathname) ? [] : [{ kind: "upload", platform, pathname: f.pathname, bytes: f.size }];
   };
   const newPath = (platform: Platform) => (files.find((f) => f.platform === platform) as (typeof files)[number]).pathname;
   const tooBig = (peak: number, what: string) =>
     new Error(`Storage would reach ${(peak / 1048576).toFixed(0)} MB${what}, over the ${(limit / 1048576).toFixed(0)} MB limit; nothing was changed`);
 
+  const final = { version, mac: newPath("mac"), win: newPath("win") };
+  const publishFinal: PlanStep[] = [{ kind: "publish", ...final }, { kind: "publish-update", ...final }];
+
   const allSteps: PlanStep[] = [
     ...head,
     ...uploadOf("mac"),
     ...uploadOf("win"),
-    { kind: "publish", version, mac: newPath("mac"), win: newPath("win") },
+    ...publishFinal,
     ...(kept.length > 0 ? [{ kind: "wait", seconds: CACHE_WAIT_SECONDS } as const, { kind: "delete", pathnames: kept } as const] : []),
   ];
   const allPeak = peakOf(start, allSteps);
@@ -204,13 +220,13 @@ export function planUpload(input: {
   for (const platform of ["mac", "win"] as const) {
     const old = current[platform];
     rolling.push(...uploadOf(platform));
-    // The mixed step keeps the old version label: the other platform still serves the old installer.
-    rolling.push(
-      platform === "mac"
-        ? { kind: "publish", version: current.version, mac: newPath("mac"), win: current.win }
-        : { kind: "publish", version, mac: newPath("mac"), win: newPath("win") },
-    );
-    if (!newPaths.has(old)) rolling.push({ kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: [old] });
+    // The mixed step keeps the old version label: the other platform still serves the old installer. It is no update
+    // for anybody yet, so update.json comes with the final step only.
+    if (platform === "mac") rolling.push({ kind: "publish", version: current.version, mac: newPath("mac"), win: current.win });
+    else rolling.push(...publishFinal);
+    if (newPaths.has(old)) continue;
+    if (platform === "mac") rolling.push(...withdrawIfNamed([old]));
+    rolling.push({ kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: [old] });
   }
   const rollingPeak = peakOf(start, rolling);
   if (rollingPeak > limit) throw tooBig(rollingPeak, " even rolling one platform at a time");
@@ -221,6 +237,8 @@ export async function executePlan(plan: Plan, io: PlanIo): Promise<void> {
   for (const step of plan.steps) {
     if (step.kind === "upload") await io.upload(step);
     else if (step.kind === "publish") await io.publish(step);
+    else if (step.kind === "publish-update") await io.publishUpdate(step);
+    else if (step.kind === "withdraw-update") await io.withdrawUpdate();
     else if (step.kind === "delete") await io.remove(step.pathnames);
     else await io.sleep(step.seconds * 1000);
   }
@@ -236,4 +254,25 @@ export function effectiveVersion(current: Current | null): string | null {
     .map((p) => new RegExp(`^${BLOB_PREFIX}(\\d+\\.\\d+\\.\\d+)/`).exec(p)?.[1])
     .filter((v): v is string => v !== undefined);
   return [current.version, ...found].reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b));
+}
+
+/**
+ * The installers an update.json names, as store pathnames. Read without its signature: here it only says what must not be
+ * deleted yet. One that cannot be read is followed by no app either, so it names nothing.
+ */
+export function updateRefsOf(text: string): string[] {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(String(JSON.parse(text).payload), "base64").toString("utf8"));
+  } catch {
+    return [];
+  }
+  if (typeof payload !== "object" || payload === null) return [];
+  return Object.values(payload).flatMap((asset: unknown) => {
+    try {
+      return typeof asset === "object" && asset !== null && "url" in asset ? [pathnameOf(asset.url)] : [];
+    } catch {
+      return [];
+    }
+  });
 }

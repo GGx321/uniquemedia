@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 // Stage 3 whole-slice review M3: the upload step holds BLOB_READ_WRITE_TOKEN and imports @vercel/blob, so everything that package pulls in runs with the
 // token. The dependency tree is therefore committed (a lockfile of its own, installed frozen) and the workflow's actions are pinned to commits, so a new
@@ -59,7 +59,19 @@ describe("landing-downloads.yml", () => {
     for (const line of uses) expect(line).toMatch(/uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}\s+# v\d+(\.\d+){0,2}\s*$/);
   });
 
-  test("the Blob token is still handed to exactly one step", () => {
-    expect(workflow.match(/BLOB_READ_WRITE_TOKEN: \$\{\{ secrets\.BLOB_READ_WRITE_TOKEN \}\}/g)?.length).toBe(1);
+  test("the Blob token and the update key are handed to exactly one step, the same one", () => {
+    const steps = workflow.split(/\n      - /);
+    for (const secret of ["BLOB_READ_WRITE_TOKEN", "UPDATE_SIGNING_KEY"]) {
+      const holders = steps.filter((step) => step.includes(`secrets.${secret}`));
+      expect(holders).toHaveLength(1);
+      expect(holders[0]).toContain(`${secret}: \${{ secrets.${secret} }}`);
+      expect(holders[0]).toContain("bun scripts/landing/upload.ts");
+    }
+  });
+
+  test("no other workflow reads the update key", () => {
+    const folder = here("../../.github/workflows/");
+    const readers = readdirSync(folder).filter((name) => readFileSync(`${folder}${name}`, "utf8").includes("UPDATE_SIGNING_KEY"));
+    expect(readers).toEqual(["landing-downloads.yml"]);
   });
 });

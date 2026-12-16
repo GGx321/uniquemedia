@@ -10,6 +10,10 @@ export interface BatchSlot {
   run(task: (signal: AbortSignal) => Promise<void>): Promise<void>;
   /** Aborts the running batch, if any. */
   stop(): void;
+  /** Whether a batch is running, or still winding down. */
+  busy(): boolean;
+  /** Resolves when no batch runs any more; at once if none does. */
+  idle(): Promise<void>;
   /** Aborts the running batch, waits for it to settle, and refuses new ones. */
   close(): Promise<void>;
 }
@@ -30,7 +34,7 @@ export function createBatchSlot(
   opts: { settleTimeoutMs?: number } = {}
 ): BatchSlot {
   const settleTimeoutMs = opts.settleTimeoutMs ?? BATCH_SETTLE_TIMEOUT_MS;
-  let current: { controller: AbortController; settled: Promise<void> } | null = null;
+  let current: { controller: AbortController; settled: Promise<void>; done: boolean } | null = null;
   let closed = false;
 
   /** Waits for a batch to settle, but no longer than the bound. */
@@ -51,6 +55,8 @@ export function createBatchSlot(
     onAbort?.();
   }
 
+  const busy = (): boolean => current !== null && !current.done;
+
   return {
     async run(task) {
       if (closed) return;
@@ -58,7 +64,8 @@ export function createBatchSlot(
       abortCurrent();
       const controller = new AbortController();
       const mine = Promise.withResolvers<void>();
-      current = { controller, settled: mine.promise };
+      const batch = { controller, settled: mine.promise, done: false };
+      current = batch;
       try {
         await settledWithinBound(previous?.settled);
         // Replaced while waiting: the newer batch is the one the user wants.
@@ -66,10 +73,16 @@ export function createBatchSlot(
         if (closed || controller.signal.aborted) return;
         await task(controller.signal);
       } finally {
+        batch.done = true;
         mine.resolve();
       }
     },
     stop: abortCurrent,
+    busy,
+    async idle() {
+      // Asked again each time: another batch may have taken over meanwhile.
+      while (busy()) await current?.settled;
+    },
     async close() {
       closed = true;
       abortCurrent();

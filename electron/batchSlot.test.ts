@@ -126,3 +126,19 @@ test("close gives up on a batch that never settles after the bound", async () =>
   await slot.close();
   expect(Date.now() - started).toBeLessThan(500);
 });
+
+test("idle resolves at once with nothing running, and otherwise only when the last batch has settled", async () => {
+  const log: string[] = [];
+  const slot = createBatchSlot();
+  await slot.idle();
+  expect(slot.busy()).toBe(false);
+  const a = slot.run(stoppable(log, "A", 20));
+  await Bun.sleep(5);
+  expect(slot.busy()).toBe(true);
+  const idle = slot.idle().then(() => log.push("idle"));
+  // A second batch takes over before the first has wound down.
+  const b = slot.run(async () => { await Bun.sleep(20); log.push("B done"); });
+  await Promise.all([a, b, idle]);
+  expect(log.slice(-2)).toEqual(["B done", "idle"]);
+  expect(slot.busy()).toBe(false);
+});
