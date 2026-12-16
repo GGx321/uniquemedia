@@ -1,6 +1,7 @@
 import { FRAGMENTS } from "./filters";
 import { photoChain } from "./photo/filterGraph";
 import { bannerKeyFilter } from "./bannerKey";
+import { isBannerMoved, placeBanner, WHOLE_PICTURE, type BannerPlacement } from "./bannerPlace";
 import { sourceToBt709 } from "./colour";
 import { FRAME_FADE_SEC, type Timeline } from "./timeline";
 import { boundaries, bannerInput, heldFrame, num, splitLabels } from "./graphCommon";
@@ -128,6 +129,16 @@ export function outputSize(recipe: Recipe, info: MediaInfo): { w: number; h: num
   return { w: Math.trunc(info.width / 2) * 2, h: Math.trunc(info.height / 2) * 2 };
 }
 
+/** Where a moved banner lands, in the frame the recipe renders. */
+function bannerPlacement(recipe: Recipe, banner: ResolvedBanner, info: MediaInfo): BannerPlacement {
+  const picture = { w: banner.info.width, h: banner.info.height };
+  // A moved banner with no card is a programming error; the whole picture is the safe reading.
+  return placeBanner(outputSize(recipe, info), picture, banner.box ?? WHOLE_PICTURE, banner);
+}
+
+/** `+12` or `-12`, so an offset reads as part of the centring expression. */
+const offset = (n: number): string => `${n < 0 ? "-" : "+"}${Math.abs(n)}`;
+
 /**
  * The banner's picture, brought to BT.709 like the footage, cut out of its
  * backdrop and timed to appear at `startSec` of the finished copy. It is keyed
@@ -150,7 +161,11 @@ function bannerVideo(
   const { w, h } = outputSize(recipe, info);
   const toBt709 = sourceToBt709(banner.info, zscale);
   const key = banner.key;
-  const fit = `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos`;
+  // A moved banner is scaled once, straight to the size it is laid at.
+  const placed = isBannerMoved(banner) ? bannerPlacement(recipe, banner, info) : null;
+  const fit = placed
+    ? `fps=${fps},scale=${placed.w}:${placed.h}:flags=lanczos`
+    : `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos`;
   const tail = `setpts=PTS-STARTPTS+${num(startSec)}/TB[bn]`;
   if (key.mode === "alpha") {
     let src = `[${i}:v]`;
@@ -235,7 +250,12 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
     }
     const main = closeAs(rate(cur), "vmain", lines);
     bannerVideo(recipe, banner, info, fps, zscale, Math.round(bt.startSec * fps) / fps, lines);
-    cur = { text: `[${main}][bn]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass`, inline: false, rated: true };
+    // From the centre on purpose: a rotated «original» frame is a pixel or two
+    // wider than `outputSize`, and an offset from the centre absorbs that.
+    const placement = isBannerMoved(banner) ? bannerPlacement(recipe, banner, info) : null;
+    const pos = placement
+      ? `x=(W-w)/2${offset(placement.dx)}:y=(H-h)/2${offset(placement.dy)}` : "x=(W-w)/2:y=(H-h)/2";
+    cur = { text: `[${main}][bn]overlay=${pos}:eof_action=pass`, inline: false, rated: true };
   }
 
   if (ff.mode === "black") {

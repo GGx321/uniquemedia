@@ -170,6 +170,14 @@ export interface PhotoCopyOptions extends UniquifyOptions {
   edgeMode: EdgeMode;
 }
 
+/** A part of a picture, in fractions of it (0..1). */
+export interface PictureBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** A clip laid over the finished picture: what the user chooses about it. */
 export interface BannerOptions {
   path: string;
@@ -180,6 +188,11 @@ export interface BannerOptions {
   /** Hold the footage — picture and sound — while the banner is on screen; the
    *  copy is longer by the banner's length then. */
   pauseVideo: boolean;
+  /** Size against the one fitted inside the frame. Absent means 1. */
+  size?: number;
+  /** Where the middle of the visible card goes, in fractions of the frame.
+   *  Absent or null: where the file has it. */
+  at?: { x: number; y: number } | null;
 }
 
 /**
@@ -197,6 +210,8 @@ export type BannerKey =
 export interface ResolvedBanner extends BannerOptions {
   info: MediaInfo;
   key: BannerKey;
+  /** The visible card inside the banner's picture; set when the banner is moved or resized. */
+  box?: PictureBox;
 }
 
 export interface CopyOptions extends PhotoCopyOptions {

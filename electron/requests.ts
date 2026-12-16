@@ -1,7 +1,7 @@
 import { isLang, m, type Lang } from "../src/i18n";
 import { checkBannerOptions } from "../src/node/banner";
 import { resolveFrameDelay, resolveVideoVolume } from "../src/node/mediaRoute";
-import { MAX_BATCH_COPIES, MAX_COPIES } from "../src/core/limits";
+import { MAX_BANNER_SIZE, MAX_BATCH_COPIES, MAX_COPIES, MIN_BANNER_SIZE } from "../src/core/limits";
 import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../src/core/types";
 import type { BannerOptions, MetaOptions, StartOptions } from "../src/core/types";
 import type { UniqueStartRequest } from "./ipc";
@@ -47,6 +47,16 @@ function oneOf<T extends string>(list: readonly T[], raw: unknown, label: string
   return match;
 }
 
+/** The place of a banner as two own numbers, so nothing else of the payload
+ *  travels on; their range is checked with the rest of the banner. */
+function parseBannerPlace(raw: unknown): { x: number; y: number } | null | undefined {
+  if (raw === undefined || raw === null) return raw;
+  const x = typeof raw === "object" ? field(raw, "x") : undefined;
+  const y = typeof raw === "object" ? field(raw, "y") : undefined;
+  if (typeof x !== "number" || typeof y !== "number") throw new Error(m().engine.banner.positionRange);
+  return { x, y };
+}
+
 function parseBanner(raw: unknown): BannerOptions | null {
   if (raw === undefined || raw === null) return null;
   const source = record(raw, m().host.request.fields.banner);
@@ -57,7 +67,10 @@ function parseBanner(raw: unknown): BannerOptions | null {
   if (typeof path !== "string" || typeof atSec !== "number" || typeof volume !== "number" || typeof pauseVideo !== "boolean") {
     throw new Error(m().host.request.bannerFields);
   }
-  const banner: BannerOptions = { path, atSec, volume, pauseVideo };
+  const size = field(source, "size");
+  if (size !== undefined && typeof size !== "number") throw new Error(m().engine.banner.sizeRange(MIN_BANNER_SIZE, MAX_BANNER_SIZE));
+  const at = parseBannerPlace(field(source, "at"));
+  const banner: BannerOptions = { path, atSec, volume, pauseVideo, ...(size !== undefined ? { size } : {}), ...(at !== undefined ? { at } : {}) };
   checkBannerOptions(banner);
   return banner;
 }

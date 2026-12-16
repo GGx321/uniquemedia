@@ -1,6 +1,8 @@
 import { m } from "../i18n";
 import { detectMediaKind } from "./detectKind";
-import { MAX_BANNER_START_SEC } from "../core/limits";
+import { isBannerMoved } from "../core/bannerPlace";
+import { MAX_BANNER_SIZE, MAX_BANNER_START_SEC, MIN_BANNER_SIZE } from "../core/limits";
+import { findBannerBox } from "./bannerBox";
 import { ffmpegFilters } from "./ffmpegExecutor";
 import { FFMPEG, FFPROBE, runBinary } from "./ffmpegRun";
 import { hevcExtraLayerKind } from "./hevcLayers";
@@ -27,7 +29,13 @@ class NotAVideoError extends Error {}
 export async function resolveBanner(opts: BannerOptions, probe: ProbeFn, signal?: AbortSignal): Promise<ResolvedBanner> {
   checkBannerOptions(opts);
   const { info, key } = await inspectBanner(opts.path, probe, signal);
-  return { path: opts.path, atSec: opts.atSec, volume: opts.volume, pauseVideo: opts.pauseVideo, info, key };
+  const resolved: ResolvedBanner = { path: opts.path, atSec: opts.atSec, volume: opts.volume, pauseVideo: opts.pauseVideo, info, key };
+  if (opts.size !== undefined) resolved.size = opts.size;
+  if (opts.at !== undefined) resolved.at = opts.at;
+  // The card is looked for only when it matters: a banner that is neither
+  // resized nor moved renders as it always did.
+  if (isBannerMoved(opts)) resolved.box = await findBannerBox(opts.path, info, key, signal);
+  return resolved;
 }
 
 /** The part of a banner request that needs no file: what a host can refuse as
@@ -44,7 +52,16 @@ export function checkBannerOptions(opts: BannerOptions): void {
     throw new Error(m().engine.banner.volumeRange);
   }
   if (typeof opts.pauseVideo !== "boolean") throw new Error(m().engine.banner.pauseMissing);
+  if (opts.size !== undefined && !(typeof opts.size === "number" && opts.size >= MIN_BANNER_SIZE && opts.size <= MAX_BANNER_SIZE)) {
+    throw new Error(m().engine.banner.sizeRange(MIN_BANNER_SIZE, MAX_BANNER_SIZE));
+  }
+  const at = opts.at;
+  if (at !== undefined && at !== null && !(isFraction(at.x) && isFraction(at.y))) {
+    throw new Error(m().engine.banner.positionRange);
+  }
 }
+
+const isFraction = (n: unknown): boolean => typeof n === "number" && n >= 0 && n <= 1;
 
 /**
  * What the file is: its probe and the way its backdrop is removed. This is the

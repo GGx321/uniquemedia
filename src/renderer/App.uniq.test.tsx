@@ -24,7 +24,7 @@ const files: Record<string, FileInfo> = {
 const fakeApi: Api = makeFakeApi({
   pickFiles: async () => Object.keys(files),
   inspectFiles: async (paths) => paths.map((p) => files[p]),
-  pickBanner: async () => ({ path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false }),
+  pickBanner: async () => ({ path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false, box: { x: 0, y: 0, w: 1, h: 1 } }),
   start: async (req) => { started.push(req); lastId = req.batchId; },
   onCopyError: (cb) => { bridge.copyError = cb; },
 });

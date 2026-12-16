@@ -39,6 +39,8 @@ export const ruEngine: typeof enEngine = {
     startMax: (max) => `Время появления баннера — не позже ${max} секунд.`,
     volumeRange: "Громкость баннера — от 0 до 100%.",
     pauseMissing: "Не задано, ставить ли видео на паузу под баннером.",
+    sizeRange: (min, max) => `Размер баннера — число от ${Math.round(min * 100)}% до ${Math.round(max * 100)}%.`,
+    positionRange: "Положение баннера — два числа от 0 до 1 (доля кадра).",
   },
 
   cover: {

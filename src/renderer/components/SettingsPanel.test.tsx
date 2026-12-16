@@ -98,7 +98,7 @@ test("settingsToOptions maps every CopyOptions field", () => {
 
 test("the banner goes out as its path and its three choices, and the delay only with the frame on", () => {
   const banner = {
-    path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true,
+    path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true, box: { x: 0, y: 0, w: 1, h: 1 },
     atSec: 3.5, volume: 0.6, pauseVideo: true,
   };
   const opts = settingsToOptions({ ...state, banner, advanced: { ...state.advanced, frame: false } });

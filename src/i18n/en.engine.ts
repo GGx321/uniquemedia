@@ -40,6 +40,9 @@ export const enEngine = {
     startMax: (max: number): string => `The banner must start within the first ${max} seconds.`,
     volumeRange: "The banner volume must be from 0 to 100%.",
     pauseMissing: "The banner's pause setting is missing.",
+    sizeRange: (min: number, max: number): string =>
+      `The banner size must be a number from ${Math.round(min * 100)}% to ${Math.round(max * 100)}%.`,
+    positionRange: "The banner position must be two numbers, each from 0 to 1 (a share of the frame).",
   },
 
   /** Why a file cannot be the first frame: `name` is the file's, `reason` one of `host.problems`. */

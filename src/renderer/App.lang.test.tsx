@@ -17,7 +17,7 @@ const fakeApi: Api = makeFakeApi({
   pickFiles: async () => ["/in/clip.mp4", "/in/broken.mov"],
   inspectFiles: async (paths): Promise<FileInfo[]> =>
     paths.map((p) => (p.endsWith("broken.mov") ? { path: p, info: null, error: reason() } : { path: p, info: video(4), error: null })),
-  pickBanner: async () => ({ path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false }),
+  pickBanner: async () => ({ path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false, box: { x: 0, y: 0, w: 1, h: 1 } }),
 });
 
 let App: () => React.JSX.Element;

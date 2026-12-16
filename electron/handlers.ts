@@ -3,6 +3,7 @@ import { m, setLang } from "../src/i18n";
 import { mkdirSync } from "node:fs";
 import { assertStillCover, routeForInput, type Backends } from "../src/node/mediaRoute";
 import { inspectBanner, resolveBanner } from "../src/node/banner";
+import { findBannerBox } from "../src/node/bannerBox";
 import { listFrameBackgrounds, DEFAULT_FRAME_PACK_DIR } from "../src/node/framePack";
 import { renderBannerProxy, renderSourceProxy, type Proxy } from "../src/node/previewProxy";
 import { uniquifyBatch, type BatchCopyDone } from "../src/node/uniqueBatch";
@@ -97,8 +98,9 @@ export async function pickBannerForHost(
   report: (message: string) => void
 ): Promise<BannerPick | null> {
   try {
-    const { info } = await inspectBanner(path, (p) => backends.video.probe(p));
-    return { path, durationSec: info.durationSec, width: info.width, height: info.height, hasAudio: info.hasAudio };
+    const { info, key } = await inspectBanner(path, (p) => backends.video.probe(p));
+    const box = await findBannerBox(path, info, key);
+    return { path, durationSec: info.durationSec, width: info.width, height: info.height, hasAudio: info.hasAudio, box };
   } catch (err) {
     report(err instanceof Error ? err.message : String(err));
     return null;

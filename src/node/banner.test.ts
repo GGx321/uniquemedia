@@ -181,6 +181,28 @@ describe("resolveBanner", () => {
     await expect(resolveBanner(options({ volume }), probe)).rejects.toThrow(/volume/);
   });
 
+  test("accepts the ends of the size range and a place on the frame's edge", async () => {
+    await resolveBanner(options({ size: 0.2, at: { x: 0, y: 1 } }), probe);
+    await resolveBanner(options({ size: 3, at: { x: 1, y: 0 } }), probe);
+  });
+
+  test.each([0.19, 3.01, Number.NaN])("refuses size %p", async (size) => {
+    await expect(resolveBanner(options({ size }), probe)).rejects.toThrow(/size/);
+  });
+
+  test.each([{ x: -0.01, y: 0.5 }, { x: 0.5, y: 1.01 }, { x: Number.NaN, y: 0.5 }])("refuses place %p", async (at) => {
+    await expect(resolveBanner(options({ at }), probe)).rejects.toThrow(/position/);
+  });
+
+  test("finds the card only for a banner that is moved or resized", async () => {
+    expect((await resolveBanner(options(), probe)).box).toBeUndefined();
+    expect((await resolveBanner(options({ size: 1, at: null }), probe)).box).toBeUndefined();
+    const moved = await resolveBanner(options({ size: 0.5 }), probe);
+    expect(moved.size).toBe(0.5);
+    // The gold box of the fixture is 120x80 of 320x240.
+    expect(moved.box?.w).toBeCloseTo(120 / 320, 1);
+  });
+
   test("checks the numbers before it opens the file", async () => {
     let probed = false;
     await expect(

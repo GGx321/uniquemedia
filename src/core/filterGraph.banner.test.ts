@@ -201,3 +201,28 @@ test("an alpha banner that needs the colour conversion has its alpha taken off f
   expect(fc.indexOf("alphaextract")).toBeLessThan(fc.indexOf("alphamerge"));
   expect(fc).toMatch(/alphamerge,fps=30,scale=[^;]*format=yuva420p/);
 });
+
+const card = { x: 0.2, y: 0.4, w: 0.6, h: 0.2 };
+
+test("a banner with size 1 and no place gets the very same arguments as one without the fields", () => {
+  const plain = buildArgs({ ...base, banner: makeBanner() }, info);
+  const same = buildArgs({ ...base, banner: makeBanner({ size: 1, at: null }) }, info);
+  expect(same).toEqual(plain);
+});
+
+test("a moved banner is scaled once to its size and laid at an offset from the centre", () => {
+  const banner = makeBanner({ size: 0.5, at: { x: 0.5, y: 0.8 }, box: card });
+  const fc = complexOf(buildArgs({ ...base, banner }, info));
+  const chain = fc.split(";").find((l) => l.startsWith("[1:v]")) ?? "";
+  expect(chain).toContain("scale=540:960:flags=lanczos");
+  expect(chain).not.toContain("force_original_aspect_ratio");
+  expect(chain.indexOf("scale=540:960")).toBeLessThan(chain.indexOf("chromakey=0x00FE00"));
+  // The card's middle goes to 80% of the height, so the picture moves down.
+  expect(fc).toMatch(/overlay=x=\(W-w\)\/2[+-]\d+:y=\(H-h\)\/2\+576:eof_action=pass\[outv\]/);
+});
+
+test("a moved banner without its card is placed as if the card were the whole picture", () => {
+  const fc = complexOf(buildArgs({ ...base, banner: makeBanner({ size: 0.5 }) }, info));
+  expect(fc).toContain("scale=540:960:flags=lanczos");
+  expect(fc).toContain("overlay=x=(W-w)/2+0:y=(H-h)/2+0:eof_action=pass");
+});

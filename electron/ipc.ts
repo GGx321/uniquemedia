@@ -1,5 +1,5 @@
 import type { Lang } from "../src/i18n";
-import type { MediaInfo, MetaOptions, StartOptions } from "../src/core/types";
+import type { MediaInfo, MetaOptions, PictureBox, StartOptions } from "../src/core/types";
 import type { UpdateProblem } from "../src/node/update/problem";
 
 export type { MetaOptions };
@@ -20,6 +20,9 @@ export interface BannerPick {
   height: number;
   /** False for a silent banner: its volume then changes nothing. */
   hasAudio: boolean;
+  /** The visible card inside the banner's picture; the whole picture when the
+   *  file has no backdrop to take away. */
+  box: PictureBox;
 }
 
 /** One file of the main mode's list, as far as it could be read. Exactly one

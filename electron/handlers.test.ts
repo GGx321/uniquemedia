@@ -22,6 +22,7 @@ import {
   setLangForHost,
   type BatchHost,
 } from "./handlers";
+import { WHOLE_PICTURE } from "../src/core/bannerPlace";
 import { CH } from "./ipc";
 import { FFMPEG } from "../src/node/ffmpegRun";
 import { makeTestClip, makeTestHeif, makeTestPhoto } from "../src/node/testClip";
@@ -552,6 +553,9 @@ test.each([
   ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /banner|start/i],
   ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /banner volume/i],
   ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /pause/i],
+  ["a banner size past the limit", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: false, size: 9 } } }), /banner size/i],
+  ["a banner position outside the frame", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: false, at: { x: 1.5, y: 0.5 } } } }), /banner position/i],
+  ["a banner position that is one number", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: false, at: { x: 0.5 } } } }), /banner position/i],
   ["a distortion axis it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, distortionAxis: "diagonal" } }), /axis/i],
   ["a uniquify flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, uniquify: "no" } }), /uniquify/i],
 ])("a request with %s is refused in words as one error event, and nothing is rendered", async (_name, make, words) => {
@@ -689,7 +693,7 @@ function bannerFile(): string {
 test("picking a banner returns what the panel shows about it", async () => {
   const reported: string[] = [];
   const pick = await pickBannerForHost(bannerFile(), stubBackends(), (m) => reported.push(m));
-  expect(pick).toEqual({ path: bannerFile(), durationSec: 2, width: 320, height: 240, hasAudio: true });
+  expect(pick).toEqual({ path: bannerFile(), durationSec: 2, width: 320, height: 240, hasAudio: true, box: WHOLE_PICTURE });
   expect(reported).toEqual([]);
 });
 

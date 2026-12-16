@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { BannerBlock, type BannerValue } from "./BannerBlock";
 
 const banner: BannerValue = {
-  path: "/b/promo.webm", durationSec: 5.2, width: 1080, height: 1920, hasAudio: true,
+  path: "/b/promo.webm", durationSec: 5.2, width: 1080, height: 1920, hasAudio: true, box: { x: 0, y: 0, w: 1, h: 1 },
   atSec: 3, volume: 1, pauseVideo: false,
 };
 
