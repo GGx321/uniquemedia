@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { useNativeGlobals } from "../testing/nativeGlobals";
+useNativeGlobals();
 
 /**
  * A push to main runs the studio workflow only when one of its `paths` changed. Studio is built on a few modules of the
