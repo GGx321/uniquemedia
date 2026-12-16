@@ -21,6 +21,8 @@ import { extractFramePack } from "./framePack";
 import { createBatchSlot } from "./batchSlot";
 import { createQuitTasks, createWillQuit } from "./shutdown";
 import { createWindowSend } from "./windowSend";
+import { devServerUrl, keepFirstInstance } from "./startup";
+import { createUpdateLog } from "./updateLog";
 import { createUpdater, type Updater } from "./updater";
 import { cleanUpdates } from "../src/node/update/download";
 import { macInstaller, winInstaller } from "../src/node/update/installer";
@@ -35,6 +37,8 @@ const batchSlot = createBatchSlot(() => {
   backends.photo.cancel();
 });
 let win: BrowserWindow | null = null;
+
+const firstInstance = keepFirstInstance(app, () => win);
 
 // Loaded only when it is used, so its path is read late: see `beforeSwap`.
 const loadExiftool = () => import("exiftool-vendored");
@@ -56,7 +60,8 @@ function createWindow() {
       sandbox: false,
     },
   });
-  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  const devUrl = devServerUrl(app, process.env);
+  if (devUrl) win.loadURL(devUrl);
   else win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
   win.on("closed", () => { win = null; });
 }
@@ -160,6 +165,7 @@ const FIRST_UPDATE_CHECK_MS = 10_000;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const updatesDir = join(app.getPath("userData"), "updates");
+const updateLog = createUpdateLog(join(app.getPath("userData"), "update.log"));
 
 /** The app's own update. Only a packaged app has something to replace; the
  *  store's address and the key are constants of the modules, not settings. */
@@ -169,8 +175,10 @@ function createAppUpdater(): Updater | null {
   const exePath = app.getPath("exe");
   return createUpdater({
     currentVersion: app.getVersion(),
+    systemVersion: process.getSystemVersion(),
     platform: mac ? "mac" : "win",
     updatesDir,
+    log: updateLog,
     // Chromium's network stack rather than Node's: it follows the system's
     // proxy settings and certificates. The file is written by us, so macOS puts
     // no quarantine mark on it.
@@ -200,18 +208,20 @@ ipcMain.handle(CH.updateState, (): UpdateState => updater?.state() ?? { kind: "n
 // Not awaited: it takes as long as the download, and the strip hears every step.
 ipcMain.handle(CH.updateInstall, () => { void updater?.install(); });
 ipcMain.handle(CH.updateLater, () => updater?.later());
+ipcMain.handle(CH.listOpen, (_e, open: unknown) => updater?.setListOpen(open === true));
 ipcMain.handle(CH.openSite, () => shell.openExternal(SITE_URL));
 
 /** Removes what the update before this start has left, then looks for the next
  *  one: in this order, so that the cleaning never meets a new download. */
 async function startUpdates(active: Updater): Promise<void> {
-  if (process.platform === "darwin") await cleanMacLeftovers(bundleOf(app.getPath("exe")), updatesDir);
-  await cleanUpdates(updatesDir, app.getVersion());
+  if (process.platform === "darwin") await cleanMacLeftovers(bundleOf(app.getPath("exe")), updatesDir, updateLog);
+  await cleanUpdates(updatesDir, app.getVersion(), updateLog);
   setTimeout(() => void active.check(), FIRST_UPDATE_CHECK_MS);
   setInterval(() => void active.check(), UPDATE_CHECK_EVERY_MS);
 }
 
 app.whenReady().then(() => {
+  if (!firstInstance) return; // on its way out
   createWindow();
   // Both backends spawn the same two static binaries; warming them here is what
   // keeps Gatekeeper's first-launch check off the user's first Run.

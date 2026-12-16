@@ -13,6 +13,9 @@ const fakeApi: Api = makeFakeApi({
   onUpdateState: (cb) => { tell = cb; },
   updateInstall: async () => { asked.push("install"); },
   updateLater: async () => { asked.push("later"); },
+  setListOpen: async (open) => { asked.push(open ? "list" : "no list"); },
+  pickFiles: async () => ["/in/photo.jpg"],
+  inspectFiles: async (paths) => paths.map((path) => ({ path, info: null, error: "unreadable" })),
 });
 
 let App: () => React.JSX.Element;
@@ -38,7 +41,7 @@ test("a version found before the window opened is offered, and the press reaches
   await waitFor(() => expect(strip()?.textContent).toContain("Version 0.11.1 is available"));
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
   fireEvent.click(screen.getByRole("button", { name: "Later" }));
-  expect(asked).toEqual(["install", "later"]);
+  expect(asked.filter((a) => !a.endsWith("list"))).toEqual(["install", "later"]);
 });
 
 test("the strip follows the host and the language of the moment", async () => {
@@ -53,4 +56,21 @@ test("the strip follows the host and the language of the moment", async () => {
   expect(strip()?.textContent).toContain("Освободите около 1 ГБ");
   act(() => tell({ kind: "none" }));
   expect(strip()).toBeNull();
+});
+
+test("the host is told when a list gets its first file and when the last one goes, in either mode", async () => {
+  render(<App />);
+  await waitFor(() => expect(asked).toEqual(["no list"]));
+  const drop = () => screen.getByRole("button", { name: /Drop videos/ });
+  fireEvent.click(drop());
+  await waitFor(() => expect(asked).toEqual(["no list", "list"]));
+  fireEvent.click(screen.getByRole("radio", { name: "Metadata" })); // the other mode keeps its own list
+  expect(asked).toEqual(["no list", "list"]);
+  fireEvent.click(drop());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Clear" })).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Uniquify" }));
+  expect(asked).toEqual(["no list", "list"]);
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  await waitFor(() => expect(asked).toEqual(["no list", "list", "no list"]));
 });

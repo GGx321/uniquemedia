@@ -16,8 +16,34 @@ nothing but the metadata. Everything runs on your computer.
     bun run dev      # launches the app with reload
 
 Drop videos and photos, choose the settings, look at the live preview, press
-«Уникализировать». Installers for macOS and Windows are built in GitHub Actions
-from a `vX.Y.Z` tag.
+**Uniquify**. The app speaks English by default; `EN / RU` in the header switches
+to Russian and the choice is remembered. All texts live in `src/i18n`.
+
+Closing the window quits the app, on macOS too.
+
+### Updates
+
+The app looks for a newer version shortly after it starts and every 6 hours, and
+offers it in a strip at the top of the window. Nothing is downloaded until you
+press **Update**. It then waits for a running queue, downloads the installer,
+checks its signature and hash, replaces itself and starts again; with files in
+the list it asks before the restart, which clears them. If macOS does not allow
+the replacement, it opens the checked disk image for you to drag the app by hand.
+What went wrong is in `update.log` in the app's data folder.
+
+### Releasing a version
+
+1. Set the version in `package.json`, commit to `main`, push a tag `vX.Y.Z`.
+2. `build.yml` builds the macOS and Windows installers and checks them on real
+   machines: what is inside, that closing the window quits, that an update
+   installs. Only then does it publish the GitHub release.
+3. `landing-downloads.yml` copies the installers to the site's store, then writes
+   `latest.json` (read by the site) and `update.json` (read by the app, through
+   `uniquemedia.asmlk.dev/update.json`, see `landing/vercel.json`).
+
+`update.json` is signed with an Ed25519 key, the repository secret
+`UPDATE_SIGNING_KEY`. The public half is in `src/node/update/manifest.ts`:
+changing the key cuts every installed version off from updates.
 
 ## CLI
     bun run src/cli.ts <input.mp4|input.jpg> --count 30 --format reels --out out
@@ -46,6 +72,7 @@ Flags:
 
 ## Test
     bun test src electron
+    bun test scripts/landing scripts/signAdhoc.test.ts
     bunx tsc --noEmit -p tsconfig.json
 
 ## 🎬 Что приложение делает с видео

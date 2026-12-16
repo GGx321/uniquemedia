@@ -3,7 +3,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UUID } from "builder-util-runtime";
+import { winInstaller } from "./installer";
 import { UpdateError } from "./problem";
+import { assetOf } from "./testUpdate";
 import { WIN_APP_GUID, canInstallSilently, startWinInstaller, winInstallerArgs, type RegistryHas } from "./winInstall";
 
 let dir = "";
@@ -43,6 +45,17 @@ test("the registry key is the one electron-builder derives from the app id", () 
 
 test("an installer that cannot be started is a failure the app can show", () => {
   expect(() => startWinInstaller(join(dir, "missing.exe"), [])).toThrow(UpdateError);
+});
+
+test("an installer that changed since it was downloaded is refused right before it would start", async () => {
+  const bytes = new TextEncoder().encode("the signed installer");
+  const file = join(dir, "update.exe");
+  const prepare = () => winInstaller({ exePath: exe }).prepare(file, "0.11.1", new AbortController().signal, assetOf("0.11.1/a.exe", bytes));
+  writeFileSync(file, bytes);
+  expect(typeof (await prepare()).commit).toBe("function");
+  writeFileSync(file, "another installer  !");
+  await expect(prepare()).rejects.toThrow(UpdateError);
+  expect(existsSync(file)).toBe(false);
 });
 
 test.skipIf(process.platform === "win32")("the installer is started with its arguments", async () => {

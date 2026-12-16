@@ -20,6 +20,8 @@ import { builtinModules } from "node:module";
 import { readdirSync, readFileSync, lstatSync, statSync, openSync, readSync, closeSync, existsSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
+import { minSystem } from "./landing/minSystem";
+import { runTool } from "../src/node/update/tools";
 
 type Platform = "darwin" | "win32";
 
@@ -318,6 +320,23 @@ function checkBinaryCpu(asar: Asar, name: string, rel: string, platform: Platfor
   if (cpu !== arch) fail(`${name} binary is ${cpu ?? "not an executable"}, this build is ${platform}/${arch}`);
 }
 
+// ---------- minimum system ----------
+
+/** update.json tells older systems not to offer this version; what it says must be what the app needs. */
+async function checkMinSystem(appPath: string, platform: Platform): Promise<void> {
+  const root = z.object({ devDependencies: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(readFileSync(resolve(import.meta.dir, "..", "package.json"), "utf8")));
+  try {
+    const { mac } = minSystem(root.devDependencies.electron);
+    if (platform !== "darwin") return;
+    const plist = join(appPath, "Contents", "Info.plist");
+    const { stdout } = await runTool("/usr/bin/plutil", ["-extract", "LSMinimumSystemVersion", "raw", "-o", "-", plist], { ms: 10_000 });
+    if (stdout !== mac) fail(`the app needs macOS ${stdout}, scripts/landing/minSystem.ts says ${mac}`);
+  } catch (err) {
+    fail(String(err));
+  }
+}
+
 // ---------- smoke ----------
 
 const smokeSchema = z.object({
@@ -376,6 +395,7 @@ for (const file of REQUIRED_APP_FILES) {
 for (const folder of REQUIRED_APP_FOLDERS) {
   if (![...asar.entries.keys()].some((path) => path.startsWith(`${folder}/`))) fail(`no files in app.asar under ${folder}`);
 }
+await checkMinSystem(appPath, platform);
 checkPackages(asar, `${asarFile}.unpacked`, platform, arch);
 checkFfprobe(asar, appPath, platform, arch);
 const exe = platform === "win32" ? ".exe" : "";

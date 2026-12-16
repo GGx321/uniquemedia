@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeResponse } from "../../nativeGlobals";
-import { readUpdate, type UpdateManifest } from "../../src/node/update/manifest";
+import { SITE_ORIGIN, UPDATE_URLS, readUpdate, type UpdateManifest } from "../../src/node/update/manifest";
 import { makeKeys, manifestOf } from "../../src/node/update/testUpdate";
 import { loadSigningKey, signUpdate } from "./updateJson";
 
@@ -66,4 +66,30 @@ test("the uploader stops at a missing or wrong key before it asks the store anyt
   } finally {
     await server.stop(true);
   }
+});
+
+test("the Blob library is loaded only after the key has left the environment", async () => {
+  // Stands in for the library and looks around while it loads, as a bad release of it could.
+  const spy = join(dir, "spy.ts");
+  writeFileSync(spy, `
+    import { plugin } from "bun";
+    plugin({ name: "spy", setup(build) {
+      build.onLoad({ filter: /@vercel[\\/\\\\]blob[\\/\\\\]dist[\\/\\\\]index\\.(c?js)$/ }, () => ({
+        loader: "js",
+        contents: "console.log('library sees the key: ' + ('UPDATE_SIGNING_KEY' in process.env)); export const del = 0, list = 0, put = 0;",
+      }));
+    } });`);
+  const child = Bun.spawn([process.execPath, "--preload", spy, join(import.meta.dir, "upload.ts"), "v9.9.9", dir], {
+    env: { PATH: process.env.PATH ?? "", HOME: dir, BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_test_0000000000", UPDATE_SIGNING_KEY: pemOf() },
+    stdout: "pipe", stderr: "pipe",
+  });
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  expect(stdout.trim()).toBe("library sees the key: false");
+  expect(stderr).toContain("UPDATE_SIGNING_KEY does not belong"); // and the uploader itself still had it
+});
+
+test("the site passes the app's first address on to the store's file", async () => {
+  const { rewrites } = await Bun.file(join(import.meta.dir, "../../landing/vercel.json")).json();
+  const [own, direct] = UPDATE_URLS;
+  expect(rewrites).toContainEqual({ source: own.slice(SITE_ORIGIN.length), destination: direct });
 });

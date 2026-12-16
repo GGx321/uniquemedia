@@ -75,9 +75,13 @@ export type UpdateState =
   /** Nothing to show: no newer version, not looked yet, or put off with Later. */
   | { kind: "none" }
   | { kind: "available"; version: string }
+  /** Newer, but this version cannot install it by itself: the site has it. */
+  | { kind: "onSite"; version: string }
   /** Pressed while a batch runs: it goes on by itself when the batch is done. */
   | { kind: "waiting"; version: string }
   | { kind: "downloading"; version: string; percent: number }
+  /** Downloaded, but files are in the list and a restart drops them: it takes one more press. */
+  | { kind: "ready"; version: string }
   | { kind: "installing"; version: string }
   /** macOS would not let the app replace itself: the image is open, the rest is by hand. */
   | { kind: "manual"; version: string }
@@ -104,6 +108,7 @@ export const CH = {
   updateState: "update-state",
   updateInstall: "update-install",
   updateLater: "update-later",
+  listOpen: "list-open",
   openSite: "open-site",
   // events (main -> renderer):
   evtProgress: "evt:batch-progress",
@@ -173,10 +178,13 @@ export interface Api {
   revealInFolder(path: string): Promise<void>;
   /** Where the app's own update stands now; what comes later is on `onUpdateState`. */
   updateState(): Promise<UpdateState>;
-  /** The press on Update, and on trying again. Nothing is downloaded before it. */
+  /** The press on Update, on trying again and on restarting now. Nothing is downloaded before it. */
   updateInstall(): Promise<void>;
   /** Hides the strip until the next start; stops a download that is under way. */
   updateLater(): Promise<void>;
+  /** Tells the host whether files are in a list, on start and on every change:
+   *  an update then asks before it restarts the app. Nothing else depends on it. */
+  setListOpen(open: boolean): Promise<void>;
   /** The public site in the browser, where the installers can be had by hand. */
   openSite(): Promise<void>;
   /** `path` is the file the copy is being written to; it is there to be named,

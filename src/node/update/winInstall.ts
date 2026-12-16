@@ -25,7 +25,7 @@ const registryHas: RegistryHas = (hive) =>
     const reg = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
     // Only whether it answers: the path it prints is in the console's code
     // page, so a Cyrillic user name would not compare.
-    execFile(reg, ["query", `${hive}\\Software\\${WIN_APP_GUID}`, "/v", "InstallLocation"], { windowsHide: true }, (err) => resolve(err === null));
+    execFile(reg, ["query", `${hive}\\Software\\${WIN_APP_GUID}`, "/v", "InstallLocation"], { windowsHide: true, timeout: 10_000 }, (err) => resolve(err === null));
   });
 
 /**

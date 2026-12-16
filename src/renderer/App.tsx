@@ -56,6 +56,11 @@ export function App() {
   const [metaFiles, setMetaFiles] = useState<string[]>([]);
   const batch = useBatch();
   const update = useUpdate();
+  // Only so that an update asks before its restart empties the lists.
+  const listOpen = uniqFiles.paths.length > 0 || metaFiles.length > 0;
+  useEffect(() => {
+    api.setListOpen(listOpen).catch(() => {});
+  }, [listOpen]);
   const [side, setSide] = useState<Side>("preview");
   const sideLabelId = useId();
   // The verdicts hold sentences, so the plan is made again when the language changes.

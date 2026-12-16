@@ -24,6 +24,7 @@ export function makeFakeApi(overrides: Partial<Api> = {}): Api {
     updateState: async () => ({ kind: "none" }),
     updateInstall: async () => {},
     updateLater: async () => {},
+    setListOpen: async () => {},
     openSite: async () => {},
     onBatchProgress: () => {},
     onCopyDone: () => {},

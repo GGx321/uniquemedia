@@ -173,20 +173,10 @@ export function planUpload(input: {
   const inStore = new Map(
     input.blobs.filter((b) => b.pathname.startsWith(BLOB_PREFIX) && !NOTES.includes(b.pathname)).map((b) => [b.pathname, b.size]),
   );
-  // Files that go before the new update.json is out: the present one must stop naming them first. The apps then find
-  // none for some minutes, which they take for "nothing new".
-  let updateRefs = input.updateRefs ?? [];
-  const withdrawIfNamed = (pathnames: string[]): PlanStep[] => {
-    if (!pathnames.some((p) => updateRefs.includes(p))) return [];
-    updateRefs = [];
-    return [{ kind: "withdraw-update" }];
-  };
+  const WAIT: PlanStep = { kind: "wait", seconds: CACHE_WAIT_SECONDS };
   // Leftovers nothing references (and the upload will not overwrite) go first; they never count toward the peak.
   const stale = [...inStore.keys()].filter((p) => !refs.includes(p) && !newPaths.has(p));
   const start = new Map([...inStore].filter(([p]) => !stale.includes(p)));
-  // A latest.json cached from an earlier run may still point at them, so wait before deleting.
-  const head: PlanStep[] =
-    stale.length > 0 ? [...withdrawIfNamed(stale), { kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: stale }] : [];
   const kept = refs.filter((p) => !newPaths.has(p) && start.has(p)); // the old installers that outlive the uploads
 
   // Nothing to send when the same path with the same size is already there (a re-run after a partial one).
@@ -196,18 +186,40 @@ export function planUpload(input: {
     return inStore.get(f.pathname) === f.size && !differing.has(f.pathname) ? [] : [{ kind: "upload", platform, pathname: f.pathname, bytes: f.size }];
   };
   const newPath = (platform: Platform) => (files.find((f) => f.platform === platform) as (typeof files)[number]).pathname;
+  // Another build of a version that is out already: its files are replaced under their names.
+  const overwritten = (["mac", "win"] as const).filter((p) => uploadOf(p).length > 0 && inStore.has(newPath(p))).map(newPath);
+
+  // Before a file goes or changes, the present update.json must stop naming it, and every cached copy of that must have
+  // expired: an app that follows it would download 160 MB for nothing. Until the new one is out the apps find none, which
+  // they take for "nothing new", and a run that stops half way leaves it like that.
+  let updateRefs = input.updateRefs ?? [];
+  const withdrawIfNamed = (pathnames: string[]): PlanStep[] => {
+    if (!pathnames.some((p) => updateRefs.includes(p))) return [];
+    updateRefs = [];
+    return [{ kind: "withdraw-update" }];
+  };
+  const withdrawn = withdrawIfNamed([...stale, ...overwritten]);
+  const head: PlanStep[] = [
+    ...withdrawn,
+    // A latest.json cached from an earlier run may still point at the leftovers, so wait for that one too.
+    ...(withdrawn.length > 0 || stale.length > 0 ? [WAIT] : []),
+    ...(stale.length > 0 ? [{ kind: "delete", pathnames: stale } as const] : []),
+  ];
+  // A file that was replaced can come out of a cache in its old form for as long, and update.json is signed over the new.
+  const settle: PlanStep[] = overwritten.length > 0 ? [WAIT] : [];
+
   const tooBig = (peak: number, what: string) =>
     new Error(`Storage would reach ${(peak / 1048576).toFixed(0)} MB${what}, over the ${(limit / 1048576).toFixed(0)} MB limit; nothing was changed`);
 
   const final = { version, mac: newPath("mac"), win: newPath("win") };
-  const publishFinal: PlanStep[] = [{ kind: "publish", ...final }, { kind: "publish-update", ...final }];
+  const publishFinal: PlanStep[] = [...settle, { kind: "publish", ...final }, { kind: "publish-update", ...final }];
 
   const allSteps: PlanStep[] = [
     ...head,
     ...uploadOf("mac"),
     ...uploadOf("win"),
     ...publishFinal,
-    ...(kept.length > 0 ? [{ kind: "wait", seconds: CACHE_WAIT_SECONDS } as const, { kind: "delete", pathnames: kept } as const] : []),
+    ...(kept.length > 0 ? [WAIT, { kind: "delete", pathnames: kept } as const] : []),
   ];
   const allPeak = peakOf(start, allSteps);
   if (allPeak <= limit) return { mode: "all", steps: allSteps, peakBytes: allPeak };
@@ -226,7 +238,7 @@ export function planUpload(input: {
     else rolling.push(...publishFinal);
     if (newPaths.has(old)) continue;
     if (platform === "mac") rolling.push(...withdrawIfNamed([old]));
-    rolling.push({ kind: "wait", seconds: CACHE_WAIT_SECONDS }, { kind: "delete", pathnames: [old] });
+    rolling.push(WAIT, { kind: "delete", pathnames: [old] });
   }
   const rollingPeak = peakOf(start, rolling);
   if (rollingPeak > limit) throw tooBig(rollingPeak, " even rolling one platform at a time");

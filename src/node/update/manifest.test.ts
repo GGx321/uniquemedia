@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createPublicKey } from "node:crypto";
-import { MAX_INSTALLER_BYTES, STORE_ORIGIN, UPDATE_PUBLIC_KEY, compareVersions, readManifest, readUpdate } from "./manifest";
+import { MAX_INSTALLER_BYTES, SITE_ORIGIN, STORE_ORIGIN, UPDATE_PUBLIC_KEY, compareVersions, readManifest, readUpdate, runsOn } from "./manifest";
 import { envelopeOf, makeKeys, manifestOf } from "./testUpdate";
 
 const { privateKey, publicKey } = makeKeys();
@@ -61,6 +61,11 @@ test("a signed manifest with a wrong field is refused", () => {
     "another host": { ...good, mac: { ...mac, url: "https://evil.example/uniquemedia/a.dmg" } },
     "a host that only starts like the store": { ...good, mac: { ...mac, url: `${STORE_ORIGIN}.evil.example/uniquemedia/a.dmg` } },
     "the store's host as a user name": { ...good, mac: { ...mac, url: `${STORE_ORIGIN}@evil.example/uniquemedia/a.dmg` } },
+    "a user name on the store's own host": { ...good, mac: { ...mac, url: mac.url.replace("https://", "https://u:p@") } },
+    "a minimum system that is no version": { ...good, mac: { ...mac, minSystem: "Tahoe" } },
+    "a minimum system that is a number": { ...good, win: { ...mac, minSystem: 10 } },
+    "a self-update version that is none": { ...good, selfUpdateFrom: "0.12" },
+    "another folder of our own domain": { ...good, mac: { ...mac, url: `${SITE_ORIGIN}/en/a.dmg` } },
     "another folder of the store": { ...good, mac: { ...mac, url: `${STORE_ORIGIN}/other/a.dmg` } },
     "size 0": { ...good, mac: { ...mac, size: 0 } },
     "a size that is not whole": { ...good, mac: { ...mac, size: 1.5 } },
@@ -73,6 +78,30 @@ test("a signed manifest with a wrong field is refused", () => {
   }
 });
 
+test("the optional fields are read when they are there", () => {
+  const good = manifestOf("0.11.1");
+  const full = { ...good, selfUpdateFrom: "0.11.0", mac: { ...good.mac, minSystem: "12.0" }, win: { ...good.win, minSystem: "10.0.17763" } };
+  expect(read(envelopeOf(full, privateKey))).toEqual(full);
+});
+
+test("fields a later version adds are ignored, in the payload, in a file's entry and beside the signature", () => {
+  // The format cannot be changed for apps already installed, only added to.
+  const good = manifestOf("0.11.1");
+  const later = { ...good, notes: { en: "New" }, mac: { ...good.mac, arch: "arm64" }, linux: { url: 1 } };
+  const envelope: object = JSON.parse(envelopeOf(later, privateKey));
+  expect(read(JSON.stringify({ ...envelope, signature2: "another key's", keyId: 2 }))).toEqual(good);
+});
+
+test("a version runs on its minimum system and newer ones, and anywhere when none is named", () => {
+  const { mac } = manifestOf("0.11.1");
+  const needs = (minSystem: string) => ({ ...mac, minSystem });
+  expect(runsOn(needs("12.0"), "12.0")).toBe(true);
+  expect(runsOn(needs("12.0"), "27.2.1")).toBe(true);
+  expect(runsOn(needs("13.0"), "12.7.6")).toBe(false);
+  expect(runsOn(needs("10.0.22000"), "10.0.19045")).toBe(false);
+  expect(runsOn(mac, "1.0")).toBe(true);
+});
+
 test("text that is not an envelope is refused", () => {
   for (const text of ["", "null", "[]", "<html>", '{"payload":1,"signature":"a"}']) expect(() => readManifest(text, publicKey)).toThrow();
 });
@@ -80,4 +109,11 @@ test("text that is not an envelope is refused", () => {
 test("the key the app carries is an Ed25519 public key", () => {
   const key = createPublicKey({ key: Buffer.from(UPDATE_PUBLIC_KEY, "base64"), format: "der", type: "spki" });
   expect(key.asymmetricKeyType).toBe("ed25519");
+});
+
+test("an installer may lie on our own domain too, so the store can be moved without cutting installed apps off", () => {
+  const { privateKey, publicKey } = makeKeys();
+  const moved = manifestOf("0.11.1");
+  moved.mac = { ...moved.mac, url: `${SITE_ORIGIN}/uniquemedia/0.11.1/a.dmg` };
+  expect(readUpdate(envelopeOf(moved, privateKey), "0.11.0", publicKey)?.mac.url).toBe(moved.mac.url);
 });

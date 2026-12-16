@@ -16,7 +16,13 @@ export const UPDATE_PUBLIC_KEY = "MCowBQYDK2VwAyEA+Kdxs1MuObzJuEx+dZxpwwNodrCJEa
 
 export const STORE_ORIGIN = "https://tympjxuqxtqztyzm.public.blob.vercel-storage.com";
 const STORE_FOLDER = "/uniquemedia/";
-export const UPDATE_URL = `${STORE_ORIGIN}${STORE_FOLDER}update.json`;
+/** Our own domain. It is asked first and only passes the store's answer on
+ *  (landing/vercel.json): installed apps keep these addresses for good, and this
+ *  is the one that can be pointed at another store later. */
+export const SITE_ORIGIN = "https://uniquemedia.asmlk.dev";
+export const UPDATE_URLS = [`${SITE_ORIGIN}/update.json`, `${STORE_ORIGIN}${STORE_FOLDER}update.json`] as const;
+/** Where an installer may lie. */
+const INSTALLER_ORIGINS = [STORE_ORIGIN, SITE_ORIGIN];
 
 /** An installer is about 160 MB; anything near this is a mistake. */
 export const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
@@ -28,20 +34,27 @@ export interface UpdateAsset {
   size: number;
   /** Lowercase hex. */
   sha512: string;
+  /** The oldest system version this one starts on; left out, any. */
+  minSystem?: string;
 }
 
 export interface UpdateManifest extends Record<UpdatePlatform, UpdateAsset> {
   version: string;
   publishedAt: string;
+  /** The oldest app version that can install this one by itself; an older one
+   *  sends its user to the site. Left out, every version can. */
+  selfUpdateFrom?: string;
 }
 
 const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+/** «12.0», «10.0.17763»: systems do not all count in three parts. */
+const SYSTEM_VERSION = /^\d{1,6}(\.\d{1,6}){0,3}$/;
 
 const refuse = (what: string): never => {
   throw new Error(`update.json refused: ${what}`);
 };
 
-/** Negative when `a` is older than `b`. Both are plain X.Y.Z. */
+/** Negative when `a` is older than `b`. Plain numbers with dots; a part that is left out counts as 0. */
 export function compareVersions(a: string, b: string): number {
   const pa = a.split(".").map(Number);
   const pb = b.split(".").map(Number);
@@ -58,14 +71,16 @@ function recordOf(value: unknown, what: string): Record<string, unknown> {
 }
 
 function assetOf(value: unknown, what: string): UpdateAsset {
-  const { url, size, sha512 } = recordOf(value, what);
+  const { url, size, sha512, minSystem } = recordOf(value, what);
   if (typeof url !== "string" || !URL.canParse(url)) return refuse(`${what} has no address`);
   const parsed = new URL(url);
   // `origin` is scheme, host and port together, and never the user name part.
-  if (parsed.origin !== STORE_ORIGIN || !parsed.pathname.startsWith(STORE_FOLDER)) return refuse(`${what} is not in the store`);
+  if (!INSTALLER_ORIGINS.includes(parsed.origin) || parsed.username !== "" || !parsed.pathname.startsWith(STORE_FOLDER)) return refuse(`${what} is not in the store`);
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 1 || size > MAX_INSTALLER_BYTES) return refuse(`${what} has a wrong size`);
   if (typeof sha512 !== "string" || !/^[0-9a-f]{128}$/.test(sha512)) return refuse(`${what} has no sha512`);
-  return { url, size, sha512 };
+  if (minSystem === undefined) return { url, size, sha512 };
+  if (typeof minSystem !== "string" || !SYSTEM_VERSION.test(minSystem)) return refuse(`${what} has a wrong minimum system`);
+  return { url, size, sha512, minSystem };
 }
 
 /** The payload's bytes, once their signature is found good. */
@@ -78,13 +93,23 @@ function signedBytes(text: string, publicKey: string): Buffer {
   return bytes;
 }
 
-/** Throws unless the text is signed with the key and every field is right. */
+/**
+ * Throws unless the text is signed with the key and every field is right.
+ *
+ * Installed apps keep this reader for good, so the format can only be added to:
+ * a field that is not known here is passed over, in the payload and beside the
+ * signature (where one made with a next key could go), and a field that could
+ * be missing in an older file is optional.
+ */
 export function readManifest(text: string, publicKey: string = UPDATE_PUBLIC_KEY): UpdateManifest {
   const payload: unknown = JSON.parse(signedBytes(text, publicKey).toString("utf8"));
-  const { version, publishedAt, mac, win } = recordOf(payload, "the payload");
+  const { version, publishedAt, selfUpdateFrom, mac, win } = recordOf(payload, "the payload");
   if (typeof version !== "string" || !VERSION.test(version)) return refuse("the version is not X.Y.Z");
   if (typeof publishedAt !== "string" || Number.isNaN(Date.parse(publishedAt))) return refuse("no publishing date");
-  return { version, publishedAt, mac: assetOf(mac, "the mac file"), win: assetOf(win, "the windows file") };
+  const manifest = { version, publishedAt, mac: assetOf(mac, "the mac file"), win: assetOf(win, "the windows file") };
+  if (selfUpdateFrom === undefined) return manifest;
+  if (typeof selfUpdateFrom !== "string" || !VERSION.test(selfUpdateFrom)) return refuse("selfUpdateFrom is not X.Y.Z");
+  return { ...manifest, selfUpdateFrom };
 }
 
 /** The manifest when it is an update for `currentVersion`, null when it names
@@ -92,4 +117,9 @@ export function readManifest(text: string, publicKey: string = UPDATE_PUBLIC_KEY
 export function readUpdate(text: string, currentVersion: string, publicKey: string = UPDATE_PUBLIC_KEY): UpdateManifest | null {
   const manifest = readManifest(text, publicKey);
   return compareVersions(manifest.version, currentVersion) > 0 ? manifest : null;
+}
+
+/** Whether a computer with this system version can start the new one. */
+export function runsOn(asset: UpdateAsset, systemVersion: string): boolean {
+  return asset.minSystem === undefined || compareVersions(asset.minSystem, systemVersion) <= 0;
 }

@@ -251,9 +251,14 @@ describe("planUpload", () => {
     expect(kinds(resized)).toContain("upload:mac");
   });
 
-  test("a file of the same size whose content differs is uploaded again: update.json signs the new content", () => {
-    const blobs = [{ pathname: P("0.7.1", "n.dmg"), size: 150 * MB, differs: true }, ...store];
-    expect(kinds(planUpload({ version: "0.7.1", current, blobs, files: files(150 * MB, 140 * MB) }))).toContain("upload:mac");
+  test("the same version with another content: update.json goes first, and comes back only when the old files have left every cache", () => {
+    const mine = { version: "0.7.1", mac: P("0.7.1", "n.dmg"), win: P("0.7.1", "n.exe") };
+    const blobs = [
+      { pathname: mine.mac, size: 150 * MB, differs: true },
+      { pathname: mine.win, size: 140 * MB },
+    ];
+    const plan = planUpload({ version: "0.7.1", current: mine, blobs, files: files(150 * MB, 140 * MB), updateRefs: [mine.mac, mine.win] });
+    expect(kinds(plan)).toEqual(["withdraw-update", "wait", "upload:mac", "wait", "publish", "publish-update"]);
   });
 
   test("re-uploading the current version overwrites it and deletes nothing", () => {
@@ -464,6 +469,79 @@ describe("a run that died between latest.json and update.json", () => {
     expect([...r.store.keys()].sort()).toEqual([cur.mac, cur.win]);
     expect(r.update()).toEqual({ mac: cur.mac, win: cur.win });
   });
+});
+
+describe("a run that fails at any step, and the run after it", () => {
+  type File = { size: number; content: string };
+  type Named = Record<"mac" | "win", { path: string; content: string }>;
+  /** The store with the contents of its files, and what update.json promises about them. */
+  interface Store { files: Map<string, File>; latest: { version: string; mac: string; win: string } | null; update: Named | null }
+  const copy = (s: Store): Store => ({ ...s, files: new Map(s.files) });
+
+  /** Publishes `version` as built in `build`; stops before step `failAt`. Returns whether it got to the end. */
+  async function release(s: Store, version: string, build: string, size: number, failAt: number, what: string): Promise<boolean> {
+    const files = (["mac", "win"] as const).map((platform) => ({ platform, name: platform === "mac" ? "a.dmg" : "a.exe", size, content: `${version} ${platform} ${build}` }));
+    const contentAt = (path: string) => files.find((f) => path === P(version, f.name))?.content;
+    const plan = planUpload({
+      version,
+      current: s.latest,
+      blobs: [...s.files].map(([pathname, f]) => ({ pathname, size: f.size, differs: contentAt(pathname) !== undefined && contentAt(pathname) !== f.content })),
+      files,
+      updateRefs: s.update ? [s.update.mac.path, s.update.win.path] : [],
+    });
+    let cached: (Named | null)[] = []; // copies of update.json an app may still get
+    let overwritten = new Set<string>(); // paths where the old file may still be served
+    let done = 0;
+    const step = (change: () => void) => async () => {
+      if (done++ === failAt) throw new Error("stopped");
+      change();
+      for (const note of [s.update, ...cached]) {
+        for (const { path, content } of note ? [note.mac, note.win] : []) {
+          if (s.files.get(path)?.content !== content) throw new Error(`${what}: after step ${done} update.json promises ${content}, the store has ${s.files.get(path)?.content ?? "nothing"}`);
+        }
+      }
+    };
+    const setUpdate = (next: Named | null) => { cached.push(s.update); s.update = next; };
+    try {
+      await executePlan(plan, {
+        upload: (x) => step(() => { if (s.files.has(x.pathname)) overwritten.add(x.pathname); s.files.set(x.pathname, { size, content: contentAt(x.pathname) ?? "" }); })(),
+        publish: (x) => step(() => { s.latest = { version: x.version, mac: x.mac, win: x.win }; })(),
+        publishUpdate: (x) => step(() => {
+          if (overwritten.has(x.mac) || overwritten.has(x.win)) throw new Error(`${what}: update.json is out while the old file may still be served`);
+          setUpdate({ mac: { path: x.mac, content: contentAt(x.mac) ?? "" }, win: { path: x.win, content: contentAt(x.win) ?? "" } });
+        })(),
+        withdrawUpdate: step(() => setUpdate(null)),
+        remove: (paths) => step(() => { for (const p of paths) s.files.delete(p); })(),
+        sleep: (ms) => step(() => { if (ms >= CACHE_WAIT_SECONDS * 1000) { cached = []; overwritten = new Set(); } })(),
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error && err.message === "stopped") return false;
+      throw err;
+    }
+  }
+
+  for (const [mode, size] of [["all at once", 160 * MB], ["one platform at a time", 300 * MB]] as const) {
+    test(`${mode}: update.json never promises a file the store does not have, and the last full run leaves it right`, async () => {
+      const start: Store = { files: new Map(), latest: null, update: null };
+      expect(await release(start, "0.11.0", "b1", size, -1, "first")).toBe(true);
+      const STEPS = 14; // more than any plan has
+      for (const [version, build] of [["0.12.0", "b1"], ["0.11.0", "b2"]] as const) {
+        for (let failAt = -1; failAt < STEPS; failAt++) {
+          const after = copy(start);
+          await release(after, version, build, size, failAt, `${version} ${build} stops at ${failAt}`);
+          for (const [nextVersion, nextBuild] of [[version, build], [version, "b3"], ["0.13.0", "b1"]] as const) {
+            for (let nextFailAt = -1; nextFailAt < STEPS; nextFailAt++) {
+              const s = copy(after);
+              const what = `${version} ${build} stops at ${failAt}, then ${nextVersion} ${nextBuild} at ${nextFailAt}`;
+              const finished = await release(s, nextVersion, nextBuild, size, nextFailAt, what);
+              if (finished) expect(s.update?.mac.content, what).toBe(`${nextVersion} mac ${nextBuild}`);
+            }
+          }
+        }
+      }
+    });
+  }
 });
 
 describe("updateRefsOf", () => {
