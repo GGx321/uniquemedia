@@ -15,9 +15,9 @@ export const enWindow = {
   update: {
     label: "App update",
     available: (version: string): string => `Version ${version} is available`,
-    waiting: "Waits for the queue to finish, then the app updates and restarts by itself",
-    downloading: (percent: number): string => `Downloading… ${percent}%. The app will restart by itself.`,
-    ready: (version: string): string => `Version ${version} is ready. Restarting clears the file list.`,
+    waiting: "Waits for the queue to finish. The app will have to restart then.",
+    downloading: (percent: number): string => `Downloading… ${percent}%. The app will have to restart then.`,
+    ready: (version: string): string => `Version ${version} is ready. The restart clears the file list and the settings.`,
     installing: "Installing…",
     manual: "Quit the app, then drag the new one from the opened window into Applications.",
     problems: {

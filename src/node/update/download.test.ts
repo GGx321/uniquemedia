@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeAbortController, nativeResponse } from "../../../nativeGlobals";
 import { assertSpace, assertWhole, cleanUpdates, fetchUpdateText, obtainInstaller, type UpdateFetch } from "./download";
-import { STORE_ORIGIN, UPDATE_URLS, type UpdateManifest } from "./manifest";
+import { STORE_ORIGIN, UPDATE_URLS, type UpdateOffer } from "./manifest";
 import { UpdateError } from "./problem";
 import { manifestOf, sha512Of } from "./testUpdate";
 
 /** Over real HTTP: the store is a local server, reached through the same fetch options. */
 const bytes = new Uint8Array(300_000).map((_, i) => (i * 7) % 251);
 const manifest = manifestOf("0.11.1", bytes);
+const offerOf = (version: string): UpdateOffer => ({ version, asset: manifestOf(version, bytes).mac });
 
 let answer: (request: Request) => Response | Promise<Response>;
 let requests = 0;
@@ -34,9 +35,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const viaServer: UpdateFetch = (url, init) => Bun.fetch(url.replace(STORE_ORIGIN, server.url.origin), init);
 
-function obtain(over: { manifest?: UpdateManifest; updatesDir?: string; signal?: AbortSignal; onProgress?: (f: number) => void; stallMs?: number } = {}) {
+function obtain(over: { offer?: UpdateOffer; updatesDir?: string; signal?: AbortSignal; onProgress?: (f: number) => void; stallMs?: number } = {}) {
   return obtainInstaller({
-    fetch: viaServer, manifest, platform: "mac", updatesDir: dir, signal: new AbortController().signal, onProgress: () => {}, ...over,
+    fetch: viaServer, offer: offerOf("0.11.1"), platform: "mac", updatesDir: dir, signal: new AbortController().signal, onProgress: () => {}, ...over,
   });
 }
 const problemOf = (p: Promise<unknown>): Promise<string> =>
@@ -97,7 +98,7 @@ test("a missing file, a redirect and an unreachable store are network problems, 
   answer = (request) => (request.url.endsWith("/elsewhere") ? new nativeResponse(bytes) : nativeResponse.redirect(`${server.url.origin}/elsewhere`));
   expect(await problemOf(obtain())).toBe("network");
   const unreachable: UpdateFetch = async () => { throw new TypeError("fetch failed"); };
-  expect(await problemOf(obtainInstaller({ fetch: unreachable, manifest, platform: "mac", updatesDir: dir, signal: new AbortController().signal, onProgress: () => {} }))).toBe("network");
+  expect(await problemOf(obtainInstaller({ fetch: unreachable, offer: offerOf("0.11.1"), platform: "mac", updatesDir: dir, signal: new AbortController().signal, onProgress: () => {} }))).toBe("network");
 });
 
 test("a file already downloaded and still whole is used again without a request", async () => {
@@ -116,7 +117,7 @@ test("a downloaded file that changed on the disk is downloaded again", async () 
 
 test("a new version's download replaces the older one's files", async () => {
   await obtain();
-  await obtain({ manifest: manifestOf("0.11.2", bytes) });
+  await obtain({ offer: offerOf("0.11.2") });
   expect(readdirSync(dir).every((name) => name.startsWith("0.11.2-"))).toBe(true);
 });
 
@@ -152,7 +153,7 @@ test("neither the cleaning nor a download touches what the app did not make, nor
   symlinkSync(join(theirs, "0.10.0-aaaaaa"), join(updates, "0.10.0-dddddd"));
   mkdirSync(join(updates, "my notes"));
   await cleanUpdates(updates, "0.11.0", console.error);
-  await obtain({ updatesDir: updates, manifest: manifestOf("0.11.2", bytes) });
+  await obtain({ updatesDir: updates, offer: offerOf("0.11.2") });
   expect(kept()).toBe(true);
   expect(readdirSync(updates)).toContain("my notes");
   expect(readdirSync(updates)).toContain("0.10.0-dddddd"); // not even the link, though it is named like ours

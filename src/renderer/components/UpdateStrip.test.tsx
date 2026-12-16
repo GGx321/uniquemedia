@@ -52,14 +52,14 @@ test("a failure says what to do next, offers again and leads to the site", () =>
 
 test("the restart is announced while it waits and downloads", () => {
   for (const state of [{ kind: "waiting", version }, { kind: "downloading", version, percent: 1 }] as const) {
-    expect(show(state).text()).toMatch(/restarts? by itself/);
+    expect(show(state).text()).toContain("have to restart");
     document.body.innerHTML = "";
   }
 });
 
 test("when all is ready it says what the restart costs and asks for it", () => {
   const { pressed, text, buttons } = show({ kind: "ready", version });
-  expect(text()).toContain("Version 0.11.1 is ready. Restarting clears the file list.");
+  expect(text()).toContain("Version 0.11.1 is ready. The restart clears the file list and the settings.");
   expect(buttons()).toEqual(["Restart now", "Later"]);
   press("Restart now");
   press("Later");

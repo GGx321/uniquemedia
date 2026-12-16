@@ -38,6 +38,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+/** A look for a newer version asks both addresses. */
+const BOTH = ["update.json", "update.json from the store"];
+
 const fetchStore: UpdateFetch = async (url) => {
   const [own, direct] = UPDATE_URLS;
   requests.push(url === own ? "update.json" : url === direct ? "update.json from the store" : (url.split("/").at(-1) ?? ""));
@@ -80,7 +83,7 @@ test("a newer version is offered, and nothing is downloaded before the press", a
   await updater.check();
   expect(updater.state()).toEqual({ kind: "available", version: "0.11.1" });
   expect(states).toEqual([{ kind: "available", version: "0.11.1" }]);
-  expect(requests).toEqual(["update.json"]);
+  expect(requests).toEqual(BOTH);
 });
 
 test("the same version, a store that does not answer and a foreign signature all stay silent", async () => {
@@ -94,15 +97,44 @@ test("the same version, a store that does not answer and a foreign signature all
   expect(states).toEqual([]);
 });
 
-test("our own domain is asked first; when it has no good answer, the store itself is", async () => {
-  for (const answer of [404, 500, "<html>", envelopeOf(manifestOf("0.11.9"), makeKeys().privateKey)]) {
-    site = () => answer;
-    requests = [];
-    const updater = make();
-    await updater.check();
-    expect(requests).toEqual(["update.json", "update.json from the store"]);
-    expect(updater.state()).toEqual({ kind: "available", version: "0.11.1" });
+test("the newest version that either address has decides, whatever the other one answers", async () => {
+  const bad = [404, 500, "<html>", envelopeOf(manifestOf("0.11.9"), makeKeys().privateKey), envelopeOf(manifestOf("0.11.0"), privateKey)];
+  const good = envelopeOf(manifestOf("0.11.1", bytes), privateKey);
+  for (const answer of bad) {
+    for (const [own, direct] of [[answer, good], [good, answer]] as const) {
+      site = () => own;
+      store.update = () => direct;
+      const updater = make();
+      await updater.check();
+      expect(updater.state()).toEqual({ kind: "available", version: "0.11.1" });
+    }
   }
+});
+
+test("a version counts as taken back only when nobody has it, not when one address is gone and the other is down", async () => {
+  const updater = make();
+  await updater.check();
+  site = () => 404;
+  store.update = () => 503;
+  await updater.install();
+  expect(log).toEqual(["prepare 0.11.1 50000", "commit", "quit"]);
+});
+
+test("Later pressed while the downloaded file is being checked ends it, though a batch runs", async () => {
+  // Big enough for the check to still be going when the press comes.
+  const big = new Uint8Array(96 * 1024 * 1024);
+  store = { update: () => envelopeOf(manifestOf("0.11.1", big), privateKey), installer: () => new nativeResponse(big) };
+  const updater = make({ send: (state) => {
+    states.push(state);
+    if (state.kind !== "downloading" || state.percent !== 100) return;
+    batch();
+    setTimeout(() => updater.later(), 10);
+  } });
+  await updater.check();
+  await updater.install();
+  expect(updater.state()).toEqual({ kind: "none" });
+  expect(log).toEqual([]);
+  finishAll();
 });
 
 test("the press downloads, installs and quits, in that order", async () => {
@@ -121,7 +153,7 @@ test("pressed while a batch runs, it waits and then goes on by itself", async ()
   const done = updater.install();
   await Bun.sleep(20);
   expect(updater.state()).toEqual({ kind: "waiting", version: "0.11.1" });
-  expect(requests).toEqual(["update.json"]);
+  expect(requests).toEqual(BOTH);
   running.finish();
   await done;
   expect(log).toEqual(["prepare 0.11.1 50000", "commit", "quit"]);
@@ -223,7 +255,7 @@ test("Later hides the offer for good: the next checks do not bring it back", asy
   expect(updater.state()).toEqual({ kind: "none" });
   await updater.check();
   expect(updater.state()).toEqual({ kind: "none" });
-  expect(requests).toEqual(["update.json"]);
+  expect(requests).toEqual(BOTH);
 });
 
 test("Later stops an update that waits: the prepared copy is thrown away and nothing is replaced", async () => {
@@ -279,7 +311,7 @@ test("after a failed install the next try uses the file it already has", async (
   fail = false;
   await updater.install();
   expect(log.slice(-2)).toEqual(["commit", "quit"]);
-  expect(requests.filter((r) => r !== "update.json")).toHaveLength(1);
+  expect(requests.filter((r) => !BOTH.includes(r))).toHaveLength(1);
 });
 
 test("when the app may not replace itself the checked image is opened, whether it shows early or at the last step", async () => {
@@ -378,7 +410,7 @@ test("a version this one cannot install by itself leads to the site and is never
   await updater.check();
   expect(updater.state()).toEqual({ kind: "onSite", version: "0.11.1" });
   await updater.install();
-  expect(requests).toEqual(["update.json"]);
+  expect(requests).toEqual(BOTH);
   offering(() => ({ selfUpdateFrom: "0.11.0" }));
   await updater.check();
   expect(updater.state()).toEqual({ kind: "available", version: "0.11.1" });
@@ -386,7 +418,7 @@ test("a version this one cannot install by itself leads to the site and is never
   requests = [];
   await updater.install();
   expect(updater.state()).toEqual({ kind: "onSite", version: "0.11.1" });
-  expect(requests).toEqual(["update.json"]);
+  expect(requests).toEqual(BOTH);
 });
 
 test("a press with nothing offered does nothing", async () => {

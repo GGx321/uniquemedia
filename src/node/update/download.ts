@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
-import { compareVersions, type UpdateAsset, type UpdateManifest, type UpdatePlatform } from "./manifest";
+import { compareVersions, type UpdateAsset, type UpdateOffer, type UpdatePlatform } from "./manifest";
 import { UpdateError, systemCode } from "./problem";
 
 /** The part of `fetch` this needs. The app passes Electron's `net.fetch`, which
@@ -81,7 +81,7 @@ async function receive(opts: {
 
 /** The text of the `update.json` at `url`, not looked at yet; null when there is none,
  *  which is how a version is taken back. Throws when the store cannot be reached. */
-export async function fetchUpdateText(fetch: UpdateFetch, url: string, signal?: AbortSignal, timeoutMs = 30_000): Promise<string | null> {
+export async function fetchUpdateText(fetch: UpdateFetch, url: string, signal?: AbortSignal, timeoutMs = 10_000): Promise<string | null> {
   const chunks: Uint8Array[] = [];
   try {
     await receive({
@@ -162,7 +162,7 @@ export async function downloadFolders(updatesDir: string): Promise<{ path: strin
  */
 export async function obtainInstaller(opts: {
   fetch: UpdateFetch;
-  manifest: UpdateManifest;
+  offer: UpdateOffer;
   platform: UpdatePlatform;
   updatesDir: string;
   signal: AbortSignal;
@@ -170,9 +170,9 @@ export async function obtainInstaller(opts: {
   onProgress: (fraction: number) => void;
   stallMs?: number;
 }): Promise<string> {
-  const { manifest, platform, updatesDir } = opts;
-  const asset = manifest[platform];
-  const name = installerName(manifest.version, platform);
+  const { platform, updatesDir } = opts;
+  const { version, asset } = opts.offer;
+  const name = installerName(version, platform);
   if (!(await isFolder(updatesDir))) {
     await rm(updatesDir, { force: true }); // a link or a file in its place, not what it leads to
     await mkdir(updatesDir, { recursive: true });
@@ -187,7 +187,7 @@ export async function obtainInstaller(opts: {
   if (ready !== null) return ready;
 
   await assertSpace(updatesDir, asset.size);
-  const dir = await mkdtemp(join(updatesDir, `${manifest.version}-`));
+  const dir = await mkdtemp(join(updatesDir, `${version}-`));
   try {
     const part = join(dir, `${name}.part`);
     const file = await open(part, "wx");

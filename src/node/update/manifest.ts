@@ -93,30 +93,56 @@ function signedBytes(text: string, publicKey: string): Buffer {
   return bytes;
 }
 
-/**
- * Throws unless the text is signed with the key and every field is right.
- *
- * Installed apps keep this reader for good, so the format can only be added to:
- * a field that is not known here is passed over, in the payload and beside the
- * signature (where one made with a next key could go), and a field that could
- * be missing in an older file is optional.
- */
-export function readManifest(text: string, publicKey: string = UPDATE_PUBLIC_KEY): UpdateManifest {
-  const payload: unknown = JSON.parse(signedBytes(text, publicKey).toString("utf8"));
-  const { version, publishedAt, selfUpdateFrom, mac, win } = recordOf(payload, "the payload");
-  if (typeof version !== "string" || !VERSION.test(version)) return refuse("the version is not X.Y.Z");
-  if (typeof publishedAt !== "string" || Number.isNaN(Date.parse(publishedAt))) return refuse("no publishing date");
-  const manifest = { version, publishedAt, mac: assetOf(mac, "the mac file"), win: assetOf(win, "the windows file") };
-  if (selfUpdateFrom === undefined) return manifest;
-  if (typeof selfUpdateFrom !== "string" || !VERSION.test(selfUpdateFrom)) return refuse("selfUpdateFrom is not X.Y.Z");
-  return { ...manifest, selfUpdateFrom };
+/** The signed payload as fields, not looked at one by one yet. */
+const payloadOf = (text: string, publicKey: string): Record<string, unknown> =>
+  recordOf(JSON.parse(signedBytes(text, publicKey).toString("utf8")), "the payload");
+
+function versionOf(value: unknown): string {
+  return typeof value === "string" && VERSION.test(value) ? value : refuse("the version is not X.Y.Z");
 }
 
-/** The manifest when it is an update for `currentVersion`, null when it names
- *  that version or an older one: an old signed file put back is no update. */
-export function readUpdate(text: string, currentVersion: string, publicKey: string = UPDATE_PUBLIC_KEY): UpdateManifest | null {
-  const manifest = readManifest(text, publicKey);
-  return compareVersions(manifest.version, currentVersion) > 0 ? manifest : null;
+function selfUpdateFromOf(value: unknown): { selfUpdateFrom?: string } {
+  if (value === undefined) return {};
+  return typeof value === "string" && VERSION.test(value) ? { selfUpdateFrom: value } : refuse("selfUpdateFrom is not X.Y.Z");
+}
+
+/** The whole file, as the uploader checks its own work: both systems, every field. */
+export function readManifest(text: string, publicKey: string = UPDATE_PUBLIC_KEY): UpdateManifest {
+  const { version, publishedAt, selfUpdateFrom, mac, win } = payloadOf(text, publicKey);
+  if (typeof publishedAt !== "string" || Number.isNaN(Date.parse(publishedAt))) return refuse("no publishing date");
+  return {
+    version: versionOf(version), publishedAt,
+    mac: assetOf(mac, "the mac file"), win: assetOf(win, "the windows file"),
+    ...selfUpdateFromOf(selfUpdateFrom),
+  };
+}
+
+/** What an installed app takes from the file: its own system's part. */
+export interface UpdateOffer {
+  version: string;
+  asset: UpdateAsset;
+  selfUpdateFrom?: string;
+}
+
+/**
+ * The update for an app of `currentVersion`; null when the file names that
+ * version or an older one (an old signed file put back is no update) or has
+ * nothing for this system. Throws unless it is signed with the key and what is
+ * read from it is right.
+ *
+ * Installed apps keep this reader for good, so it asks for as little as it can:
+ * a mistake in the other system's part, or no such part, is not looked at, and
+ * a field that is not known here is passed over, in the payload and beside the
+ * signature (where one made with a next key could go). `selfUpdateFrom` in the
+ * system's own part wins over the general one.
+ */
+export function readUpdate(text: string, currentVersion: string, platform: UpdatePlatform, publicKey: string = UPDATE_PUBLIC_KEY): UpdateOffer | null {
+  const payload = payloadOf(text, publicKey);
+  const version = versionOf(payload.version);
+  const own = payload[platform];
+  if (compareVersions(version, currentVersion) <= 0 || own === undefined) return null;
+  const part = recordOf(own, `the ${platform} file`);
+  return { version, asset: assetOf(part, `the ${platform} file`), ...selfUpdateFromOf(part.selfUpdateFrom ?? payload.selfUpdateFrom) };
 }
 
 /** Whether a computer with this system version can start the new one. */

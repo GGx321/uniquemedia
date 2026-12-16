@@ -1,7 +1,7 @@
 import { assertWhole, fetchUpdateText, obtainInstaller, type UpdateFetch } from "../src/node/update/download";
 import type { UpdateInstaller } from "../src/node/update/installer";
 import { InPlaceRefused } from "../src/node/update/macInstall";
-import { UPDATE_URLS, compareVersions, readUpdate, runsOn, type UpdateManifest, type UpdatePlatform } from "../src/node/update/manifest";
+import { UPDATE_URLS, compareVersions, readUpdate, runsOn, type UpdateOffer, type UpdatePlatform } from "../src/node/update/manifest";
 import { UpdateError } from "../src/node/update/problem";
 import type { BatchSlot } from "./batchSlot";
 import type { UpdateState } from "./ipc";
@@ -53,7 +53,7 @@ export interface Updater {
  */
 export function createUpdater(deps: UpdaterDeps): Updater {
   let state: UpdateState = { kind: "none" };
-  let offered: UpdateManifest | null = null;
+  let offered: UpdateOffer | null = null;
   let listOpen = false;
   let putOff = false;
   /** The new version is in place and the app is going: nothing starts any more. */
@@ -65,40 +65,35 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     deps.send(next);
   }
 
-  /** What there is for this computer; null when nothing is newer, or not any
-   *  more. The first address with a file signed by us decides. */
-  async function readStore(signal?: AbortSignal): Promise<UpdateManifest | null> {
-    let none = false;
-    let failure: unknown;
-    for (const url of UPDATE_URLS) {
-      try {
-        const text = await fetchUpdateText(deps.fetch, url, signal);
-        if (text === null) {
-          none = true;
-          continue;
-        }
-        const found = readUpdate(text, deps.currentVersion, deps.publicKey);
-        return found !== null && runsOn(found[deps.platform], deps.systemVersion) ? found : null;
-      } catch (err) {
-        if (signal?.aborted) throw err;
-        failure ??= err;
-      }
-    }
-    if (none) return null;
-    throw failure;
+  /**
+   * What there is for this computer; null when nothing is newer, or not any more.
+   * Both addresses are asked and the newest version signed by us wins, so an old
+   * copy kept on the way to one of them cannot hide a newer one. «Not any more»
+   * needs both: one that is gone and one that is down tell nothing.
+   */
+  async function readStore(signal?: AbortSignal): Promise<UpdateOffer | null> {
+    const answers = await Promise.allSettled(UPDATE_URLS.map(async (url) => {
+      const text = await fetchUpdateText(deps.fetch, url, signal);
+      return text === null ? "gone" : readUpdate(text, deps.currentVersion, deps.platform, deps.publicKey);
+    }));
+    const values = answers.flatMap((a) => (a.status === "fulfilled" ? [a.value] : []));
+    const [newest] = values.filter((v) => v !== null && v !== "gone").sort((a, b) => compareVersions(b.version, a.version));
+    if (newest !== undefined) return runsOn(newest.asset, deps.systemVersion) ? newest : null;
+    if (values.includes(null) || values.length === answers.length) return null;
+    throw answers.find((a) => a.status === "rejected")?.reason;
   }
 
-  const installsItself = (manifest: UpdateManifest): boolean =>
-    manifest.selfUpdateFrom === undefined || compareVersions(deps.currentVersion, manifest.selfUpdateFrom) >= 0;
+  const installsItself = (chosen: UpdateOffer): boolean =>
+    chosen.selfUpdateFrom === undefined || compareVersions(deps.currentVersion, chosen.selfUpdateFrom) >= 0;
 
-  function offer(found: UpdateManifest | null): void {
+  function offer(found: UpdateOffer | null): void {
     offered = found !== null && installsItself(found) ? found : null;
     if (found !== null) set({ kind: offered ? "available" : "onSite", version: found.version });
     else if (state.kind !== "none") set({ kind: "none" });
   }
 
-  async function untilIdle(version: string, stop: Promise<void>): Promise<void> {
-    if (!deps.batch.busy()) return;
+  async function untilIdle(version: string, signal: AbortSignal, stop: Promise<void>): Promise<void> {
+    if (signal.aborted || !deps.batch.busy()) return;
     set({ kind: "waiting", version });
     await Promise.race([deps.batch.idle(), stop]);
   }
@@ -106,7 +101,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   /** The offer may be hours old, and an installer leaves the store when a newer
    *  one is out or a version is taken back. Only a store that cannot be reached
    *  leaves the old offer standing; its file is checked against it anyway. */
-  async function readAgain(first: UpdateManifest, signal: AbortSignal): Promise<UpdateManifest | null> {
+  async function readAgain(first: UpdateOffer, signal: AbortSignal): Promise<UpdateOffer | null> {
     try {
       return await readStore(signal);
     } catch (err) {
@@ -115,21 +110,20 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     }
   }
 
-  async function run(first: UpdateManifest, signal: AbortSignal, restart: Promise<void>): Promise<void> {
-    let manifest = first;
+  async function run(first: UpdateOffer, signal: AbortSignal, restart: Promise<void>): Promise<void> {
+    let chosen = first;
     let file: string | null = null;
     const stopped = () => signal.aborted;
     const stop = new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
     try {
-      await untilIdle(manifest.version, stop);
+      await untilIdle(chosen.version, signal, stop);
       if (stopped()) return;
-      set({ kind: "downloading", version: manifest.version, percent: 0 });
+      set({ kind: "downloading", version: chosen.version, percent: 0 });
       const now = await readAgain(first, signal);
       if (stopped()) return;
       if (now === null || !installsItself(now)) return offer(now);
-      manifest = offered = now;
-      const { version } = manifest;
-      const asset = manifest[deps.platform];
+      chosen = offered = now;
+      const { version, asset } = chosen;
 
       let shown = -1;
       const showPercent = (percent: number) => {
@@ -138,13 +132,13 @@ export function createUpdater(deps: UpdaterDeps): Updater {
         set({ kind: "downloading", version, percent });
       };
       file = await obtainInstaller({
-        fetch: deps.fetch, manifest, platform: deps.platform, updatesDir: deps.updatesDir, signal,
+        fetch: deps.fetch, offer: chosen, platform: deps.platform, updatesDir: deps.updatesDir, signal,
         onProgress: (fraction) => showPercent(Math.floor(fraction * 100)),
       });
 
       let confirmed = false;
       for (;;) {
-        await untilIdle(version, stop);
+        await untilIdle(version, signal, stop);
         if (stopped()) return;
         if (listOpen && !confirmed) {
           set({ kind: "ready", version });
@@ -165,20 +159,20 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       }
     } catch (err) {
       if (stopped()) return;
-      deps.log(`update to ${manifest.version}: ${String(err)}`);
+      deps.log(`update to ${chosen.version}: ${String(err)}`);
       let problem: unknown = err;
       if (err instanceof InPlaceRefused && file !== null) {
         try {
-          await assertWhole(file, manifest[deps.platform]);
+          await assertWhole(file, chosen.asset);
           await deps.openFile(file);
-          if (!stopped()) set({ kind: "manual", version: manifest.version });
+          if (!stopped()) set({ kind: "manual", version: chosen.version });
           return;
         } catch (failed) {
           deps.log(`by hand: ${String(failed)}`);
           problem = failed;
         }
       }
-      if (!stopped()) set({ kind: "failed", version: manifest.version, problem: problem instanceof UpdateError ? problem.problem : "install" });
+      if (!stopped()) set({ kind: "failed", version: chosen.version, problem: problem instanceof UpdateError ? problem.problem : "install" });
     }
   }
 
