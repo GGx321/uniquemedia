@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { HDR_WITHOUT_ZSCALE, sourceToBt709 } from "./colour";
+import { sourceToBt709 } from "./colour";
+import { m } from "../i18n";
 import type { MediaInfo, VideoColor } from "./types";
 
 /**
@@ -166,7 +167,6 @@ test("without zscale an SDR source falls back to the colorspace filter", () => {
 
 test("without zscale an HDR source fails loudly, in words the app shows", () => {
   const hlg: VideoColor = { pixFmt: "yuv420p10le", space: "bt2020nc", transfer: "arib-std-b67", primaries: "bt2020", range: "tv" };
-  expect(() => sourceToBt709(hd(hlg), false)).toThrow(HDR_WITHOUT_ZSCALE);
-  expect(HDR_WITHOUT_ZSCALE).toMatch(/HDR/);
-  expect(HDR_WITHOUT_ZSCALE).toMatch(/[а-яё]/i);
+  expect(() => sourceToBt709(hd(hlg), false)).toThrow(m().engine.hdrWithoutZscale);
+  expect(m().engine.hdrWithoutZscale).toMatch(/HDR/);
 });

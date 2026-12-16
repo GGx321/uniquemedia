@@ -111,7 +111,7 @@ test("a video the banner does not fit is skipped without a render, its card says
   expect(v.rendered.map((r) => r.input)).toEqual(["/a/long.mp4", "/a/long.mp4"]);
   expect(done.map((d) => d.index).sort()).toEqual([0, 1]);
   expect(errors.map(([i]) => i).sort()).toEqual([2, 3]);
-  expect(errors[0][1]).toMatch(/Баннер не помещается: нужно 1 с, а ролик длится 0,5 с/);
+  expect(errors[0][1]).toMatch(/The banner does not fit: it needs 1 s, and the clip lasts 0\.5 s/);
   expect(files()).toEqual(["k1.mp4", "k2.mp4"]);
 });
 
@@ -121,7 +121,7 @@ test("a banner past the picture's end is a misfit although the container runs on
   const { result, errors } = run(["/a/tail.mp4"], { ...plain, banner }, 1);
   await result;
   expect(v.rendered).toEqual([]);
-  expect(errors[0][1]).toMatch(/Баннер должен начаться раньше конца ролика/);
+  expect(errors[0][1]).toMatch(/The banner must start before the clip ends/);
 });
 
 test("a video the frame delay leaves no time to show in is skipped without a render, with no banner, and a boundary one is made", async () => {
@@ -134,7 +134,7 @@ test("a video the frame delay leaves no time to show in is skipped without a ren
   const { result, errors } = run(["/a/edge.mp4", "/a/short.mp4"], { ...plain, frame: true, frameDelaySec: 4 }, 1, { framePackDir: pack });
   await result;
   expect(v.rendered.map((r) => r.input)).toEqual(["/a/edge.mp4"]);
-  expect(errors).toEqual([[1, "Видео не успеет появиться: после задержки 4 с должна остаться хотя бы 1 с, а ролик длится 4,5 с."]]);
+  expect(errors).toEqual([[1, "At least 1 s must be left after the 4 s delay, and the clip lasts 4.5 s."]]);
 });
 
 test("a photo in the same batch ignores the banner and is rendered", async () => {
@@ -147,7 +147,7 @@ test("a photo in the same batch ignores the banner and is rendered", async () =>
 
 test("a banner that cannot be read fails the whole batch before any render", async () => {
   const banner = { path: join(dir, "absent.webm"), atSec: 0, volume: 1, pauseVideo: false };
-  await expect(run(["/a/clip.mp4", "/a/two.mp4"], { ...plain, banner }, 1).result).rejects.toThrow(/баннер/i);
+  await expect(run(["/a/clip.mp4", "/a/two.mp4"], { ...plain, banner }, 1).result).rejects.toThrow(/banner/i);
   expect(v.rendered).toEqual([]);
   expect(files()).toEqual([]);
 });
@@ -166,7 +166,7 @@ test("a file longer than the limit fails alone, with the limit's own sentence", 
   v.infos.set("/a/huge.mp4", video(601));
   const { result, errors } = run(["/a/huge.mp4", "/a/ok.mp4"], plain, 1);
   await result;
-  expect(errors).toEqual([[0, expect.stringMatching(/10 минут/)]]);
+  expect(errors).toEqual([[0, expect.stringMatching(/10 minutes/)]]);
   expect(files()).toEqual(["k1.mp4"]);
 });
 
@@ -269,7 +269,7 @@ test("a failed inter-copy check after every copy was delivered keeps the files a
   expect(errors).toEqual([]);
   expect(files()).toEqual(["k1.mp4", "k2.mp4"]);
   expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toMatch(/сравнить/);
+  expect(warnings[0]).toMatch(/compared/);
 });
 
 test("a copy that was not delivered is an error on its card and no warning", async () => {

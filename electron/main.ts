@@ -3,9 +3,6 @@ import { join } from "node:path";
 import { cpus } from "node:os";
 import { createBackends } from "../src/node/mediaRoute";
 import {
-  BANNER_FILTERS,
-  COVER_FILTERS,
-  PICKER_FILTERS,
   backgroundNamesForHost,
   createPreviews,
   inspectFilesForHost,
@@ -14,6 +11,10 @@ import {
   posterFrameForHost,
   runBatchForHost,
   runMetadataBatchForHost,
+  bannerFilters,
+  coverFilters,
+  pickerFilters,
+  setLangForHost,
 } from "./handlers";
 import { CH } from "./ipc";
 import { extractFramePack } from "./framePack";
@@ -55,11 +56,13 @@ function createWindow() {
 
 const send = createWindowSend(() => win);
 
+ipcMain.handle(CH.setLang, (_e, lang: unknown) => setLangForHost(lang));
+
 // The multi-select dialog of either mode; an empty list means cancelled.
 ipcMain.handle(CH.pickFiles, async (): Promise<string[]> => {
   const r = await dialog.showOpenDialog({
     properties: ["openFile", "multiSelections"],
-    filters: PICKER_FILTERS,
+    filters: pickerFilters(),
   });
   return r.canceled ? [] : r.filePaths;
 });
@@ -69,7 +72,7 @@ ipcMain.handle(CH.pickFiles, async (): Promise<string[]> => {
 ipcMain.handle(CH.pickCover, async () => {
   const r = await dialog.showOpenDialog({
     properties: ["openFile"],
-    filters: COVER_FILTERS,
+    filters: coverFilters(),
   });
   if (r.canceled) return null;
   return pickCoverForHost(r.filePaths[0], backends, (message) => send(CH.evtError, { message }));
@@ -79,7 +82,7 @@ ipcMain.handle(CH.pickCover, async () => {
 ipcMain.handle(CH.pickBanner, async () => {
   const r = await dialog.showOpenDialog({
     properties: ["openFile"],
-    filters: BANNER_FILTERS,
+    filters: bannerFilters(),
   });
   if (r.canceled) return null;
   return pickBannerForHost(r.filePaths[0], backends, (message) => send(CH.evtError, { message }));

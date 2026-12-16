@@ -1,3 +1,4 @@
+import { m } from "../i18n";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { MAX_FRAME_DELAY_SEC } from "../core/limits";
 import { PhotoExecutor } from "./photoExecutor";
@@ -351,7 +352,7 @@ export { MAX_FRAME_DELAY_SEC };
 export function resolveVideoVolume(requested: unknown): number | undefined {
   if (requested === undefined) return undefined;
   if (typeof requested !== "number" || !(requested >= 0 && requested <= 1)) {
-    throw new Error("Громкость видео — от 0 до 100%.");
+    throw new Error(m().engine.videoVolumeRange);
   }
   return requested;
 }
@@ -360,7 +361,7 @@ export function resolveVideoVolume(requested: unknown): number | undefined {
 export function resolveFrameDelay(requested: unknown): number {
   if (requested === undefined) return 0;
   if (typeof requested !== "number" || !Number.isFinite(requested) || requested < 0 || requested > MAX_FRAME_DELAY_SEC) {
-    throw new Error(`Задержка видео в рамке — от 0 до ${MAX_FRAME_DELAY_SEC} секунд.`);
+    throw new Error(m().engine.frameDelayRange(MAX_FRAME_DELAY_SEC));
   }
   return requested;
 }

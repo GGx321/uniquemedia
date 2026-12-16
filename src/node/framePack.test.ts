@@ -67,5 +67,5 @@ test("credits that are not a list of objects with a file are refused", async () 
 });
 
 test("the error texts are Russian, since the app shows them as they are", async () => {
-  await expect(listFrameBackgrounds(join(dir, "nope"))).rejects.toThrow(/фон/i);
+  await expect(listFrameBackgrounds(join(dir, "nope"))).rejects.toThrow(/backgrounds/i);
 });

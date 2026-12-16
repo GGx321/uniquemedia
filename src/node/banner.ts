@@ -1,3 +1,4 @@
+import { m } from "../i18n";
 import { detectMediaKind } from "./detectKind";
 import { MAX_BANNER_START_SEC } from "../core/limits";
 import { ffmpegFilters } from "./ffmpegExecutor";
@@ -10,20 +11,12 @@ import type { BannerKey, BannerOptions, MediaInfo, ResolvedBanner } from "../cor
 /** Opens the file the way the app opens footage; the real one is the executor's. */
 export type ProbeFn = (path: string) => Promise<MediaInfo>;
 
-const NOT_A_VIDEO =
-  "Баннер должен быть видео: с прозрачностью (.webm) или на однотонном зелёном или синем фоне. " +
-  "Этот файл — картинка, выберите видеофайл.";
-const UNREADABLE = "Не удалось открыть файл баннера. Выберите другой видеофайл (.webm с прозрачностью или .mov на зелёном фоне).";
-const NO_DURATION = "В файле баннера не удалось определить длительность. Выберите другой файл.";
-const HEVC_ALPHA =
-  "В этом файле прозрачность записана в HEVC, а встроенный ffmpeg её не читает: баннер закрыл бы всё видео чёрным. " +
-  "Возьмите версию на зелёном фоне (-green.mov) или .webm с прозрачностью.";
-// A second layer that the file does not call transparency (Apple's spatial video
-// is one): the text has to be true whichever it is.
-const HEVC_LAYERS =
-  "В этом файле HEVC записан в нескольких слоях (так хранят прозрачность или второй ракурс пространственного видео), " +
-  "а встроенный ffmpeg читает только первый: баннер вышел бы не таким, как в файле. " +
-  "Возьмите версию на зелёном фоне (-green.mov) или .webm с прозрачностью.";
+/** The file is a picture: told apart by its class, never by its text, which
+ *  depends on the language. */
+class NotAVideoError extends Error {}
+
+// A second HEVC layer that the file does not call transparency (Apple's spatial
+// video is one) gets its own text, which has to be true whichever it is.
 
 /**
  * The banner a user chose, with what only its file can say: the probe and how
@@ -40,17 +33,17 @@ export async function resolveBanner(opts: BannerOptions, probe: ProbeFn, signal?
 /** The part of a banner request that needs no file: what a host can refuse as
  *  soon as the request arrives, whatever the files turn out to be. */
 export function checkBannerOptions(opts: BannerOptions): void {
-  if (typeof opts.path !== "string" || opts.path === "") throw new Error("Выберите файл баннера.");
+  if (typeof opts.path !== "string" || opts.path === "") throw new Error(m().engine.banner.chooseFile);
   if (typeof opts.atSec !== "number" || !Number.isFinite(opts.atSec) || opts.atSec < 0) {
-    throw new Error("Время появления баннера должно быть числом секунд, не меньше 0.");
+    throw new Error(m().engine.banner.startNumber);
   }
   if (opts.atSec > MAX_BANNER_START_SEC) {
-    throw new Error(`Время появления баннера — не позже ${MAX_BANNER_START_SEC} секунд.`);
+    throw new Error(m().engine.banner.startMax(MAX_BANNER_START_SEC));
   }
   if (typeof opts.volume !== "number" || !(opts.volume >= 0 && opts.volume <= 1)) {
-    throw new Error("Громкость баннера — от 0 до 100%.");
+    throw new Error(m().engine.banner.volumeRange);
   }
-  if (typeof opts.pauseVideo !== "boolean") throw new Error("Не задано, ставить ли видео на паузу под баннером.");
+  if (typeof opts.pauseVideo !== "boolean") throw new Error(m().engine.banner.pauseMissing);
 }
 
 /**
@@ -60,13 +53,13 @@ export function checkBannerOptions(opts: BannerOptions): void {
 export async function inspectBanner(path: string, probe: ProbeFn, signal?: AbortSignal): Promise<{ info: MediaInfo; key: BannerKey }> {
   let info: MediaInfo;
   try {
-    if ((await detectMediaKind(path, signal)) === "photo") throw new Error(NOT_A_VIDEO);
+    if ((await detectMediaKind(path, signal)) === "photo") throw new NotAVideoError(m().engine.banner.notAVideo);
     info = await probe(path);
   } catch (err) {
-    if (err instanceof Error && err.message === NOT_A_VIDEO) throw err;
-    throw new Error(UNREADABLE);
+    if (err instanceof NotAVideoError) throw err;
+    throw new Error(m().engine.banner.unreadable);
   }
-  if (!Number.isFinite(info.durationSec) || info.durationSec <= 0) throw new Error(NO_DURATION);
+  if (!Number.isFinite(info.durationSec) || info.durationSec <= 0) throw new Error(m().engine.banner.noDuration);
   return { info, key: await keyOf(path, info, signal) };
 }
 
@@ -88,7 +81,7 @@ async function keyOf(path: string, info: MediaInfo, signal?: AbortSignal): Promi
   // looked into.
   if (facts.codec === "hevc") {
     const layer = await hevcExtraLayerKind(path);
-    if (layer !== null) throw new Error(layer === "alpha" ? HEVC_ALPHA : HEVC_LAYERS);
+    if (layer !== null) throw new Error(layer === "alpha" ? m().engine.banner.hevcAlpha : m().engine.banner.hevcLayers);
   }
   // ffmpeg's own VP8/VP9 decoders drop the alpha plane that the file keeps
   // beside the picture; the libvpx ones read it.

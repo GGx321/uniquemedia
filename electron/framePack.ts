@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { m } from "../src/i18n";
 import { readFramePackNames } from "../src/node/framePack";
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -27,7 +28,7 @@ export async function extractFramePack(sourceDir: string, destDir: string): Prom
 
   for (const name of wanted) {
     const bytes = await readFile(join(sourceDir, name)).catch(() => {
-      throw new Error(`Для режима «В рамке» не хватает фона ${name} в папке ${sourceDir}.`);
+      throw new Error(m().engine.framePack.missingFile(name, sourceDir));
     });
     const to = join(destDir, name);
     const have = await readFile(to).then(sha256, () => null);

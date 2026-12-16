@@ -1,3 +1,4 @@
+import { m } from "../../i18n";
 import { RangeField } from "./RangeField";
 
 /** The «Уникализация» switch and, while it is on, what shapes the draw. Off,
@@ -24,13 +25,14 @@ export function UniquenessBlock({
   onMirror: (on: boolean) => void;
   onKeepAudio: (on: boolean) => void;
 }) {
+  const t = m().uniq;
   return (
     <div className="set-box">
       <label className="adv-row">
-        Уникализация
+        {t.label}
         <input
           className="switch"
-          aria-label="Уникализация"
+          aria-label={t.label}
           type="checkbox"
           checked={on}
           onChange={(e) => onOn(e.target.checked)}
@@ -38,12 +40,12 @@ export function UniquenessBlock({
       </label>
       {on ? (
         <>
-          <RangeField label="Сила изменений" value={strength} min={0.5} max={1.5} step={0.1} onChange={onStrength} />
+          <RangeField label={t.strength} value={strength} min={0.5} max={1.5} step={0.1} onChange={onStrength} />
           <label className="adv-row">
-            Зеркальное отражение (отражает текст)
+            {t.mirror}
             <input
               className="switch"
-              aria-label="Зеркальное отражение"
+              aria-label={t.mirrorAria}
               type="checkbox"
               checked={allowMirror}
               onChange={(e) => onMirror(e.target.checked)}
@@ -51,10 +53,10 @@ export function UniquenessBlock({
           </label>
           {showAudio && (
             <label className="adv-row">
-              Сохранить оригинальный звук
+              {t.keepAudio}
               <input
                 className="switch"
-                aria-label="Сохранить оригинальный звук"
+                aria-label={t.keepAudio}
                 type="checkbox"
                 checked={keepTrendAudio}
                 onChange={(e) => onKeepAudio(e.target.checked)}
@@ -63,7 +65,7 @@ export function UniquenessBlock({
           )}
         </>
       ) : (
-        <p className="adv-note">Картинка остаётся как есть: применяются только выбранные эффекты и метаданные.</p>
+        <p className="adv-note">{t.off}</p>
       )}
     </div>
   );

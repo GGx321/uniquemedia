@@ -1,3 +1,4 @@
+import type { Lang } from "../src/i18n";
 import type { MediaInfo, MetaOptions, StartOptions } from "../src/core/types";
 
 export type { MetaOptions };
@@ -68,6 +69,7 @@ export interface MetaStartRequest extends BatchIdentity {
 }
 
 export const CH = {
+  setLang: "set-lang",
   pickFiles: "pick-files",
   pickCover: "pick-cover",
   pickBanner: "pick-banner",
@@ -93,6 +95,10 @@ export const CH = {
 } as const;
 
 export interface Api {
+  /** Tells the host which language the window speaks, on start and on every
+   *  switch: what the host says from then on (refusals, reasons, dialog
+   *  filters) is in it. The window keeps the choice, the host never does. */
+  setLang(lang: Lang): Promise<void>;
   /** The multi-select open dialog of either mode. Empty when cancelled. */
   pickFiles(): Promise<string[]>;
   /** An image-only open dialog for the photo first frame. Null when cancelled

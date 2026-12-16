@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { m } from "../i18n";
 import ffmpegPath from "ffmpeg-static";
 import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 
@@ -24,7 +25,7 @@ export const FFPROBE = ffprobeInstaller.path.replace("app.asar", "app.asar.unpac
  */
 export function runBinary(bin: string, args: string[], signal?: AbortSignal): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new Error("Остановлено."));
+    if (signal?.aborted) return reject(new Error(m().engine.stopped));
     const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
@@ -32,7 +33,7 @@ export function runBinary(bin: string, args: string[], signal?: AbortSignal): Pr
     // sit in the kernel past its SIGKILL, and the caller must not wait for that.
     const onAbort = () => {
       child.kill("SIGKILL");
-      reject(new Error("Остановлено."));
+      reject(new Error(m().engine.stopped));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.on("data", (d) => out.push(d));
@@ -40,7 +41,7 @@ export function runBinary(bin: string, args: string[], signal?: AbortSignal): Pr
     child.on("error", (e) => { signal?.removeEventListener("abort", onAbort); reject(e); });
     child.on("close", (code) => {
       signal?.removeEventListener("abort", onAbort);
-      if (signal?.aborted) reject(new Error("Остановлено."));
+      if (signal?.aborted) reject(new Error(m().engine.stopped));
       else if (code === 0) resolve(Buffer.concat(out));
       else reject(new Error(`${bin} exited ${code}: ${Buffer.concat(err).toString().slice(-500)}`));
     });

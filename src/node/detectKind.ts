@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
+import { m } from "../i18n";
 import { FFPROBE } from "./ffmpegRun";
 import { longestDuration, parseFfprobeJson } from "./ffprobeJson";
 import type { MediaKind } from "../core/types";
@@ -31,18 +32,16 @@ const IMAGE_CODECS = new Set(["mjpeg", "png", "webp", "bmp", "tiff", "jpeg2000"]
  */
 const STILL_MAX_DURATION_SEC = 0.5;
 
-const STOPPED = "Остановлено.";
-
 function runFfprobe(input: string, signal?: AbortSignal): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new Error(STOPPED));
+    if (signal?.aborted) return reject(new Error(m().engine.stopped));
     const child = spawn(FFPROBE, [
       "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", input,
     ]);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     // Rejects at once: a read of a stuck disk can outlast its SIGKILL.
-    const onAbort = () => { child.kill("SIGKILL"); reject(new Error(STOPPED)); };
+    const onAbort = () => { child.kill("SIGKILL"); reject(new Error(m().engine.stopped)); };
     signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => err.push(d));
@@ -63,7 +62,7 @@ function runFfprobe(input: string, signal?: AbortSignal): Promise<{ code: number
 function raceStop<T extends { close(): Promise<void> }>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => {
-      reject(new Error(STOPPED));
+      reject(new Error(m().engine.stopped));
       promise.then((late) => late.close(), () => {});
     };
     if (signal.aborted) return onAbort();

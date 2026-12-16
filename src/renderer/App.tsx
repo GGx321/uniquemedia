@@ -13,16 +13,15 @@ import { CopyQueue } from "./components/CopyQueue";
 import { BatchProgress } from "./components/BatchProgress";
 import { ModeSwitch, type AppMode } from "./components/ModeSwitch";
 import { Segmented } from "./components/AdvancedPanel";
+import { LangSwitch } from "./components/LangSwitch";
 import { MetaPanel } from "./components/MetaPanel";
+import { m } from "../i18n";
 import { PreviewPlayer } from "./preview/PreviewPlayer";
 import { planBatch, previewSourceOf } from "./batchPlan";
+import { chooseLang, useLang } from "./lang";
 import { useBatch } from "./useBatch";
 import { useFileList } from "./useFileList";
 import { appendNew, basename } from "./util";
-
-/** The empty queue's hint in the metadata mode; the uniquifier keeps the
- *  queue's own. */
-const META_EMPTY_HINT = "Очередь пуста — добавьте файлы и нажмите «Сменить метаданные».";
 
 /** What the right column shows in the main mode: the result as it will look,
  *  or the batch. Run switches to the batch by itself, new files to the result. */
@@ -40,18 +39,26 @@ function cardNames(paths: string[], copies: number): string[] {
 }
 
 export function App() {
+  // First of the hooks: the host must hear the language before anything below
+  // asks it for a sentence.
+  const lang = useLang();
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    api.setLang(lang).catch(() => {});
+  }, [lang]);
   const [mode, setMode] = useState<AppMode>("uniq");
   const [state, setState] = useState<SettingsState>(initialSettings);
   // Each mode keeps its own list, so a look at the other mode does not cost the
   // user theirs.
-  const uniqFiles = useFileList(inspectFiles);
+  const uniqFiles = useFileList(inspectFiles, lang);
   const [metaFiles, setMetaFiles] = useState<string[]>([]);
   const batch = useBatch();
   const [side, setSide] = useState<Side>("preview");
   const sideLabelId = useId();
+  // The verdicts hold sentences, so the plan is made again when the language changes.
   const plan = useMemo(
     () => planBatch(uniqFiles.paths, uniqFiles.entries, state),
-    [uniqFiles.paths, uniqFiles.entries, state]
+    [uniqFiles.paths, uniqFiles.entries, state, lang]
   );
   const previewOptions = useMemo(() => settingsToOptions(state), [state]);
   const previewSource = useMemo(
@@ -169,6 +176,7 @@ export function App() {
           <span className="tagline">media uniquifier</span>
         </span>
         <span className="header-spacer" />
+        <LangSwitch value={lang} onChange={chooseLang} />
         <span className="version">v{__APP_VERSION__}</span>
       </header>
       <div className="app-body">
@@ -210,13 +218,13 @@ export function App() {
           <div className="queue-head">
             {mode === "uniq" ? (
               <>
-                <span id={sideLabelId} className="sr-only">Что показать справа</span>
+                <span id={sideLabelId} className="sr-only">{m().side.label}</span>
                 <Segmented
                   labelId={sideLabelId}
                   modes={SIDES}
                   labels={{
-                    preview: "Превью",
-                    queue: shownCopies.length > 0 ? `Очередь · ${shownCopies.length}` : "Очередь",
+                    preview: m().side.preview,
+                    queue: shownCopies.length > 0 ? m().side.queueCount(shownCopies.length) : m().side.queue,
                   }}
                   value={side}
                   onChange={setSide}
@@ -224,7 +232,7 @@ export function App() {
               </>
             ) : (
               <h2 className="queue-heading">
-                Очередь
+                {m().queue.heading}
                 {shownCopies.length > 0 && <span className="queue-count">{shownCopies.length}</span>}
               </h2>
             )}
@@ -256,7 +264,7 @@ export function App() {
               copies={shownCopies}
               onOpen={batch.open}
               onReveal={batch.reveal}
-              emptyHint={mode === "meta" ? META_EMPTY_HINT : undefined}
+              emptyHint={mode === "meta" ? m().queue.emptyMeta : undefined}
             />
           )}
         </main>

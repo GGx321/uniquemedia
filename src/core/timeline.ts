@@ -1,3 +1,4 @@
+import { secondsText as seconds, m } from "../i18n";
 import type { MediaInfo, Recipe } from "./types";
 
 /** How long the footage takes to fade in once the frame mode's delay is over. */
@@ -186,7 +187,7 @@ export function timelineMisfit(t: Timeline): TimelineMisfit | null {
   if (!revealFits(t)) {
     return {
       kind: "reveal",
-      message: `Видео не успеет появиться: после задержки ${seconds(t.revealSec)} должна остаться хотя бы ${seconds(REVEAL_MIN_SEC)}, а ролик длится ${seconds(t.mainSec)}.`,
+      message: m().engine.revealMisfit(seconds(t.revealSec), seconds(REVEAL_MIN_SEC), seconds(t.mainSec)),
     };
   }
   const fit = bannerFit(t);
@@ -362,8 +363,6 @@ export function nominalTimeline(
   });
 }
 
-const seconds = (n: number): string => `${String(Math.round(n * 10) / 10).replace(".", ",")} с`;
-
 /**
  * Why a file is skipped, as the app says it: before Run and on its card. A
  * pausing banner is not measured by its own length (the copy grows to hold it),
@@ -371,7 +370,7 @@ const seconds = (n: number): string => `${String(Math.round(n * 10) / 10).replac
  */
 export function bannerMisfitMessage(fit: Extract<BannerFit, { fits: false }>, banner?: { pauses: boolean }): string {
   if (banner?.pauses) {
-    return `Баннер должен начаться раньше конца ролика: старт на ${seconds(fit.needSec)}, а ролик длится ${seconds(fit.haveSec)}.`;
+    return m().engine.bannerMustStartEarlier(seconds(fit.needSec), seconds(fit.haveSec));
   }
-  return `Баннер не помещается: нужно ${seconds(fit.needSec)}, а ролик длится ${seconds(fit.haveSec)}.`;
+  return m().engine.bannerDoesNotFit(seconds(fit.needSec), seconds(fit.haveSec));
 }

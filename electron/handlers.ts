@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { m, setLang } from "../src/i18n";
 import { mkdirSync } from "node:fs";
 import { assertStillCover, routeForInput, type Backends } from "../src/node/mediaRoute";
 import { inspectBanner, resolveBanner } from "../src/node/banner";
@@ -12,7 +13,7 @@ import { assertDurationAllowed, DurationLimitError } from "../src/core/util";
 import { MediaFileError, type MediaFileProblem } from "../src/node/mediaFileError";
 import type { MediaInfo, ResolvedBanner } from "../src/core/types";
 import { CH, type BannerPick, type CoverPick, type FileInfo, type PreviewResult } from "./ipc";
-import { batchIdOf, parseMetaRequest, parseUniqueRequest } from "./requests";
+import { batchIdOf, parseLang, parseMetaRequest, parseUniqueRequest } from "./requests";
 
 /**
  * The half of the desktop host that has nothing to do with Electron: what the
@@ -39,18 +40,26 @@ export interface PickerFilter {
 }
 
 /** The combined entry comes first so the dialog opens showing everything the
- *  app can take; the narrower two are there for someone who wants to filter. */
-export const PICKER_FILTERS: PickerFilter[] = [
-  { name: "Медиа", extensions: [...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS] },
-  { name: "Видео", extensions: VIDEO_EXTENSIONS },
-  { name: "Изображения", extensions: IMAGE_EXTENSIONS },
+ *  app can take; the narrower two are there for someone who wants to filter.
+ *  Functions, because the names follow the language at the moment of opening. */
+export const pickerFilters = (): PickerFilter[] => [
+  { name: m().host.filters.media, extensions: [...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS] },
+  { name: m().host.filters.video, extensions: VIDEO_EXTENSIONS },
+  { name: m().host.filters.images, extensions: IMAGE_EXTENSIONS },
 ];
 
-/** The dialog behind «Выбрать фото»: stills only. */
-export const COVER_FILTERS: PickerFilter[] = [{ name: "Изображения", extensions: IMAGE_EXTENSIONS }];
+/** The dialog behind the cover button: stills only. */
+export const coverFilters = (): PickerFilter[] => [{ name: m().host.filters.images, extensions: IMAGE_EXTENSIONS }];
 
-/** The dialog behind «Выбрать баннер»: footage only, a banner is a clip. */
-export const BANNER_FILTERS: PickerFilter[] = [{ name: "Видео", extensions: VIDEO_EXTENSIONS }];
+/** The dialog behind the banner button: footage only, a banner is a clip. */
+export const bannerFilters = (): PickerFilter[] => [{ name: m().host.filters.video, extensions: VIDEO_EXTENSIONS }];
+
+/** The window told the host which language it speaks: what the host says from
+ *  now on (refusals, reasons, dialog filters) is in it. Validated like every
+ *  request, since the renderer is a separate process. */
+export function setLangForHost(raw: unknown): void {
+  setLang(parseLang(raw));
+}
 
 /**
  * Takes the file the cover dialog returned and turns it into what the panel
@@ -113,7 +122,7 @@ export async function inspectFilesForHost(paths: unknown, backends: Backends): P
   await runPool(list.length, INSPECT_CONCURRENCY, async (i) => {
     const path = list[i];
     if (typeof path !== "string" || path === "") {
-      entries[i] = { path: typeof path === "string" ? path : "", info: null, error: "Не удалось прочитать путь к файлу." };
+      entries[i] = { path: typeof path === "string" ? path : "", info: null, error: m().host.pathUnreadable };
       return;
     }
     try {
@@ -128,25 +137,17 @@ export async function inspectFilesForHost(paths: unknown, backends: Backends): P
   return entries;
 }
 
-/** What the file list says about a file that cannot be used: short, Russian,
- *  and without the path, which the card already shows. The limit's own
- *  sentence is Russian already; anything not recognised gets the general one
- *  rather than an English line with a path in front. */
-const PROBLEM_REASONS: Record<MediaFileProblem, string> = {
-  missing: "Файл не найден",
-  denied: "Нет доступа к файлу",
-  directory: "Это папка",
-  unreadable: "Файл повреждён или это не видео",
-  heif: "Формат HEIC не открывается: сохраните как JPEG или PNG",
-  "no-media": "Файл повреждён или это не видео",
-  "no-video": "В файле нет видео",
-  "no-image": "В файле нет картинки",
-};
-
+/** What the file list says about a file that cannot be used: short, in the
+ *  window's language, and without the path, which the card already shows. The
+ *  limit's own sentence is already in that language; anything not recognised
+ *  gets the general one rather than an English line with a path in front. */
 function reasonOf(err: unknown): string {
-  if (err instanceof MediaFileError) return PROBLEM_REASONS[err.problem];
+  if (err instanceof MediaFileError) {
+    const problem: MediaFileProblem = err.problem;
+    return m().host.problems[problem];
+  }
   if (err instanceof DurationLimitError) return err.message;
-  return "Не удалось прочитать файл";
+  return m().host.fileUnreadable;
 }
 
 /** What makes a proxy: the real ones, swapped in a test. */
@@ -176,22 +177,22 @@ export function createPreviews(
   cancel: (kind: unknown) => void;
   close: () => Promise<void>;
 } {
-  const stopped: PreviewResult = { error: "Предпросмотр остановлен." };
+  const stopped = (): PreviewResult => ({ error: m().host.previewStopped });
   let closed = false;
   const running = new Set<Promise<unknown>>();
   function latest(make: (path: string, signal: AbortSignal) => Promise<PreviewResult>) {
     let current: AbortController | null = null;
     const call = async (path: string): Promise<PreviewResult> => {
-      if (closed) return stopped;
+      if (closed) return stopped();
       current?.abort();
       const mine = new AbortController();
       current = mine;
       try {
         const result = await make(path, mine.signal);
         // Superseded while the last step ran: nobody wants this answer any more.
-        return mine.signal.aborted ? stopped : result;
+        return mine.signal.aborted ? stopped() : result;
       } catch (err) {
-        return mine.signal.aborted ? stopped : { error: err instanceof Error ? err.message : String(err) };
+        return mine.signal.aborted ? stopped() : { error: err instanceof Error ? err.message : String(err) };
       } finally {
         if (current === mine) current = null;
       }
@@ -208,7 +209,7 @@ export function createPreviews(
   }
   const source = latest(async (path, signal) => {
     const route = await routeForInput(path, backends);
-    if (route.kind !== "video") return { error: "Предпросмотр есть только у видео." };
+    if (route.kind !== "video") return { error: m().host.previewOnlyVideo };
     const info = await route.executor.probe(path);
     assertDurationAllowed(info);
     const proxy = await render.source(path, info, signal);

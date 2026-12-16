@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { m } from "../i18n";
 
 /**
  * Where the repo keeps the frame-mode background pack. Under `public/` so the
@@ -15,17 +16,17 @@ const PACK_FILE_NAME = /^[A-Za-z0-9._-]+\.jpg$/i;
 /**
  * The names of the pack's images, as `CREDITS.json` lists them. The credits are
  * the one source of the rotation: an image that is in the folder but not in the
- * credits is not licensed information and is never used. The texts are Russian
- * because the app shows them as they are.
+ * credits is not licensed information and is never used. The refusals are the
+ * app's own texts, shown as they are, in the language the window speaks.
  */
 export async function readFramePackNames(dir: string): Promise<string[]> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(join(dir, "CREDITS.json"), "utf8"));
   } catch {
-    throw new Error(`Для режима «В рамке» нужен набор фонов с файлом CREDITS.json, а в папке ${dir} его нет.`);
+    throw new Error(m().engine.framePack.noCredits(dir));
   }
-  const bad = `В файле CREDITS.json (папка ${dir}) должен быть список записей с полем file — именем .jpg без пути.`;
+  const bad = m().engine.framePack.badCredits(dir);
   if (!Array.isArray(parsed)) throw new Error(bad);
   const names = parsed.map((entry: unknown) => {
     const file = typeof entry === "object" && entry !== null && "file" in entry ? entry.file : undefined;
@@ -33,7 +34,7 @@ export async function readFramePackNames(dir: string): Promise<string[]> {
     return file;
   });
   if (names.length === 0) {
-    throw new Error(`Для режима «В рамке» нужен набор фонов, а в CREDITS.json (папка ${dir}) нет ни одного.`);
+    throw new Error(m().engine.framePack.emptyCredits(dir));
   }
   return [...new Set(names)].sort();
 }
@@ -46,7 +47,7 @@ export async function listFrameBackgrounds(dir: string): Promise<string[]> {
   const names = await readFramePackNames(dir);
   for (const name of names) {
     const isFile = await stat(join(dir, name)).then((s) => s.isFile(), () => false);
-    if (!isFile) throw new Error(`Для режима «В рамке» не хватает фона ${name} в папке ${dir}.`);
+    if (!isFile) throw new Error(m().engine.framePack.missingFile(name, dir));
   }
   return names.map((name) => join(dir, name));
 }

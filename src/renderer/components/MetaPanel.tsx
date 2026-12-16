@@ -1,4 +1,5 @@
 import type { MetaOptions } from "../../../electron/ipc";
+import { m } from "../../i18n";
 import { IdentityRow } from "./AdvancedPanel";
 import { BatchFiles } from "./BatchFiles";
 import { RunButton } from "./RunButton";
@@ -34,7 +35,7 @@ export function MetaPanel({
   return (
     <div className="meta-panel">
       <p className="mode-note">
-        Картинка и звук не меняются — каждый файл рендерится один раз, с новыми метаданными.
+        {m().meta.note}
       </p>
       <BatchFiles
         files={files}
@@ -59,12 +60,12 @@ export function MetaPanel({
         {value.identity === "iphone" && (
           <label className="adv-row">
             <span className="adv-label-stack">
-              Метка CapCut
-              <span className="adv-hint">только для видео</span>
+              {m().advanced.capcut}
+              <span className="adv-hint">{m().meta.capcutHint}</span>
             </span>
             <input
               className="switch"
-              aria-label="Метка CapCut"
+              aria-label={m().advanced.capcut}
               type="checkbox"
               checked={value.capcutMark}
               disabled={running}
@@ -74,7 +75,7 @@ export function MetaPanel({
         )}
       </div>
       <RunButton
-        label="Сменить метаданные"
+        label={m().run.changeMetadata}
         disabled={files.length === 0}
         running={running}
         onClick={onRun}

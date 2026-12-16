@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PreviewResult } from "../../../electron/ipc";
+import { m } from "../../i18n";
+import { useLang } from "../lang";
 import { createLatest } from "./latest";
 
 export type ClipState =
@@ -29,6 +31,18 @@ export function useClip(
   const cancelRef = useRef(cancel);
   cancelRef.current = cancel;
   const latest = useRef(createLatest());
+  // A failure's sentence was written in one language: a switch asks again.
+  // Only a failed clip is remade, a ready one is not touched.
+  const lang = useLang();
+  const failed = useRef(false);
+  failed.current = state.status === "error";
+  const [retry, setRetry] = useState(0);
+  const langSeen = useRef(lang);
+  useEffect(() => {
+    if (langSeen.current === lang) return;
+    langSeen.current = lang;
+    if (failed.current) setRetry((n) => n + 1);
+  }, [lang]);
 
   useEffect(() => {
     if (!path) {
@@ -52,7 +66,7 @@ export function useClip(
       },
       () => {
         pending = false;
-        if (isCurrent()) setState({ status: "error", message: "Не удалось подготовить превью." });
+        if (isCurrent()) setState({ status: "error", message: m().preview.prepareFailed });
       }
     );
     return () => {
@@ -60,7 +74,7 @@ export function useClip(
       if (pending) cancelRef.current?.(kind);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path, kind]);
+  }, [path, kind, retry]);
 
   return state;
 }

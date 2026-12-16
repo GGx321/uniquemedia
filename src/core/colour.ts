@@ -1,3 +1,4 @@
+import { m } from "../i18n";
 import type { MediaInfo, VideoColor } from "./types";
 
 /**
@@ -11,11 +12,6 @@ import type { MediaInfo, VideoColor } from "./types";
  * and dE00 15.5; PQ was worse, dE00 26; BT.601 SD tagged BT.709 shifted a
  * saturated green by dE00 7.3.
  */
-
-/** Shown when an HDR source meets an ffmpeg that cannot tone-map it. */
-export const HDR_WITHOUT_ZSCALE =
-  "Это видео снято в HDR, а во встроенном ffmpeg нет фильтра zscale, чтобы перевести его в обычный цвет: " +
-  "копии вышли бы блёклыми и серо-зелёными. Переведите ролик в SDR (обычный цвет) и попробуйте снова.";
 
 const HDR_TRANSFERS = new Set(["arib-std-b67", "smpte2084"]);
 
@@ -131,7 +127,7 @@ export function sourceToBt709(info: MediaInfo, zscale: boolean): string | null {
     `setparams=colorspace=${r.matrix}:color_primaries=${r.primaries}:color_trc=${transfer}:range=${r.range}`;
 
   if (hdr) {
-    if (!zscale) throw new Error(HDR_WITHOUT_ZSCALE);
+    if (!zscale) throw new Error(m().engine.hdrWithoutZscale);
     return `${tags(r.transfer)},${HDR_TO_BT709}`;
   }
 

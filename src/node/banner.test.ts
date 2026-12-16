@@ -118,16 +118,16 @@ describe("inspectBanner key", () => {
   });
 
   test("refuses HEVC with an alpha layer and points to the green or .webm version", async () => {
-    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.toThrow(/HEVC.*(зел|webm)/s);
+    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.toThrow(/HEVC.*(green|webm)/s);
   });
 
   test("does not call a layer transparency when the file does not say it is", async () => {
-    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.toThrow(/нескольких слоях/);
-    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.not.toThrow(/прозрачность записана/);
+    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.toThrow(/several layers/);
+    await expect(inspectBanner(f("layered-hevc.mov"), probe)).rejects.not.toThrow(/stores its transparency/);
   });
 
   test("says transparency for a real Apple HEVC-with-alpha file", async () => {
-    await expect(inspectBanner(join(import.meta.dir, "fixtures", "hevc-alpha.mov"), probe)).rejects.toThrow(/прозрачность записана в HEVC/);
+    await expect(inspectBanner(join(import.meta.dir, "fixtures", "hevc-alpha.mov"), probe)).rejects.toThrow(/stores its transparency in HEVC/);
   });
 
   test("returns the probed info next to the key", async () => {
@@ -139,20 +139,20 @@ describe("inspectBanner key", () => {
 
 describe("inspectBanner refusals", () => {
   test("refuses a still image and says to pick a video", async () => {
-    await expect(inspectBanner(f("still.png"), probe)).rejects.toThrow(/картинк/);
+    await expect(inspectBanner(f("still.png"), probe)).rejects.toThrow(/picture/);
   });
 
   test("refuses a file that cannot be read", async () => {
-    await expect(inspectBanner(f("broken.mp4"), probe)).rejects.toThrow(/Не удалось открыть/);
+    await expect(inspectBanner(f("broken.mp4"), probe)).rejects.toThrow(/Could not open/);
   });
 
   test("refuses a file that is not there", async () => {
-    await expect(inspectBanner(f("absent.mp4"), probe)).rejects.toThrow(/Не удалось открыть/);
+    await expect(inspectBanner(f("absent.mp4"), probe)).rejects.toThrow(/Could not open/);
   });
 
   test.each([0, Number.NaN, -1])("refuses a duration of %p", async (durationSec) => {
     const fake = async (): Promise<MediaInfo> => ({ kind: "video", durationSec, width: 320, height: 240, hasAudio: false });
-    await expect(inspectBanner(f("green.mp4"), fake)).rejects.toThrow(/длительност/);
+    await expect(inspectBanner(f("green.mp4"), fake)).rejects.toThrow(/length/);
   });
 });
 
@@ -174,11 +174,11 @@ describe("resolveBanner", () => {
   });
 
   test.each([-0.01, Number.NaN, Number.POSITIVE_INFINITY])("refuses atSec %p", async (atSec) => {
-    await expect(resolveBanner(options({ atSec }), probe)).rejects.toThrow(/Время появления/);
+    await expect(resolveBanner(options({ atSec }), probe)).rejects.toThrow(/start time/);
   });
 
   test.each([-0.01, 1.01, Number.NaN])("refuses volume %p", async (volume) => {
-    await expect(resolveBanner(options({ volume }), probe)).rejects.toThrow(/Громкость/);
+    await expect(resolveBanner(options({ volume }), probe)).rejects.toThrow(/volume/);
   });
 
   test("checks the numbers before it opens the file", async () => {

@@ -1,0 +1,197 @@
+import { pluralEn } from "./plural";
+
+/** What the window says: labels, hints, aria-labels, empty states, alerts. */
+export const enWindow = {
+  /** A number of seconds with its unit; `n` is already formatted. */
+  seconds: (n: string): string => `${n} s`,
+  /** The decimal separator of numbers shown to the user. */
+  decimal: ".",
+
+  language: {
+    label: "Interface language",
+  },
+
+  mode: {
+    label: "Mode",
+    uniq: "Uniquify",
+    meta: "Metadata",
+  },
+
+  side: {
+    label: "What to show on the right",
+    preview: "Preview",
+    queue: "Queue",
+    queueCount: (n: number): string => `Queue · ${n}`,
+  },
+
+  queue: {
+    heading: "Queue",
+    empty: "The queue is empty. Add files and run.",
+    emptyMeta: "The queue is empty. Add files and press Change metadata.",
+  },
+
+  files: {
+    dropBold: "Drop videos and photos",
+    dropRest: "here",
+    dropSub: "several at once · or click",
+    label: "Files",
+    unreadable: "The file could not be read.",
+    working: "running",
+    clear: "Clear",
+    reading: "reading",
+    previewTag: "preview",
+    previewTagTitle: "This video is shown in the preview",
+    remove: (name: string): string => `Remove ${name}`,
+    addMore: "Add more",
+    addMoreSub: "or drop them here",
+  },
+
+  copies: {
+    label: "Copies per file",
+    aria: "copies per file",
+    tooMany: (queueSize: number, max: number): string =>
+      `${queueSize} copies is too many for one run, the limit is ${max}. Remove files or lower the number of copies.`,
+  },
+
+  format: {
+    label: "Format",
+    original: "Original",
+    reels: "Reels 9:16",
+    feed: "Feed 4:5",
+    square: "Square 1:1",
+  },
+
+  banner: {
+    label: "Banner",
+    choose: "Choose banner",
+    hint: "A video on a green background or with transparency.",
+    remove: "Remove banner",
+    appearsAfter: "Appears after",
+    volume: "Banner volume",
+    noAudio: "the banner has no sound",
+    pause: "Pause video during the banner",
+    pauseHint: "picture and sound freeze",
+    misfit: (n: number): string =>
+      `The banner does not fit in ${n} ${pluralEn(n, "file", "files")}: ${n === 1 ? "it will be skipped" : "they will be skipped"}.`,
+  },
+
+  videoVolume: "Video volume",
+
+  frame: {
+    label: "In a frame",
+    delay: "Video appears after",
+    delayHint: "only the background until then, with sound",
+    misfit: (n: number): string =>
+      `The video will not have time to appear in ${n} ${pluralEn(n, "file", "files")}: ${n === 1 ? "it will be skipped" : "they will be skipped"}.`,
+  },
+
+  secondsField: {
+    less: (label: string): string => `${label}: decrease`,
+    more: (label: string): string => `${label}: increase`,
+    unit: "s",
+  },
+
+  uniq: {
+    label: "Uniquify",
+    strength: "Strength of changes",
+    mirror: "Mirror image (flips text)",
+    mirrorAria: "Mirror image",
+    keepAudio: "Keep the original sound",
+    off: "The picture stays as it is: only the chosen effects and metadata apply.",
+  },
+
+  run: {
+    uniquify: "Uniquify",
+    process: "Process",
+    changeMetadata: "Change metadata",
+    stop: "⏹ Stop",
+  },
+
+  meta: {
+    note: "Picture and sound stay the same: each file is rendered once, with new metadata.",
+    capcutHint: "video only",
+  },
+
+  advanced: {
+    label: "Advanced",
+    edges: "Keep frame edges",
+    edge: { auto: "Auto", fit: "Always", crop: "Never" },
+    capcut: "CapCut mark",
+  },
+
+  identity: {
+    label: "Metadata",
+    engine: "Engine",
+    iphone: "iPhone",
+    clean: "Clean",
+    info: "What the modes mean",
+    tipEngine: "the source's metadata is removed, but the encoder's signature (ffmpeg, x264) stays in the file.",
+    tipIphone:
+      "the file looks shot on an iPhone: QuickTime container, capture date, Apple signatures. A photo also gets a model, a location and a lens. No traces of the encoder.",
+    tipClean: "no metadata and no signatures at all. A bare file.",
+  },
+
+  firstFrame: {
+    label: "First frame",
+    off: "Off",
+    black: "Black",
+    photo: "Photo",
+    coverAlt: "Photo for the first frame",
+    coverNone: "No photo chosen",
+    choose: "Choose photo",
+  },
+
+  distortion: {
+    label: "Distortion",
+    axis: "Tilt axis",
+    h: "Horizontal",
+    v: "Vertical",
+    both: "Both",
+    strength: "Tilt strength",
+  },
+
+  copy: {
+    error: "Error",
+    unique: "✓ Unique",
+    weak: "⚠ Weak",
+    done: "✓ Done",
+    pending: "Queued",
+    from: (name: string): string => `from ${name}`,
+    distanceTitle: "PDQ distance",
+    open: "Open",
+    reveal: "Show in folder",
+    fallbackName: (n: number): string => `Copy ${n}`,
+  },
+
+  progress: {
+    postPass: "Checking that the copies differ from each other",
+  },
+
+  preview: {
+    label: "Preview",
+    emptyTitle: "The preview will appear here",
+    emptyText: "Add a video and it will play with your settings.",
+    photosTitle: "Only photos in the list",
+    photosText: "The preview shows videos; there is nothing to play for a photo.",
+    failedTitle: "The preview failed",
+    prepareFailed: "Could not prepare the preview.",
+    buildFailed: "Could not build the preview.",
+    another: "Another variant",
+    firstOfMany: "This is the first video. The rest will be made with the same settings.",
+    bannerNotShown: (reason: string): string => `The banner is not shown: ${reason}`,
+    play: "Play",
+    pause: "Pause",
+    mute: "Mute the preview sound",
+    unmute: "Unmute the preview sound",
+    muted: "The preview sound is off",
+    preparing: "Preparing the preview…",
+  },
+
+  timeline: {
+    background: "Background",
+    video: "Video",
+    banner: "Banner",
+    position: "Position in the preview",
+    positionText: (now: string, total: string): string => `${now} of ${total}`,
+  },
+};

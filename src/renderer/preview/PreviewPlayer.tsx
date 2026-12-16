@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { Api, BannerPick, CoverPick } from "../../../electron/ipc";
 import { footageSec, nominalTimeline, stateAt, timelineMisfit } from "../../core/timeline";
 import type { CopyOptions, MediaInfo } from "../../core/types";
+import { m } from "../../i18n";
+import { useLang } from "../lang";
 import { clockTime } from "./formatTime";
 import { PreviewStage, type Scene } from "./PreviewStage";
 import { PreviewTimeline } from "./PreviewTimeline";
@@ -50,6 +52,8 @@ function useBackgrounds(wanted: boolean, api: PreviewApi): string[] | null {
 export function PreviewPlayer(props: PreviewPlayerProps) {
   const { source, options, banner, cover, active, videoCount } = props;
   const api = props.api ?? window.api;
+  const lang = useLang();
+  const t = m().preview;
   const info = source?.info ?? null;
   const video = source !== null && info?.kind === "video";
   const bannerWanted = video && options.banner != null && banner !== null;
@@ -86,9 +90,10 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
       const recipe = previewRecipe({ options, backgrounds: backgrounds ?? [] }, info, SEED_BASE + variant * SEED_STEP);
       return { look: buildLook(recipe, info) };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "Не удалось собрать превью." };
+      return { error: e instanceof Error ? e.message : m().preview.buildFailed };
     }
-  }, [video, info, options, backgrounds, variant]);
+    // The language is a dependency because the failure's fallback sentence is in it.
+  }, [video, info, options, backgrounds, variant, lang]);
 
   const bannerOk = !bannerWanted || bannerClip.status === "ready" || bannerClip.status === "error";
   const ready = mainClip.status === "ready" && look !== null && "look" in look && bannerOk;
@@ -136,16 +141,16 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   const aspect = scene ? scene.look.out.w / scene.look.out.h : outputAspect(options, info);
   const message = stageMessage();
   function stageMessage(): ReactNode {
-    if (!source) return <Note title="Превью появится здесь" text="Добавьте видео, и оно проиграется с вашими настройками." />;
-    if (!video) return <Note title="В списке только фото" text="Превью показывает видео; у фото смотреть нечего." />;
-    if (mainClip.status === "error") return <Note title="Превью не получилось" text={mainClip.message} tone="warn" />;
-    if (look && "error" in look) return <Note title="Превью не получилось" text={look.error} tone="warn" />;
+    if (!source) return <Note title={t.emptyTitle} text={t.emptyText} />;
+    if (!video) return <Note title={t.photosTitle} text={t.photosText} />;
+    if (mainClip.status === "error") return <Note title={t.failedTitle} text={mainClip.message} tone="warn" />;
+    if (look && "error" in look) return <Note title={t.failedTitle} text={look.error} tone="warn" />;
     if (!scene) return <Preparing />;
     return null;
   }
 
   return (
-    <section className="pv" tabIndex={-1} onKeyDown={onKeyDown} aria-label="Превью">
+    <section className="pv" tabIndex={-1} onKeyDown={onKeyDown} aria-label={t.label}>
       <header className="pv-head-row">
         {scene && (
           <span className="pv-size">
@@ -155,7 +160,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
         <span className="pv-spacer" />
         {chrome && hasRandomLook(options) && (
           <button type="button" className="ghost-btn" onClick={() => setVariant((v) => v + 1)}>
-            Другой вариант
+            {t.another}
           </button>
         )}
       </header>
@@ -166,8 +171,8 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
         </PreviewStage>
       </div>
 
-      {videoCount > 1 && <p className="pv-line">Это первое видео. Остальные будут сделаны с теми же настройками.</p>}
-      {bannerClip.status === "error" && <p className="pv-line is-warn">Баннер не показан: {bannerClip.message}</p>}
+      {videoCount > 1 && <p className="pv-line">{t.firstOfMany}</p>}
+      {bannerClip.status === "error" && <p className="pv-line is-warn">{t.bannerNotShown(bannerClip.message)}</p>}
 
       {chrome && (
         <div className="pv-transport">
@@ -176,7 +181,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
             className="pv-play"
             onClick={pb.toggle}
             disabled={!ready}
-            aria-label={pb.playing ? "Пауза" : "Воспроизвести"}
+            aria-label={pb.playing ? t.pause : t.play}
           >
             {pb.playing ? <PauseGlyph /> : <PlayGlyph />}
           </button>
@@ -191,8 +196,8 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
             className={`pv-mute${muted ? " is-on" : ""}`}
             onClick={() => setMuted((m) => !m)}
             aria-pressed={muted}
-            aria-label={muted ? "Включить звук превью" : "Выключить звук превью"}
-            title={muted ? "Звук превью выключен" : "Выключить звук превью"}
+            aria-label={muted ? t.unmute : t.mute}
+            title={muted ? t.muted : t.mute}
           >
             <SpeakerGlyph off={muted} />
           </button>
@@ -227,7 +232,7 @@ function Preparing() {
   return (
     <div className="pv-msg" role="status">
       <span className="pv-scan" aria-hidden />
-      <b>Готовим превью…</b>
+      <b>{m().preview.preparing}</b>
     </div>
   );
 }

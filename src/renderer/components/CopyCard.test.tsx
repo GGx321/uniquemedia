@@ -10,7 +10,7 @@ const done: UiCopy = {
 
 test("renders unique badge", () => {
   render(<CopyCard copy={done} onOpen={() => {}} onReveal={() => {}} />);
-  expect(screen.getByText(/Уникально/)).toBeDefined();
+  expect(screen.getByText(/Unique/)).toBeDefined();
 });
 
 const LONG = "SaveClip.App_AQOVAjbFRisC4q9oIwAw9qnZ6H6fzKs4RBSbTLQ9G2G3nKois3BXLF7YBSwYJe3-s.mp4";
@@ -33,8 +33,8 @@ test("a card with no file yet is titled by its source, shortened", () => {
 test("the buttons fire with the copy's index", () => {
   const fired: string[] = [];
   render(<CopyCard copy={done} onOpen={(i) => fired.push(`open ${i}`)} onReveal={(i) => fired.push(`reveal ${i}`)} />);
-  fireEvent.click(screen.getByText(/Открыть/));
-  fireEvent.click(screen.getByText(/Папка/));
+  fireEvent.click(screen.getByText(/Open/));
+  fireEvent.click(screen.getByText(/Show in folder/));
   expect(fired).toEqual(["open 6", "reveal 6"]);
 });
 
@@ -47,9 +47,9 @@ test("a done file with nothing measured reads as written, with no distance", () 
       onReveal={() => {}}
     />
   );
-  expect(screen.getByText(/Готово/).className).toContain("ok");
-  expect(screen.queryByTitle("PDQ-дистанция")).toBeNull();
-  expect(screen.queryByText(/Уникально/)).toBeNull();
+  expect(screen.getByText(/Done/).className).toContain("ok");
+  expect(screen.queryByTitle("PDQ distance")).toBeNull();
+  expect(screen.queryByText(/Unique/)).toBeNull();
 });
 
 test("a failed file shows why on one line, the whole reason in its title", () => {
@@ -61,10 +61,10 @@ test("a failed file shows why on one line, the whole reason in its title", () =>
       onReveal={() => {}}
     />
   );
-  expect(screen.getByText("Ошибка")).toBeDefined();
+  expect(screen.getByText("Error")).toBeDefined();
   expect(screen.getByTitle(reason).textContent).toBe(reason);
   // There is no file to open.
-  expect(screen.queryByText(/Открыть/)).toBeNull();
+  expect(screen.queryByText(/Open/)).toBeNull();
 });
 
 test("shows a warning badge when not passed", () => {
@@ -75,5 +75,5 @@ test("shows a warning badge when not passed", () => {
       onReveal={() => {}}
     />
   );
-  expect(screen.getByText(/Слабо/)).toBeDefined();
+  expect(screen.getByText(/Weak/)).toBeDefined();
 });

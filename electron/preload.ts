@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CH, type Api } from "./ipc";
 
 const api: Api = {
+  setLang: (lang) => ipcRenderer.invoke(CH.setLang, lang),
   pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
   pickCover: () => ipcRenderer.invoke(CH.pickCover),
   getDroppedPath: (file) => webUtils.getPathForFile(file),

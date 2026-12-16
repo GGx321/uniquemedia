@@ -1,3 +1,5 @@
+import { m } from "../../i18n";
+
 /** Where the inter-copy check is: `done` copies settled out of `total`. */
 export interface PostPassPhase {
   done: number;
@@ -43,7 +45,7 @@ export function BatchProgress({
           />
         </svg>
       </span>
-      {postPass && <span className="phase-label">Проверка уникальности между копиями</span>}
+      {postPass && <span className="phase-label">{m().progress.postPass}</span>}
       <span className="counter">
         {shown.done}/{shown.total}
       </span>

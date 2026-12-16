@@ -1,5 +1,6 @@
 import type { BannerPick } from "../../../electron/ipc";
-import { basename, formatSec, plural, splitName } from "../util";
+import { formatSec, m, secondsText } from "../../i18n";
+import { basename, splitName } from "../util";
 import { CrossGlyph, PlusGlyph } from "./glyphs";
 import { RangeField } from "./RangeField";
 import { SecondsField } from "./SecondsField";
@@ -39,63 +40,62 @@ export function BannerBlock({
   onChange: (v: BannerValue) => void;
   onRemove: () => void;
 }) {
+  const t = m().banner;
   if (!value) {
     return (
       <div className="set-box">
-        <span className="micro-label">Баннер</span>
+        <span className="micro-label">{t.label}</span>
         <button type="button" className="banner-pick" onClick={onPick}>
           <PlusGlyph />
-          Выбрать баннер
+          {t.choose}
         </button>
-        <p className="adv-note">Видео на зелёном фоне или с прозрачностью.</p>
+        <p className="adv-note">{t.hint}</p>
       </div>
     );
   }
   const { stem, ext } = splitName(basename(value.path));
   return (
     <div className="set-box">
-      <span className="micro-label">Баннер</span>
+      <span className="micro-label">{t.label}</span>
       <div className="banner-file">
         <span className="banner-name" title={value.path}>
           <span className="file-stem">{stem}</span>
           {ext && <span className="file-ext">{ext}</span>}
         </span>
-        <span className="banner-len">{formatSec(value.durationSec)} с</span>
-        <button type="button" className="file-remove banner-remove" aria-label="Убрать баннер" onClick={onRemove}>
+        <span className="banner-len">{secondsText(value.durationSec)}</span>
+        <button type="button" className="file-remove banner-remove" aria-label={t.remove} onClick={onRemove}>
           <CrossGlyph />
         </button>
       </div>
       <div className="adv-row adv-row-static">
-        <span className="adv-label">Появится через</span>
-        <SecondsField label="Появится через" value={value.atSec} max={MAX_BANNER_START_SEC} onChange={(atSec) => onChange({ ...value, atSec })} />
+        <span className="adv-label">{t.appearsAfter}</span>
+        <SecondsField label={t.appearsAfter} value={value.atSec} max={MAX_BANNER_START_SEC} onChange={(atSec) => onChange({ ...value, atSec })} />
       </div>
       <RangeField
-        label="Громкость баннера"
+        label={t.volume}
         value={value.volume}
         min={0}
         max={1}
         step={0.05}
         disabled={!value.hasAudio}
-        valueText={value.hasAudio ? undefined : "в баннере нет звука"}
+        valueText={value.hasAudio ? undefined : t.noAudio}
         onChange={(volume) => onChange({ ...value, volume })}
       />
       <label className="adv-row">
         <span className="adv-label-stack">
-          Пауза видео на время баннера
-          <span className="adv-hint">картинка и звук замирают</span>
+          {t.pause}
+          <span className="adv-hint">{t.pauseHint}</span>
         </span>
         <input
           className="switch"
-          aria-label="Пауза видео на время баннера"
+          aria-label={t.pause}
           type="checkbox"
           checked={value.pauseVideo}
           onChange={(e) => onChange({ ...value, pauseVideo: e.target.checked })}
         />
       </label>
       {misfits > 0 && (
-        <p className="warn-line" role="status">
-          Баннер не поместится в {misfits} {plural(misfits, "файл", "файла", "файлов")}: {misfits === 1 ? "он будет пропущен" : "они будут пропущены"}.
-        </p>
+        <p className="warn-line" role="status">{t.misfit(misfits)}</p>
       )}
     </div>
   );

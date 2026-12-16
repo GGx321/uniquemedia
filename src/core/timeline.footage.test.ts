@@ -1,4 +1,5 @@
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, afterEach } from "bun:test";
+import { setLang } from "../i18n";
 import { bannerFit, bannerMisfitMessage, footageSec, nominalTimeline, recipeTimeline } from "./timeline";
 import type { MediaInfo, Recipe, ResolvedBanner } from "./types";
 
@@ -64,15 +65,21 @@ describe("recipeTimeline", () => {
 });
 
 describe("bannerMisfitMessage", () => {
+  afterEach(() => setLang("en"));
   const fit = { fits: false as const, needSec: 10, haveSec: 10 };
 
   test("a plain banner is told it does not fit, with both lengths", () => {
-    expect(bannerMisfitMessage({ ...fit, needSec: 12 })).toBe("Баннер не помещается: нужно 12 с, а ролик длится 10 с.");
+    expect(bannerMisfitMessage({ ...fit, needSec: 12 })).toBe("The banner does not fit: it needs 12 s, and the clip lasts 10 s.");
+  });
+
+  test("the engine refuses in the chosen language, with its decimal separator", () => {
+    setLang("ru");
+    expect(bannerMisfitMessage({ ...fit, needSec: 12.5 })).toBe("Баннер не помещается: нужно 12,5 с, а ролик длится 10 с.");
   });
 
   test("a pausing banner is told to start earlier, not that it needs the length it has", () => {
     expect(bannerMisfitMessage(fit, { pauses: true })).toBe(
-      "Баннер должен начаться раньше конца ролика: старт на 10 с, а ролик длится 10 с."
+      "The banner must start before the clip ends: it starts at 10 s, and the clip lasts 10 s."
     );
   });
 });

@@ -14,7 +14,7 @@ function mount(value: BannerValue | null, onChange: (v: BannerValue) => void = (
 test("the arrows move the start by half a second and never below zero", () => {
   let v = { ...banner, atSec: 0.5 };
   mount(v, (x) => (v = x));
-  const field = screen.getByLabelText("Появится через");
+  const field = screen.getByLabelText("Appears after");
   fireEvent.keyDown(field, { key: "ArrowUp" });
   expect(v.atSec).toBe(1);
   v = { ...banner, atSec: 0 };
@@ -24,7 +24,7 @@ test("the arrows move the start by half a second and never below zero", () => {
 
 test("a silent banner has its volume disabled and says why", () => {
   mount({ ...banner, hasAudio: false });
-  const slider = screen.getByLabelText("Громкость баннера");
+  const slider = screen.getByLabelText("Banner volume");
   expect(slider instanceof HTMLInputElement && slider.disabled).toBe(true);
-  expect(screen.getByText("в баннере нет звука")).toBeDefined();
+  expect(screen.getByText("the banner has no sound")).toBeDefined();
 });

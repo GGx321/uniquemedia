@@ -39,7 +39,7 @@ const fakeApi: Api = makeFakeApi({
   onBatchDone: (cb) => { bridge.batchDone = cb; },
 });
 
-const LABEL = "Проверка уникальности между копиями";
+const LABEL = "Checking that the copies differ from each other";
 
 let App: () => React.JSX.Element;
 
@@ -50,11 +50,12 @@ beforeAll(async () => {
 
 /** Picks a file and presses Run, so the batch is in its running state. */
 async function startBatch(): Promise<void> {
-  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
   // Run waits until the file has been read.
-  await waitFor(() => expect((screen.getByText("Уникализировать") as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(screen.getByText("Уникализировать"));
-  await waitFor(() => expect(screen.getByText(/Стоп/)).toBeDefined());
+  // "Uniquify" is also the mode and the switch's label: the button is the one to press.
+  await waitFor(() => expect((screen.getByRole("button", { name: "Uniquify" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Uniquify" }));
+  await waitFor(() => expect(screen.getByText(/Stop/)).toBeDefined());
 }
 
 test("shows the inter-copy check with its progress while the batch runs", async () => {
@@ -103,5 +104,5 @@ test("a copy being regenerated keeps its file name on the card", async () => {
   act(() => bridge.progress?.({ batchId: lastId, index: 0, count: 10, fraction: 0.3 }));
 
   expect(screen.getByText("fskjweoVCSDOhfwe.jpg")).toBeDefined();
-  expect(screen.queryByText("Копия 1")).toBeNull();
+  expect(screen.queryByText("Copy 1")).toBeNull();
 });

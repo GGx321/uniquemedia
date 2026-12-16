@@ -64,7 +64,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const run = (b: Backends, o: StartOptions, count = 1, extra: Partial<route.RouteBatchConfig> = {}) =>
   uniquifyRoute(routeForKind("video", b), "SOURCE", o, count, { seedBase: 1, nowMs: NOW, outputPath: (i) => `out_${i}.mp4`, ...extra });
 
-test("without «Уникализация» a video copy gets the 1:1 recipe and no distance check", async () => {
+test("without Uniquify a video copy gets the 1:1 recipe and no distance check", async () => {
   const { backends, video } = fakes();
   const results = await run(backends, { ...base, uniquify: false }, 2);
   expect(video.recipes.map((r) => [r.segments, r.video.map((op) => op.id), r.audio])).toEqual([
@@ -75,7 +75,7 @@ test("without «Уникализация» a video copy gets the 1:1 recipe and 
   expect(results.every((r) => r.verify === undefined)).toBe(true);
 });
 
-test("without «Уникализация» a still keeps the chosen format and has no operations", async () => {
+test("without Uniquify a still keeps the chosen format and has no operations", async () => {
   const { backends, photo } = fakes();
   await uniquifyRoute(routeForKind("photo", backends), "SOURCE", { ...base, uniquify: false, exportFormat: "square" }, 1, {
     seedBase: 1, nowMs: NOW, outputPath: () => "out.jpg",
@@ -93,7 +93,7 @@ test("the video volume reaches the recipe", async () => {
 test("a volume outside 0..1 is refused in words, before any render", async () => {
   for (const bad of [-0.1, 1.01, Number.NaN]) {
     const { backends, video } = fakes();
-    await expect(run(backends, { ...base, videoVolume: bad })).rejects.toThrow(/Громкость видео/);
+    await expect(run(backends, { ...base, videoVolume: bad })).rejects.toThrow(/Video volume/);
     expect(video.recipes).toEqual([]);
   }
 });
@@ -103,7 +103,7 @@ test("the frame delay reaches the recipe, and is refused when negative, not a nu
   await run(backends, { ...base, uniquify: false, frame: true, frameDelaySec: 3 }, 1, { framePackDir: pack });
   expect(video.recipes[0].frame?.delaySec).toBe(3);
   for (const bad of [-1, Number.NaN, 60.5]) {
-    await expect(run(fakes().backends, { ...base, frame: true, frameDelaySec: bad }, 1, { framePackDir: pack })).rejects.toThrow(/Задержка/);
+    await expect(run(fakes().backends, { ...base, frame: true, frameDelaySec: bad }, 1, { framePackDir: pack })).rejects.toThrow(/video delay/);
   }
 });
 

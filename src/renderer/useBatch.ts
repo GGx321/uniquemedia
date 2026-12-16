@@ -3,6 +3,7 @@ import { api } from "./api";
 import type { UiCopy } from "./types";
 import type { PostPassPhase } from "./components/BatchProgress";
 import type { AppMode } from "./components/ModeSwitch";
+import { m } from "../i18n";
 import { basename } from "./util";
 
 function upsert(list: UiCopy[], item: UiCopy): UiCopy[] {
@@ -43,7 +44,7 @@ export function useBatch() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const fallbackName = (index: number): string => names.current[index] ?? `Копия ${index + 1}`;
+    const fallbackName = (index: number): string => names.current[index] ?? m().copy.fallbackName(index + 1);
     const finish = () => {
       live.current = false;
       setRunning(false);

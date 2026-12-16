@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from "react";
 import { api } from "../api";
+import { m } from "../../i18n";
 import { basename, splitName } from "../util";
 import { CrossGlyph, PlusGlyph, UploadGlyph } from "./glyphs";
 
@@ -80,6 +81,7 @@ export function BatchFiles({
     },
   };
 
+  const t = m().files;
   if (files.length === 0) {
     return (
       <button
@@ -94,9 +96,9 @@ export function BatchFiles({
         <span className="crop-mark br" aria-hidden />
         <UploadGlyph />
         <span className="dropzone-hint">
-          <b>Перетащите видео и фото</b> сюда
+          <b>{t.dropBold}</b> {t.dropRest}
         </span>
-        <span className="dropzone-sub">можно сразу несколько · или нажмите</span>
+        <span className="dropzone-sub">{t.dropSub}</span>
       </button>
     );
   }
@@ -109,16 +111,16 @@ export function BatchFiles({
   ].filter(Boolean).join(" ");
 
   return (
-    <section className={cls} aria-label="Файлы" {...drop}>
+    <section className={cls} aria-label={t.label} {...drop}>
       <div className="file-batch-head">
-        <span className="micro-label">Файлы</span>
+        <span className="micro-label">{t.label}</span>
         <span className="file-batch-count">{files.length}</span>
         <span className="header-spacer" />
         {locked ? (
-          <span className="file-batch-state">в работе</span>
+          <span className="file-batch-state">{t.working}</span>
         ) : (
           <button type="button" className="text-btn" onClick={onClear}>
-            Очистить
+            {t.clear}
           </button>
         )}
       </div>
@@ -139,13 +141,13 @@ export function BatchFiles({
                   <span className="file-note" title={mark.note.text}>{mark.note.text}</span>
                 )}
               </span>
-              {mark?.reading && <span className="file-tag is-reading">чтение</span>}
-              {mark?.preview && <span className="file-tag is-preview" title="Это видео показано в превью">превью</span>}
+              {mark?.reading && <span className="file-tag is-reading">{t.reading}</span>}
+              {mark?.preview && <span className="file-tag is-preview" title={t.previewTagTitle}>{t.previewTag}</span>}
               {!locked && (
                 <button
                   type="button"
                   className="file-remove"
-                  aria-label={`Убрать ${name}`}
+                  aria-label={t.remove(name)}
                   onClick={() => onRemove(path)}
                 >
                   <CrossGlyph />
@@ -158,8 +160,8 @@ export function BatchFiles({
       {!locked && (
         <button type="button" className="file-add" onClick={onPick}>
           <PlusGlyph />
-          Добавить ещё
-          <span className="file-add-sub">или перетащите</span>
+          {t.addMore}
+          <span className="file-add-sub">{t.addMoreSub}</span>
         </button>
       )}
     </section>

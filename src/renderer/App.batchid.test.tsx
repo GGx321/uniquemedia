@@ -44,13 +44,13 @@ afterEach(() => {
   globalThis.alert = realAlert;
 });
 
-const stopButton = () => screen.queryByRole("button", { name: /Стоп/ });
-const runButton = () => screen.getByRole("button", { name: "Сменить метаданные" });
+const stopButton = () => screen.queryByRole("button", { name: /Stop/ });
+const runButton = () => screen.getByRole("button", { name: "Change metadata" });
 
 async function openMeta(): Promise<void> {
   render(<App />);
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Режим" })).getByRole("radio", { name: "Метаданные" }));
-  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Mode" })).getByRole("radio", { name: "Metadata" }));
+  fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
   await waitFor(() => expect(screen.getByTitle("/in/a.mp4")).toBeDefined());
 }
 
@@ -66,7 +66,7 @@ async function run(): Promise<string> {
 test("each batch is started under an id of its own", async () => {
   await openMeta();
   const first = await run();
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   const second = await run();
   expect(second).not.toBe(first);
 });
@@ -74,7 +74,7 @@ test("each batch is started under an id of its own", async () => {
 test("the batch-done of a stopped batch does not end the next batch", async () => {
   await openMeta();
   const first = await run();
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   const second = await run();
 
   act(() => bridge.done?.({ batchId: first, passed: 0, total: 1 }));
@@ -87,15 +87,15 @@ test("the batch-done of a stopped batch does not end the next batch", async () =
 test("a late copy-done of the batch that was stopped still shows its card", async () => {
   await openMeta();
   const id = await run();
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   act(() => bridge.copyDone?.({ batchId: id, index: 0, path: "/out/fskjweoVCSDOhfwe.mp4", thumb: "" }));
-  expect(within(screen.getByRole("main")).getByText("из a.mp4")).toBeDefined();
+  expect(within(screen.getByRole("main")).getByText("from a.mp4")).toBeDefined();
 });
 
 test("a copy-done of an older batch does not land on the next batch's cards", async () => {
   await openMeta();
   const first = await run();
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   await run();
   act(() => bridge.copyDone?.({ batchId: first, index: 0, path: "/out/old.mp4", thumb: "" }));
   expect(within(screen.getByRole("main")).queryByText("old.mp4")).toBeNull();
@@ -112,7 +112,7 @@ test("an error without a batch id is shown and does not end a running batch", as
 test("the failure of the running batch is shown and ends it, and one of an older batch is ignored", async () => {
   await openMeta();
   const first = await run();
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   const second = await run();
 
   act(() => bridge.error?.({ batchId: first, message: "old failure" }));
@@ -127,6 +127,6 @@ test("the failure of the running batch is shown and ends it, and one of an older
 test("a warning that comes with batch-done is told in one sentence", async () => {
   await openMeta();
   const id = await run();
-  act(() => bridge.done?.({ batchId: id, passed: 1, total: 1, warning: "Копии не удалось сравнить между собой." }));
-  expect(screen.getByRole("status").textContent).toContain("Копии не удалось сравнить между собой.");
+  act(() => bridge.done?.({ batchId: id, passed: 1, total: 1, warning: "The copies could not be compared." }));
+  expect(screen.getByRole("status").textContent).toContain("The copies could not be compared.");
 });
