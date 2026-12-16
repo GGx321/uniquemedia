@@ -90,7 +90,7 @@ describe("box", () => {
   });
 
   test("frame mode without a background says so", () => {
-    expect(() => previewRecipe({ options: options({ frame: true }), backgrounds: [] }, portrait, 1)).toThrow(/фон/);
+    expect(() => previewRecipe({ options: options({ frame: true }), backgrounds: [] }, portrait, 1)).toThrow(/backgrounds/);
   });
 });
 

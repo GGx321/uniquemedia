@@ -1,4 +1,5 @@
 import type { UiCopy } from "../types";
+import { m } from "../../i18n";
 import { shortName } from "../util";
 
 export function CopyCard({
@@ -10,21 +11,22 @@ export function CopyCard({
   onOpen: (index: number) => void;
   onReveal: (index: number) => void;
 }) {
+  const t = m().copy;
   const passed = copy.verify?.passed;
   // A done file with nothing measured is one of a metadata batch: its picture
   // is the source's on purpose, so there is no distance to report — only that
   // it was written.
   const badge =
     copy.status === "error"
-      ? { text: "Ошибка", cls: "err" }
+      ? { text: t.error, cls: "err" }
       : passed
-      ? { text: "✓ Уникально", cls: "ok" }
+      ? { text: t.unique, cls: "ok" }
       : copy.verify
-      ? { text: "⚠ Слабо", cls: "warn" }
+      ? { text: t.weak, cls: "warn" }
       : copy.status === "done"
-      ? { text: "✓ Готово", cls: "ok" }
+      ? { text: t.done, cls: "ok" }
       : copy.status === "pending"
-      ? { text: "В очереди", cls: "pending" }
+      ? { text: t.pending, cls: "pending" }
       : { text: "…", cls: "pending" };
 
   const rendering = copy.status === "rendering";
@@ -63,7 +65,7 @@ export function CopyCard({
         {copy.file ? (
           <>
             <span className="copy-name">{copy.file}</span>
-            <span className="copy-source" title={copy.name}>из {shortName(copy.name)}</span>
+            <span className="copy-source" title={copy.name}>{t.from(shortName(copy.name))}</span>
           </>
         ) : (
           <span className="copy-name" title={copy.name}>{shortName(copy.name)}</span>
@@ -80,7 +82,7 @@ export function CopyCard({
           <div className="copy-status">
             <span className={`badge ${badge.cls}`}>{badge.text}</span>
             {copy.verify && (
-              <span className="copy-distance" title="PDQ-дистанция">
+              <span className="copy-distance" title={t.distanceTitle}>
                 Δ{copy.verify.minDistance}
               </span>
             )}
@@ -98,11 +100,11 @@ export function CopyCard({
           <div className="copy-actions">
             <button className="ghost-btn" onClick={() => onOpen(copy.index)}>
               <PlayGlyph />
-              Открыть
+              {t.open}
             </button>
             <button className="ghost-btn" onClick={() => onReveal(copy.index)}>
               <FolderGlyph />
-              Папка
+              {t.reveal}
             </button>
           </div>
         )}

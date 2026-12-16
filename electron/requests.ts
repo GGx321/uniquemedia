@@ -1,3 +1,4 @@
+import { isLang, m, type Lang } from "../src/i18n";
 import { checkBannerOptions } from "../src/node/banner";
 import { resolveFrameDelay, resolveIdentityMode, resolveVideoVolume } from "../src/node/mediaRoute";
 import { MAX_BATCH_COPIES, MAX_COPIES } from "../src/core/limits";
@@ -23,38 +24,38 @@ export function batchIdOf(req: unknown): string | undefined {
 }
 
 function record(raw: unknown, what: string): object {
-  if (typeof raw !== "object" || raw === null) throw new Error(`${what}: ожидался объект.`);
+  if (typeof raw !== "object" || raw === null) throw new Error(m().host.request.object(what));
   return raw;
 }
 
 function numberIn(raw: unknown, label: string, min: number, max: number): number {
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw < min || raw > max) {
-    throw new Error(`${label}: нужно число от ${min} до ${max}.`);
+    throw new Error(m().host.request.numberIn(label, min, max));
   }
   return raw;
 }
 
 function flag(raw: unknown, label: string): boolean | undefined {
   if (raw === undefined) return undefined;
-  if (typeof raw !== "boolean") throw new Error(`${label}: нужно «да» или «нет».`);
+  if (typeof raw !== "boolean") throw new Error(m().host.request.yesNo(label));
   return raw;
 }
 
 function oneOf<T extends string>(list: readonly T[], raw: unknown, label: string): T {
   const match = list.find((item) => item === raw);
-  if (match === undefined) throw new Error(`${label}: допустимо только ${list.join(", ")}.`);
+  if (match === undefined) throw new Error(m().host.request.oneOf(label, list.join(", ")));
   return match;
 }
 
 function parseBanner(raw: unknown): BannerOptions | null {
   if (raw === undefined || raw === null) return null;
-  const source = record(raw, "Баннер");
+  const source = record(raw, m().host.request.fields.banner);
   const path = field(source, "path");
   const atSec = field(source, "atSec");
   const volume = field(source, "volume");
   const pauseVideo = field(source, "pauseVideo");
   if (typeof path !== "string" || typeof atSec !== "number" || typeof volume !== "number" || typeof pauseVideo !== "boolean") {
-    throw new Error("Баннер: нужны файл, время появления, громкость и пауза (да или нет).");
+    throw new Error(m().host.request.bannerFields);
   }
   const banner: BannerOptions = { path, atSec, volume, pauseVideo };
   checkBannerOptions(banner);
@@ -67,61 +68,67 @@ function parseBanner(raw: unknown): BannerOptions | null {
  * wrong, which the caller reports as an error event.
  */
 export function parseUniqueRequest(raw: unknown): Omit<UniqueStartRequest, "batchId"> {
-  const source = record(raw, "Запрос");
+  const source = record(raw, m().host.request.fields.request);
   const inputs = field(source, "inputs");
-  if (!Array.isArray(inputs) || inputs.length === 0) throw new Error("Выберите хотя бы один файл.");
+  if (!Array.isArray(inputs) || inputs.length === 0) throw new Error(m().engine.pickAtLeastOneFile);
   const paths: string[] = [];
   for (const input of inputs) {
-    if (typeof input !== "string" || input === "") throw new Error("Путь к файлу пустой или не текст.");
+    if (typeof input !== "string" || input === "") throw new Error(m().host.request.pathEmpty);
     paths.push(input);
   }
   const outDir = field(source, "outDir");
-  if (typeof outDir !== "string" || outDir === "") throw new Error("Не выбрана папка для результата.");
+  if (typeof outDir !== "string" || outDir === "") throw new Error(m().host.request.noOutDir);
   const copies = field(source, "copies");
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) {
-    throw new Error(`Копий с каждого файла: целое число от 1 до ${MAX_COPIES}.`);
+    throw new Error(m().host.request.copiesRange(MAX_COPIES));
   }
   if (paths.length * copies > MAX_BATCH_COPIES) {
-    throw new Error(`Слишком много копий за раз: ${paths.length * copies}, не больше ${MAX_BATCH_COPIES}.`);
+    throw new Error(m().host.request.tooMany(paths.length * copies, MAX_BATCH_COPIES));
   }
   const o = field(source, "opts");
-  if (typeof o !== "object" || o === null) throw new Error("Параметры обработки не заданы.");
+  if (typeof o !== "object" || o === null) throw new Error(m().host.request.noSettings);
 
   const get = (key: string) => field(o, key);
   const coverPath = get("coverPath");
   if (coverPath !== undefined && coverPath !== null && typeof coverPath !== "string") {
-    throw new Error("Первый кадр: путь к картинке должен быть текстом.");
+    throw new Error(m().host.request.coverPathText);
   }
   const firstFrame = get("firstFrame");
   const videoVolume = get("videoVolume");
   const frameDelaySec = get("frameDelaySec");
   const distortionAxis = get("distortionAxis");
   const distortionStrength = get("distortionStrength");
-  const allowMirror = flag(get("allowMirror"), "Зеркало");
-  if (allowMirror === undefined) throw new Error("Зеркало: нужно «да» или «нет».");
+  const f = m().host.request.fields;
+  const allowMirror = flag(get("allowMirror"), f.mirror);
+  if (allowMirror === undefined) throw new Error(m().host.request.yesNo(f.mirror));
   const opts: StartOptions = {
-    strength: numberIn(get("strength"), "Сила изменений", 0.01, 3),
-    exportFormat: oneOf(EXPORT_FORMATS, get("exportFormat"), "Формат"),
+    strength: numberIn(get("strength"), f.strength, 0.01, 3),
+    exportFormat: oneOf(EXPORT_FORMATS, get("exportFormat"), f.format),
     allowMirror,
-    targetDistance: numberIn(get("targetDistance"), "Расстояние до оригинала", 0, 256),
-    identity: oneOf(IDENTITY_MODES, get("identity"), "Метаданные"),
-    edgeMode: oneOf(EDGE_MODES, get("edgeMode"), "Края"),
-    capcutMark: flag(get("capcutMark"), "Метка CapCut"),
-    uniquify: flag(get("uniquify"), "Уникализация"),
-    keepTrendAudio: flag(get("keepTrendAudio"), "Звук тренда"),
-    frame: flag(get("frame"), "Рамка"),
-    distortion: flag(get("distortion"), "Искажение"),
+    targetDistance: numberIn(get("targetDistance"), f.distance, 0, 256),
+    identity: oneOf(IDENTITY_MODES, get("identity"), f.identity),
+    edgeMode: oneOf(EDGE_MODES, get("edgeMode"), f.edges),
+    capcutMark: flag(get("capcutMark"), f.capcut),
+    uniquify: flag(get("uniquify"), f.uniquify),
+    keepTrendAudio: flag(get("keepTrendAudio"), f.trendAudio),
+    frame: flag(get("frame"), f.frame),
+    distortion: flag(get("distortion"), f.distortion),
     banner: parseBanner(get("banner")),
     coverPath: coverPath ?? null,
-    ...(firstFrame !== undefined ? { firstFrame: oneOf(FIRST_FRAME_MODES, firstFrame, "Первый кадр") } : {}),
-    ...(distortionAxis !== undefined ? { distortionAxis: oneOf(TILT_AXES, distortionAxis, "Ось искажения") } : {}),
-    ...(distortionStrength !== undefined ? { distortionStrength: numberIn(distortionStrength, "Сила искажения", 0, 1) } : {}),
+    ...(firstFrame !== undefined ? { firstFrame: oneOf(FIRST_FRAME_MODES, firstFrame, f.firstFrame) } : {}),
+    ...(distortionAxis !== undefined ? { distortionAxis: oneOf(TILT_AXES, distortionAxis, f.axis) } : {}),
+    ...(distortionStrength !== undefined ? { distortionStrength: numberIn(distortionStrength, f.distortionStrength, 0, 1) } : {}),
   };
   if (videoVolume !== undefined) opts.videoVolume = resolveVideoVolume(videoVolume);
   if (frameDelaySec !== undefined) opts.frameDelaySec = resolveFrameDelay(frameDelaySec);
   return { inputs: paths, opts, copies, outDir };
 }
 
+/** The language the window asked the host to speak. */
+export function parseLang(raw: unknown): Lang {
+  if (!isLang(raw)) throw new Error("Language: expected one of en, ru.");
+  return raw;
+}
 
 /**
  * Reads the payload of a metadata batch as the untrusted value it is: the

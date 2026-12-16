@@ -1,5 +1,6 @@
 import type { CopyOptions, ExportFormat, PhotoCopyOptions, StartOptions } from "../../core/types";
 import { MAX_BATCH_COPIES } from "../../core/limits";
+import { m } from "../../i18n";
 import type { BannerPick } from "../../../electron/ipc";
 import type { BatchPlan, Verdict } from "../batchPlan";
 import { BatchFiles, type FileMark } from "./BatchFiles";
@@ -190,7 +191,7 @@ export function SettingsPanel({
         {plan.hasVideo && (
           <div className="set-box">
             <RangeField
-              label="Громкость видео"
+              label={m().videoVolume}
               value={adv.videoVolume}
               min={0}
               max={1}
@@ -233,12 +234,12 @@ export function SettingsPanel({
       </fieldset>
       {queueTooBig && (
         <p className="batch-notice" role="alert">
-          {queueSize} копий — слишком много за раз, не больше {MAX_BATCH_COPIES}. Уберите файлы или уменьшите число копий.
+          {m().copies.tooMany(queueSize, MAX_BATCH_COPIES)}
         </p>
       )}
       <div className="run-dock">
         <RunButton
-          label={state.uniquify ? "Уникализировать" : "Обработать"}
+          label={state.uniquify ? m().run.uniquify : m().run.process}
           disabled={!canRun}
           running={running}
           onClick={onRun}

@@ -4,7 +4,7 @@ import { rulerLabels } from "./formatTime";
 test("a ruler under four seconds shows tenths, so no label repeats", () => {
   const labels = rulerLabels(3);
   expect(new Set(labels.map((l) => l.text)).size).toBe(labels.length);
-  expect(labels.map((l) => l.text)).toContain("0:00,5");
+  expect(labels.map((l) => l.text)).toContain("0:00.5");
 });
 
 test("a ruler with whole-second steps shows whole seconds", () => {

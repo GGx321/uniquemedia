@@ -1,3 +1,6 @@
+import { basename } from "node:path";
+import { m } from "../i18n";
+import { userReason } from "./mediaFileError";
 import { FfmpegExecutor } from "./ffmpegExecutor";
 import { MAX_FRAME_DELAY_SEC } from "../core/limits";
 import { PhotoExecutor } from "./photoExecutor";
@@ -284,15 +287,10 @@ export async function assertStillCover(coverPath: string): Promise<void> {
   try {
     kind = await detectMediaKind(coverPath);
   } catch (err) {
-    throw new Error(
-      `Cannot use ${coverPath} as the cover: ${err instanceof Error ? err.message : String(err)}`
-    );
+    throw new Error(m().engine.cover.cannotUse(basename(coverPath), userReason(err)));
   }
   if (kind !== "photo") {
-    throw new Error(
-      `Cannot use ${coverPath} as the cover: the first frame takes a still image, ` +
-        "and this file is footage."
-    );
+    throw new Error(m().engine.cover.notAPicture(basename(coverPath)));
   }
 }
 
@@ -351,7 +349,7 @@ export { MAX_FRAME_DELAY_SEC };
 export function resolveVideoVolume(requested: unknown): number | undefined {
   if (requested === undefined) return undefined;
   if (typeof requested !== "number" || !(requested >= 0 && requested <= 1)) {
-    throw new Error("Громкость видео — от 0 до 100%.");
+    throw new Error(m().engine.videoVolumeRange);
   }
   return requested;
 }
@@ -360,7 +358,7 @@ export function resolveVideoVolume(requested: unknown): number | undefined {
 export function resolveFrameDelay(requested: unknown): number {
   if (requested === undefined) return 0;
   if (typeof requested !== "number" || !Number.isFinite(requested) || requested < 0 || requested > MAX_FRAME_DELAY_SEC) {
-    throw new Error(`Задержка видео в рамке — от 0 до ${MAX_FRAME_DELAY_SEC} секунд.`);
+    throw new Error(m().engine.frameDelayRange(MAX_FRAME_DELAY_SEC));
   }
   return requested;
 }

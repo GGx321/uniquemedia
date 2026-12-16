@@ -31,11 +31,11 @@ beforeAll(async () => {
   ({ App } = await import("./App"));
 });
 
-const FIRST_FRAME_LABEL = "Первый кадр";
-const RUN_LABEL = "Уникализировать";
+const FIRST_FRAME_LABEL = "First frame";
+const RUN_LABEL = "Uniquify";
 
 async function loadClip(): Promise<void> {
-  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
   await waitFor(() => expect(screen.getByText("clip")).toBeDefined());
   // Run waits until the file has been read.
   await waitFor(() => expect(runButton().disabled).toBe(false));
@@ -53,19 +53,19 @@ const runButton = (): HTMLButtonElement => {
 
 test("the app starts with the first frame off and no cover row", () => {
   render(<App />);
-  const off = within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Выкл" });
+  const off = within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Off" });
   expect(off.getAttribute("aria-checked")).toBe("true");
-  expect(screen.queryByText("Выбрать фото")).toBeNull();
+  expect(screen.queryByText("Choose photo")).toBeNull();
 });
 
-test("choosing «Фото» holds Run until the host's dialog has returned a picture", async () => {
+test("choosing Photo holds Run until the host's dialog has returned a picture", async () => {
   render(<App />);
   await loadClip();
   expect(runButton().disabled).toBe(false);
-  choose("Фото");
+  choose("Photo");
   expect(runButton().disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать фото" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
 
   await waitFor(() => expect(screen.getByText("cover one.jpg")).toBeDefined());
   expect(runButton().disabled).toBe(false);
@@ -76,11 +76,11 @@ test("a cancelled dialog leaves the state as it was", async () => {
   try {
     render(<App />);
     await loadClip();
-    choose("Фото");
-    fireEvent.click(screen.getByRole("button", { name: "Выбрать фото" }));
+    choose("Photo");
+    fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
     // Nothing to wait for; give the promise a turn.
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.getByText(/не выбрано/i)).toBeDefined();
+    expect(screen.getByText(/no photo chosen/i)).toBeDefined();
     expect(runButton().disabled).toBe(true);
   } finally {
     nextPick = { path: "/pics/cover one.jpg", thumb: "data:image/jpeg;base64,AAAA" };
@@ -91,8 +91,8 @@ test("the start payload carries the mode and the picked path", async () => {
   started.length = 0;
   render(<App />);
   await loadClip();
-  choose("Фото");
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать фото" }));
+  choose("Photo");
+  fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
   await waitFor(() => expect(screen.getByText("cover one.jpg")).toBeDefined());
 
   fireEvent.click(runButton());
@@ -121,11 +121,11 @@ test("the start payload sends the frame off by default", async () => {
   expect(started[0].opts.frame).toBe(false);
 });
 
-test("switching «В рамке» on puts frame: true in the start payload", async () => {
+test("switching In a frame on puts frame: true in the start payload", async () => {
   started.length = 0;
   render(<App />);
   await loadClip();
-  fireEvent.click(screen.getByLabelText("В рамке"));
+  fireEvent.click(screen.getByLabelText("In a frame"));
   fireEvent.click(runButton());
   await waitFor(() => expect(started.length).toBe(1));
   expect(started[0].opts.frame).toBe(true);

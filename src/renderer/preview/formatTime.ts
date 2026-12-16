@@ -1,9 +1,11 @@
-/** `m:ss,d`: the clock's face; mono digits keep it from jumping. */
+import { m } from "../../i18n";
+
+/** `m:ss,d` (`m:ss.d` in English): the clock's face; mono digits keep it from jumping. */
 export function clockTime(sec: number): string {
   const tenths = Math.max(0, Math.round(sec * 10));
-  const m = Math.floor(tenths / 600);
+  const mins = Math.floor(tenths / 600);
   const s = Math.floor((tenths % 600) / 10);
-  return `${m}:${String(s).padStart(2, "0")},${tenths % 10}`;
+  return `${mins}:${String(s).padStart(2, "0")}${m().decimal}${tenths % 10}`;
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];

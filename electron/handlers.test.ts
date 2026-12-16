@@ -1,14 +1,15 @@
-import { test, expect, beforeAll, afterAll } from "bun:test";
+import { test, expect, beforeAll, afterAll, afterEach } from "bun:test";
+import { setLang } from "../src/i18n";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  COVER_FILTERS,
+  coverFilters,
   IMAGE_EXTENSIONS,
-  BANNER_FILTERS,
+  bannerFilters,
   INSPECT_CONCURRENCY,
-  PICKER_FILTERS,
+  pickerFilters,
   VIDEO_EXTENSIONS,
   backgroundNamesForHost,
   createPreviews,
@@ -18,6 +19,7 @@ import {
   posterFrameForHost,
   runBatchForHost,
   runMetadataBatchForHost,
+  setLangForHost,
   type BatchHost,
 } from "./handlers";
 import { CH } from "./ipc";
@@ -77,6 +79,8 @@ let dir: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "uniq-host-"));
 });
+afterEach(() => setLang("en"));
+
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
@@ -91,7 +95,7 @@ test("the picker offers HEIC and HEIF, so such a file can be chosen at all", () 
 
 test("every picker filter offers only lowercase, dot-less extensions", () => {
   // Electron matches the extension case-sensitively and rejects a leading dot.
-  for (const filter of PICKER_FILTERS) {
+  for (const filter of pickerFilters()) {
     expect(filter.extensions.length).toBeGreaterThan(0);
     for (const ext of filter.extensions) {
       expect(ext).toBe(ext.toLowerCase());
@@ -103,7 +107,7 @@ test("every picker filter offers only lowercase, dot-less extensions", () => {
 test("the combined filter offers exactly the video and image extensions", () => {
   // The combined entry comes first so the dialog opens showing everything the
   // app can take; it must not drift from the two lists behind it.
-  expect(PICKER_FILTERS[0].extensions).toEqual([...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS]);
+  expect(pickerFilters()[0].extensions).toEqual([...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS]);
 });
 
 // ── the batch handler, with a fake `send` ───────────────────────────────────
@@ -273,10 +277,10 @@ test("two reports for one copy arrive in the order the copy was done, whatever t
 // ── the cover picker, and photo mode at the batch boundary ─────────────────
 
 test("the cover picker filter offers exactly the image extensions", () => {
-  // The dialog behind «Выбрать фото» takes stills only; a video chosen there
+  // The dialog behind the cover button takes stills only; a video chosen there
   // would be refused at Run with a message, but greying it out is kinder.
-  expect(COVER_FILTERS.length).toBe(1);
-  expect(COVER_FILTERS[0].extensions).toEqual(IMAGE_EXTENSIONS);
+  expect(coverFilters().length).toBe(1);
+  expect(coverFilters()[0].extensions).toEqual(IMAGE_EXTENSIONS);
 });
 
 test("picking a still as the cover returns its path and a thumbnail to show beside it", async () => {
@@ -316,8 +320,7 @@ test("picking footage as the cover reports that the first frame takes a still, a
 
   expect(picked).toBeNull();
   expect(reported.length).toBe(1);
-  expect(reported[0].toLowerCase()).toContain("still");
-  expect(reported[0]).toContain(clip);
+  expect(reported[0]).toBe("The first frame needs a photo, but cover.mp4 is a video.");
 });
 
 test("a photo first frame with no cover is reported as an error event, and no copy is done", async () => {
@@ -531,25 +534,25 @@ const stillIn = (name: string): string => {
 };
 
 test.each([
-  ["the request is not an object", () => "x", /запрос/i],
-  ["no files", (b: Req) => ({ ...b, inputs: [] }), /файл/i],
-  ["a file path that is not text", (b: Req) => ({ ...b, inputs: [7] }), /путь/i],
-  ["no output folder", (b: Req) => ({ ...b, outDir: "" }), /папк/i],
-  ["zero copies", (b: Req) => ({ ...b, copies: 0 }), /копий/i],
-  ["a fractional number of copies", (b: Req) => ({ ...b, copies: 1.5 }), /копий/i],
-  ["more copies in all than a queue holds", (b: Req) => ({ ...b, inputs: [b.inputs[0], b.inputs[0], b.inputs[0]], copies: 1000 }), /слишком много/i],
-  ["a banner time past the longest copy", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 99999, volume: 1, pauseVideo: false } } }), /время/i],
-  ["no options", (b: Req) => ({ ...b, opts: undefined }), /параметр/i],
-  ["an export format it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, exportFormat: "wide" } }), /формат/i],
-  ["a strength that is text", (b: Req) => ({ ...b, opts: { ...b.opts, strength: "1" } }), /сил/i],
-  ["a target distance that is not a number", (b: Req) => ({ ...b, opts: { ...b.opts, targetDistance: Number.NaN } }), /расстоян/i],
-  ["a volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, videoVolume: 1.5 } }), /громкость видео/i],
-  ["a frame delay of minus one", (b: Req) => ({ ...b, opts: { ...b.opts, frameDelaySec: -1 } }), /задержк/i],
-  ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /время/i],
-  ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /громкость баннера/i],
-  ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /пауз/i],
-  ["a distortion axis it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, distortionAxis: "diagonal" } }), /ось|наклон/i],
-  ["a uniquify flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, uniquify: "no" } }), /уникализац/i],
+  ["the request is not an object", () => "x", /request/i],
+  ["no files", (b: Req) => ({ ...b, inputs: [] }), /file/i],
+  ["a file path that is not text", (b: Req) => ({ ...b, inputs: [7] }), /path/i],
+  ["no output folder", (b: Req) => ({ ...b, outDir: "" }), /folder/i],
+  ["zero copies", (b: Req) => ({ ...b, copies: 0 }), /copies/i],
+  ["a fractional number of copies", (b: Req) => ({ ...b, copies: 1.5 }), /copies/i],
+  ["more copies in all than a queue holds", (b: Req) => ({ ...b, inputs: [b.inputs[0], b.inputs[0], b.inputs[0]], copies: 1000 }), /too many/i],
+  ["a banner time past the longest copy", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 99999, volume: 1, pauseVideo: false } } }), /banner|start/i],
+  ["no options", (b: Req) => ({ ...b, opts: undefined }), /settings/i],
+  ["an export format it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, exportFormat: "wide" } }), /format/i],
+  ["a strength that is text", (b: Req) => ({ ...b, opts: { ...b.opts, strength: "1" } }), /strength/i],
+  ["a target distance that is not a number", (b: Req) => ({ ...b, opts: { ...b.opts, targetDistance: Number.NaN } }), /distance/i],
+  ["a volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, videoVolume: 1.5 } }), /video volume/i],
+  ["a frame delay of minus one", (b: Req) => ({ ...b, opts: { ...b.opts, frameDelaySec: -1 } }), /delay/i],
+  ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /banner|start/i],
+  ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /banner volume/i],
+  ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /pause/i],
+  ["a distortion axis it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, distortionAxis: "diagonal" } }), /axis/i],
+  ["a uniquify flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, uniquify: "no" } }), /uniquify/i],
 ])("a request with %s is refused in words as one error event, and nothing is rendered", async (_name, make, words) => {
   const input = stillIn("req-in.jpg");
   const video = new RecipeRecorder(videoInfo, () => frameOfDistance(5));
@@ -572,7 +575,7 @@ test("every file's copies are reported by flat index, and the batch counts the c
   expect(progress.every((p) => typeof p === "object" && p !== null && "count" in p && p.count === 4)).toBe(true);
   expect(progressNamesMatchDone(sent)).toBe(true);
   expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 4, total: 4 } });
-  // «Уникализация» is off: nothing was measured, so no card shows a distance.
+  // Uniquify is off: nothing was measured, so no card shows a distance.
   const verified = sent.filter((s) => s.channel === CH.evtCopyDone).some((s) => typeof s.payload === "object" && s.payload !== null && "verify" in s.payload && s.payload.verify !== undefined);
   expect(verified).toBe(false);
 });
@@ -621,8 +624,8 @@ test("a frame pack that is only extracted on demand is asked for only when frame
 // ── reading the list, the banner and the previews ──────────────────────────
 
 test("the banner dialog offers videos only", () => {
-  expect(BANNER_FILTERS).toHaveLength(1);
-  expect(BANNER_FILTERS[0].extensions).toEqual(VIDEO_EXTENSIONS);
+  expect(bannerFilters()).toHaveLength(1);
+  expect(bannerFilters()[0].extensions).toEqual(VIDEO_EXTENSIONS);
 });
 
 test("the file list is read in order, a file that cannot be used carries its own reason, nothing is thrown", async () => {
@@ -643,7 +646,7 @@ test("a video over ten minutes is listed with the limit's reason", async () => {
   const backends: Backends = { video: new StubBackend({ ...videoInfo, durationSec: 601 }), photo: new StubBackend(photoInfo) };
   const [entry] = await inspectFilesForHost([clip], backends);
   expect(entry.info).toBeNull();
-  expect(entry.error).toMatch(/10 минут/);
+  expect(entry.error).toMatch(/10 minutes/);
 });
 
 test("a list that is not a list of paths gives entries or nothing, never an exception", async () => {
@@ -694,7 +697,7 @@ test("picking a picture as the banner reports why and returns null", async () =>
   const pick = await pickBannerForHost(stillIn("banner-pic.jpg"), stubBackends(), (m) => reported.push(m));
   expect(pick).toBeNull();
   expect(reported).toHaveLength(1);
-  expect(reported[0]).toMatch(/видео/i);
+  expect(reported[0]).toMatch(/video/i);
 });
 
 const clipOf = { bytes: new Uint8Array([1, 2, 3]), width: 320, height: 240 };
@@ -708,7 +711,7 @@ test("a preview of footage carries the proxy and the original's length and sound
 
 test("a preview of a still, or of a file that cannot be read, is an error in its place, not an exception", async () => {
   const previews = createPreviews(stubBackends(), { source: async () => clipOf, banner: async () => clipOf });
-  expect(await previews.source(stillIn("prev.jpg"))).toEqual({ error: expect.stringMatching(/видео/i) });
+  expect(await previews.source(stillIn("prev.jpg"))).toEqual({ error: expect.stringMatching(/video/i) });
   expect(await previews.source(join(dir, "absent.mp4"))).toEqual({ error: expect.any(String) });
 });
 
@@ -865,18 +868,46 @@ test("a failed inter-copy check after every copy was written is told once in the
   const last = sent[sent.length - 1];
   expect(last.channel).toBe(CH.evtBatchDone);
   expect(JSON.stringify(last.payload)).toMatch(/passed":2/);
-  expect(JSON.stringify(last.payload)).toMatch(/сравнить/);
+  expect(JSON.stringify(last.payload)).toMatch(/compared/);
   expect(sent.filter((s) => s.channel === CH.evtCopyError)).toEqual([]);
 });
 
 test.each([
-  ["a folder", (): string => { const d = join(dir, "reason-folder.mp4"); mkdirSync(d, { recursive: true }); return d; }, "Это папка"],
-  ["a file that is not media at all", (): string => { const f = join(dir, "reason-text.mp4"); writeFileSync(f, "not a video"); return f; }, "Файл повреждён или это не видео"],
-  ["a file that is gone", (): string => join(dir, "reason-gone.mp4"), "Файл не найден"],
-  ["a HEIC photo", (): string => { const f = join(dir, "reason.heic"); makeTestHeif(f); return f; }, "Формат HEIC не открывается: сохраните как JPEG или PNG"],
-])("%s is listed with a short reason in Russian, without its path", async (_name, make, reason) => {
+  ["a folder", (): string => { const d = join(dir, "reason-folder.mp4"); mkdirSync(d, { recursive: true }); return d; }, "This is a folder"],
+  ["a file that is not media at all", (): string => { const f = join(dir, "reason-text.mp4"); writeFileSync(f, "not a video"); return f; }, "The file is damaged or is not a video"],
+  ["a file that is gone", (): string => join(dir, "reason-gone.mp4"), "File not found"],
+  ["a HEIC photo", (): string => { const f = join(dir, "reason.heic"); makeTestHeif(f); return f; }, "HEIC files cannot be opened: save it as JPEG or PNG"],
+])("%s is listed with a short reason, without its path", async (_name, make, reason) => {
   const path = make();
   const [entry] = await inspectFilesForHost([path], stubBackends());
   expect(entry.info).toBeNull();
   expect(entry.error).toBe(reason);
+});
+
+test("a damaged file of a metadata batch says why on its card, in the chosen language and without its path", async () => {
+  const broken = join(dir, "meta-broken.mp4");
+  writeFileSync(broken, "not a video");
+  const ask = async (): Promise<string> => {
+    const sent = await runStubbedMetaBatch({ inputs: [broken], opts: { identity: "iphone", capcutMark: false }, outDir: join(dir, "meta-broken-out") });
+    return JSON.stringify(sent.filter((s) => s.channel === CH.evtCopyError).map((s) => s.payload));
+  };
+  expect(await ask()).toContain('"message":"The file is damaged or is not a video"');
+  setLangForHost("ru");
+  try {
+    expect(await ask()).not.toMatch(/Cannot|meta-broken/);
+  } finally {
+    setLangForHost("en");
+  }
+});
+
+test("the host refuses in the language the window last told it, and refuses an unknown one", async () => {
+  const folder = join(dir, "lang-folder.mp4");
+  mkdirSync(folder, { recursive: true });
+  setLangForHost("ru");
+  const [entry] = await inspectFilesForHost([folder], stubBackends());
+  expect(entry.error).toBe("Это папка");
+  expect(() => setLangForHost("de")).toThrow();
+  expect(pickerFilters()[1].name).toBe("Видео");
+  setLangForHost("en");
+  expect(pickerFilters()[1].name).toBe("Video");
 });

@@ -18,7 +18,7 @@ const entries = new Map<string, FileEntry>([
   ["/in/long.mp4", ready(video(12))],
   ["/in/short.mp4", ready(video(4))],
   ["/in/pic.jpg", ready(photo)],
-  ["/in/broken.mov", { state: "unusable", reason: "нет видео" }],
+  ["/in/broken.mov", { state: "unusable", reason: "no video" }],
 ]);
 const paths = [...entries.keys()];
 
@@ -102,5 +102,5 @@ test("a banner is judged against the picture's own length when the sound outlast
 
 test("a pausing banner that starts too late says so in its own words", () => {
   const message = misfitOf(video(10), withBanner({ atSec: 10, pauseVideo: true }))?.message;
-  expect(message).toBe("Баннер должен начаться раньше конца ролика: старт на 10 с, а ролик длится 10 с.");
+  expect(message).toBe("The banner must start before the video ends: it starts at 10 s, but the video is only 10 s long.");
 });

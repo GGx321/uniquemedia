@@ -20,10 +20,10 @@ const textWith = (source: { path: string; info: MediaInfo } | null): string =>
   ).container.textContent ?? "";
 
 test("a delay is not called too long while there is no video to measure it against", () => {
-  expect(textWith(null)).not.toContain("не успеет");
-  expect(textWith({ path: "/p.jpg", info: { kind: "photo", durationSec: 0, width: 8, height: 8, hasAudio: false } })).not.toContain("не успеет");
+  expect(textWith(null)).not.toContain("must be left after");
+  expect(textWith({ path: "/p.jpg", info: { kind: "photo", durationSec: 0, width: 8, height: 8, hasAudio: false } })).not.toContain("must be left after");
 });
 
 test("a delay too long for the video is said under the preview", () => {
-  expect(textWith({ path: "/v.mp4", info: { kind: "video", durationSec: 3, width: 8, height: 8, hasAudio: false } })).toContain("не успеет");
+  expect(textWith({ path: "/v.mp4", info: { kind: "video", durationSec: 3, width: 8, height: 8, hasAudio: false } })).toContain("must be left after");
 });

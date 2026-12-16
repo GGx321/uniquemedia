@@ -39,7 +39,7 @@ beforeAll(async () => {
 });
 
 const runButton = (): HTMLButtonElement => {
-  const b = screen.getByRole("button", { name: "Сменить метаданные" });
+  const b = screen.getByRole("button", { name: "Change metadata" });
   if (!(b instanceof HTMLButtonElement)) throw new Error("run is not a button");
   return b;
 };
@@ -48,15 +48,15 @@ test("a metadata batch sends each picked file once with the identity, and marks 
   // The second pick overlaps the first: it appends, and b.jpg is not added twice.
   picks.push(["/in/a.mp4", "/in/b.jpg"], ["/in/b.jpg", "/in/c.mov"]);
   render(<App />);
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Режим" })).getByRole("radio", { name: "Метаданные" }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Mode" })).getByRole("radio", { name: "Metadata" }));
   expect(runButton().disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
   await waitFor(() => expect(screen.getByTitle("/in/b.jpg")).toBeDefined());
-  fireEvent.click(screen.getByRole("button", { name: /Добавить/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Add more/ }));
   await waitFor(() => expect(screen.getByTitle("/in/c.mov")).toBeDefined());
 
-  fireEvent.click(screen.getByLabelText("Метка CapCut"));
+  fireEvent.click(screen.getByLabelText("CapCut mark"));
   fireEvent.click(runButton());
 
   await waitFor(() => expect(startedMeta.length).toBe(1));
@@ -67,7 +67,7 @@ test("a metadata batch sends each picked file once with the identity, and marks 
   act(() => bridge.copyError?.({ batchId: lastId, index: 1, message }));
 
   const queue = screen.getByRole("main");
-  expect(within(queue).getAllByText("Ошибка").length).toBe(1);
+  expect(within(queue).getAllByText("Error").length).toBe(1);
   const failed = within(queue).getByTitle(message).closest(".copy-card");
   if (!(failed instanceof HTMLElement)) throw new Error("the reason is not on a card");
   expect(within(failed).getByText("b.jpg")).toBeDefined();
@@ -76,23 +76,23 @@ test("a metadata batch sends each picked file once with the identity, and marks 
 test("after Stop only the written and the failed file stay, and a late progress tick brings nothing back", async () => {
   picks.push(["/in/a.mp4", "/in/b.jpg", "/in/c.mov"]);
   render(<App />);
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Режим" })).getByRole("radio", { name: "Метаданные" }));
-  fireEvent.click(screen.getByRole("button", { name: /Перетащите/ }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Mode" })).getByRole("radio", { name: "Metadata" }));
+  fireEvent.click(screen.getByRole("button", { name: /Drop videos/ }));
   await waitFor(() => expect(screen.getByTitle("/in/c.mov")).toBeDefined());
   fireEvent.click(runButton());
-  await waitFor(() => expect(screen.getByRole("button", { name: /Стоп/ })).toBeDefined());
+  await waitFor(() => expect(screen.getByRole("button", { name: /Stop/ })).toBeDefined());
 
   act(() => bridge.copyDone?.({ batchId: lastId, index: 0, path: "/out/fskjweoVCSDOhfwe.mp4", thumb: "" }));
   act(() => bridge.copyError?.({ batchId: lastId, index: 1, message: "ffmpeg exited with code 1" }));
-  fireEvent.click(screen.getByRole("button", { name: /Стоп/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
   // c.mov was already in ffmpeg when Stop came; its render still reports.
   act(() => bridge.progress?.({ batchId: lastId, index: 2, count: 3, fraction: 0.4 }));
 
   const queue = screen.getByRole("main");
   expect(queue.querySelectorAll(".copy-card").length).toBe(2);
   // The card says what the file was made from; the button opens the file that was written.
-  expect(within(queue).getByText("из a.mp4")).toBeDefined();
-  fireEvent.click(within(queue).getByText("Открыть"));
+  expect(within(queue).getByText("from a.mp4")).toBeDefined();
+  fireEvent.click(within(queue).getByText("Open"));
   expect(opened).toEqual(["/out/fskjweoVCSDOhfwe.mp4"]);
   expect(within(queue).getByText("b.jpg")).toBeDefined();
   expect(within(queue).queryByText("c.mov")).toBeNull();

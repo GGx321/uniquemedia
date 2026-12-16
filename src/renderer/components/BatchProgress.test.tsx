@@ -17,7 +17,7 @@ test("names the inter-copy check while it runs, with its own done/total", () => 
   // without a phase of its own the only thing moving is the Stop button —
   // 3 min 40 s of it on a real 50-copy run, read as a hang.
   render(<BatchProgress index={9} count={10} fraction={1} postPass={{ done: 3, total: 10 }} />);
-  expect(screen.getByText("Проверка уникальности между копиями")).toBeDefined();
+  expect(screen.getByText("Checking that the copies differ from each other")).toBeDefined();
   expect(screen.getByText(/3\/10/)).toBeDefined();
 });
 
@@ -28,6 +28,6 @@ test("the phase counter stands in for the batch tally, not beside it", () => {
 
 test("shows no phase label when the batch is still rendering copies", () => {
   render(<BatchProgress index={6} count={30} fraction={0.4} postPass={null} />);
-  expect(screen.queryByText("Проверка уникальности между копиями")).toBeNull();
+  expect(screen.queryByText("Checking that the copies differ from each other")).toBeNull();
   expect(screen.getByText(/7\/30/)).toBeDefined();
 });

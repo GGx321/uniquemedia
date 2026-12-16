@@ -36,6 +36,15 @@ jobs:
       # Also prints the size of the app and of the installer.
       - name: Check the packaged app
         run: bun scripts/checkPackagedApp.ts ${{ matrix.app }} --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --installers release
+      # Opens the real window: the red button has to end the process, or an
+      # update leaves the old version running under the new one.
+      - name: Check that closing the window quits (mac)
+        if: matrix.platform == 'darwin'
+        run: bun scripts/checkMacWindow.ts "$PWD/${{ matrix.app }}"
+      # The update itself, with the app's own code and the installer built above:
+      # the old version is replaced, quits, and the new one comes back by itself.
+      - name: Install an update for real
+        run: bun scripts/checkUpdateInstall.ts ${{ matrix.app }} release
       - uses: actions/upload-artifact@v4
         with:
           name: uniquemedia-${{ matrix.os }}

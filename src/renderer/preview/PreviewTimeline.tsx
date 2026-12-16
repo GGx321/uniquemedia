@@ -1,9 +1,12 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { Timeline } from "../../core/timeline";
+import { m } from "../../i18n";
 import { clockTime, rulerLabels } from "./formatTime";
 
 const STEP_SEC = 0.5;
 const BIG_STEP_SEC = 5;
+
+type LaneKind = "bg" | "video" | "banner";
 
 interface Block {
   from: number;
@@ -90,8 +93,8 @@ export function PreviewTimeline({
     onSeek(next);
   };
 
-  const row = (label: string, list: Block[]) => (
-    <div className="pv-lane" key={label}>
+  const row = (kind: LaneKind, list: Block[]) => (
+    <div className="pv-lane" key={kind}>
       {list.map((b, i) => (
         <span
           key={i}
@@ -101,17 +104,19 @@ export function PreviewTimeline({
       ))}
     </div>
   );
-  const rows: [string, Block[]][] = [];
-  if (blocks.bg.length > 0) rows.push(["Фон", blocks.bg]);
-  rows.push(["Видео", blocks.video]);
-  if (blocks.banner.length > 0) rows.push(["Баннер", blocks.banner]);
+  const tl = m().timeline;
+  // The lane's kind is what the rest reads; its label only says it.
+  const rows: [LaneKind, string, Block[]][] = [];
+  if (blocks.bg.length > 0) rows.push(["bg", tl.background, blocks.bg]);
+  rows.push(["video", tl.video, blocks.video]);
+  if (blocks.banner.length > 0) rows.push(["banner", tl.banner, blocks.banner]);
 
   return (
     <div className="pv-tl">
       <div className="pv-tl-labels" aria-hidden>
         <span className="pv-ruler-gap" />
-        {rows.map(([label]) => (
-          <span key={label} className={`micro-label pv-lane-label${label === "Баннер" && misfit ? " is-misfit" : ""}`}>
+        {rows.map(([kind, label]) => (
+          <span key={kind} className={`micro-label pv-lane-label${kind === "banner" && misfit ? " is-misfit" : ""}`}>
             {label}
           </span>
         ))}
@@ -121,11 +126,11 @@ export function PreviewTimeline({
         className="pv-lanes"
         role="slider"
         tabIndex={0}
-        aria-label="Позиция в превью"
+        aria-label={tl.position}
         aria-valuemin={0}
         aria-valuemax={Math.round(axisSec * 10) / 10}
         aria-valuenow={Math.round(t * 100) / 100}
-        aria-valuetext={`${clockTime(t)} из ${clockTime(axisSec)}`}
+        aria-valuetext={tl.positionText(clockTime(t), clockTime(axisSec))}
         onKeyDown={onKey}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -156,7 +161,7 @@ export function PreviewTimeline({
             </span>
           ))}
         </div>
-        {rows.map(([label, list]) => row(label, list))}
+        {rows.map(([kind, , list]) => row(kind, list))}
         <span className="pv-head" style={{ left: pct(t) }} aria-hidden />
       </div>
     </div>

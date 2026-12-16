@@ -58,7 +58,24 @@ test("the batch is closed before exiftool is ended, because a batch uses exiftoo
     previews: { close: async () => { log.push("previews"); } },
     batch: { close: async () => { log.push("batch closing"); await new Promise((r) => setTimeout(r, 20)); log.push("batch closed"); } },
     exiftool: { end: async () => { log.push("exiftool end"); } },
+    update: { close: async () => {} },
   });
   await Promise.allSettled(tasks.map((t) => t()));
   expect(log.indexOf("batch closed")).toBeLessThan(log.indexOf("exiftool end"));
+});
+
+test("an update that is downloading is stopped by the quit, which waits for its file to be gone", async () => {
+  const log: string[] = [];
+  const nothing = async () => {};
+  const handler = createWillQuit({
+    tasks: createQuitTasks({
+      previews: { close: nothing }, batch: { close: nothing }, exiftool: { end: nothing },
+      update: { close: async () => { await Bun.sleep(10); log.push("download removed"); } },
+    }),
+    quit: () => log.push("quit"),
+    timeoutMs: 1000,
+  });
+  handler(event());
+  await Bun.sleep(40);
+  expect(log).toEqual(["download removed", "quit"]);
 });

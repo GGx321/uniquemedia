@@ -1,11 +1,5 @@
-import type { ExportFormat } from "../../core/types";
-
-const OPTS: { id: ExportFormat; label: string }[] = [
-  { id: "original", label: "Оригинал" },
-  { id: "reels", label: "Reels 9:16" },
-  { id: "feed", label: "Лента 4:5" },
-  { id: "square", label: "Квадрат 1:1" },
-];
+import { EXPORT_FORMATS, type ExportFormat } from "../../core/types";
+import { m } from "../../i18n";
 
 export function FormatSelect({
   value,
@@ -16,15 +10,15 @@ export function FormatSelect({
 }) {
   return (
     <label className="field">
-      <span className="micro-label">Формат</span>
+      <span className="micro-label">{m().format.label}</span>
       <span className="select-wrap">
         <select
           className="input"
           value={value}
           onChange={(e) => onChange(e.target.value as ExportFormat)}
         >
-          {OPTS.map((o) => (
-            <option key={o.id} value={o.id}>{o.label}</option>
+          {EXPORT_FORMATS.map((f) => (
+            <option key={f} value={f}>{m().format[f]}</option>
           ))}
         </select>
       </span>

@@ -141,7 +141,7 @@ describe("timelineMisfit", () => {
   test("says what the user reads about a delay that does not fit", () => {
     expect(timelineMisfit(planTimeline({ revealSec: 10, mainSec: 8, banner: null }))).toEqual({
       kind: "reveal",
-      message: "Видео не успеет появиться: после задержки 10 с должна остаться хотя бы 1 с, а ролик длится 8 с.",
+      message: "At least 1 s must be left after the 10 s delay, but the video is only 8 s long.",
     });
   });
 

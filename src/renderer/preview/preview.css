@@ -253,7 +253,8 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  width: 44px;
+  /* As wide as the longest lane name of the language. */
+  min-width: 44px;
   flex: none;
 }
 .pv-ruler-gap {

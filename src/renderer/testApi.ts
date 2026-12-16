@@ -4,6 +4,7 @@ import type { Api } from "../../electron/ipc";
  *  overrides the calls it cares about. */
 export function makeFakeApi(overrides: Partial<Api> = {}): Api {
   return {
+    setLang: async () => {},
     pickFiles: async () => [],
     pickCover: async () => null,
     getDroppedPath: () => "",
@@ -20,12 +21,17 @@ export function makeFakeApi(overrides: Partial<Api> = {}): Api {
     cancel: async () => {},
     openFile: async () => {},
     revealInFolder: async () => {},
+    updateState: async () => ({ kind: "none" }),
+    updateInstall: async () => {},
+    updateLater: async () => {},
+    openSite: async () => {},
     onBatchProgress: () => {},
     onCopyDone: () => {},
     onCopyError: () => {},
     onPostPass: () => {},
     onBatchDone: () => {},
     onError: () => {},
+    onUpdateState: () => {},
     ...overrides,
   };
 }

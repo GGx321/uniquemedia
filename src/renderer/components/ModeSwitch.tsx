@@ -1,15 +1,11 @@
 import { useId } from "react";
+import { m } from "../../i18n";
 import { Segmented } from "./AdvancedPanel";
 
 /** What the app is for right now: many copies of one file, or one copy of
  *  many files with nothing but their metadata changed. */
 export const APP_MODES = ["uniq", "meta"] as const;
 export type AppMode = (typeof APP_MODES)[number];
-
-const MODE_LABELS: Record<AppMode, string> = {
-  uniq: "Уникализация",
-  meta: "Метаданные",
-};
 
 /**
  * The top of the settings column. The identity row's segmented control at
@@ -30,12 +26,12 @@ export function ModeSwitch({
   const labelId = useId();
   return (
     <div className="mode-switch">
-      <span id={labelId} className="sr-only">Режим</span>
+      <span id={labelId} className="sr-only">{m().mode.label}</span>
       <Segmented
         className="seg-block"
         labelId={labelId}
         modes={APP_MODES}
-        labels={MODE_LABELS}
+        labels={m().mode}
         value={value}
         onChange={onChange}
         disabled={disabled}

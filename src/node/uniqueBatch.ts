@@ -1,3 +1,5 @@
+import { m } from "../i18n";
+import { userReason } from "./mediaFileError";
 import { footageSec, nominalTimeline, timelineMisfit } from "../core/timeline";
 import { assertDurationAllowed } from "../core/util";
 import { createOutputNamer } from "./outputNames";
@@ -52,14 +54,7 @@ export interface UniqueBatchConfig {
  */
 const SEED_SPAN_PER_COPY = 1000 + 7919 + 1;
 
-/** Said when the check that compares the copies with each other broke after
- *  every copy was already written. */
-export const COMPARE_FAILED_MESSAGE =
-  "Копии записаны, но сравнить их между собой не удалось: некоторые могут оказаться слишком похожими.";
-
 type Entry = { route: MediaRoute } | { error: string };
-
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /**
  * Renders `copies` copies of every input into `config.outDir`, each file with
@@ -79,8 +74,8 @@ export async function uniquifyBatch(
   backends: Backends,
   config: UniqueBatchConfig
 ): Promise<BatchCopyDone[]> {
-  if (inputs.length === 0) throw new Error("Выберите хотя бы один файл.");
-  if (!Number.isInteger(copies) || copies < 1) throw new Error("Копий с каждого файла должно быть целое число, не меньше 1.");
+  if (inputs.length === 0) throw new Error(m().engine.pickAtLeastOneFile);
+  if (!Number.isInteger(copies) || copies < 1) throw new Error(m().engine.copiesWholeNumber);
   const routeFor = config.routeFor ?? ((input: string) => routeForInput(input, backends, config.signal));
   const concurrency = Math.max(1, config.concurrency ?? 1);
   const aborted = () => config.signal?.aborted === true;
@@ -88,7 +83,7 @@ export async function uniquifyBatch(
   const entries: Entry[] = new Array(inputs.length);
   await runPool(inputs.length, concurrency, async (f) => {
     if (aborted()) return;
-    entries[f] = await routeFor(inputs[f]).then((route) => ({ route }), (err) => ({ error: messageOf(err) }));
+    entries[f] = await routeFor(inputs[f]).then((route) => ({ route }), (err) => ({ error: userReason(err) }));
   });
   if (aborted()) return [];
   const hasVideo = entries.some((e) => "route" in e && e.route.kind === "video");
@@ -177,7 +172,7 @@ export async function uniquifyBatch(
         onPostPass: (finished, total) => config.onPostPass?.(f, finished, total),
       });
     } catch (err) {
-      failure = messageOf(err);
+      failure = userReason(err);
     }
     // What was not delivered is not kept: a half-written file after a failure,
     // a render that beat Stop by a moment. The finished copies stay.
@@ -185,11 +180,11 @@ export async function uniquifyBatch(
       if (done.has(c)) continue;
       const path = claimed.get(c);
       if (path !== undefined) await route.executor.discard(path).catch(() => {});
-      if (!aborted()) config.onCopyError?.(flat(c), failure ?? "Копия не создана.");
+      if (!aborted()) config.onCopyError?.(flat(c), failure ?? m().engine.copyNotCreated);
     }
     // Every copy is written and something still failed: only the inter-copy
     // check runs after the last copy, so say that one thing, plainly.
-    if (failure !== null && done.size === copies && !aborted()) config.onWarning?.(COMPARE_FAILED_MESSAGE);
+    if (failure !== null && done.size === copies && !aborted()) config.onWarning?.(m().engine.compareFailed);
     delivered.push(...done.values());
   }
 

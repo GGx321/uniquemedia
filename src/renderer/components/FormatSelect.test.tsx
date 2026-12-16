@@ -9,7 +9,7 @@ test("changes format on selection", () => {
   expect(v).toBe("square");
 });
 
-test("renders Оригинал option", () => {
+test("renders Original option", () => {
   render(<FormatSelect value="original" onChange={() => {}} />);
-  expect(screen.getByRole("option", { name: "Оригинал" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Original" })).toBeTruthy();
 });

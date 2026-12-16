@@ -1,5 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { formatSec, parseSec } from "../util";
+import { formatSec, m } from "../../i18n";
+import { useLang } from "../lang";
+import { parseSec } from "../util";
 
 const STEP = 0.5;
 const snap = (n: number, max: number): number => Math.min(max, Math.max(0, Math.round(n * 2) / 2));
@@ -30,6 +32,12 @@ export function SecondsField({
   useEffect(() => {
     setText((t) => (parseSec(t) === value ? t : formatSec(value)));
   }, [value]);
+  // The separator is the language's: "1,5" becomes "1.5" when the language
+  // changes, though it is the same number. Only a switch rewrites the text.
+  const lang = useLang();
+  useEffect(() => {
+    setText(formatSec(value));
+  }, [lang]);
 
   const step = (dir: 1 | -1) => {
     const next = snap(value + dir * STEP, max);
@@ -47,7 +55,7 @@ export function SecondsField({
       <button
         type="button"
         className="num-step"
-        aria-label={`${label}: меньше`}
+        aria-label={m().secondsField.less(label)}
         disabled={disabled || value <= 0}
         onClick={() => step(-1)}
       >
@@ -77,13 +85,13 @@ export function SecondsField({
       <button
         type="button"
         className="num-step"
-        aria-label={`${label}: больше`}
+        aria-label={m().secondsField.more(label)}
         disabled={disabled || value >= max}
         onClick={() => step(1)}
       >
         <span aria-hidden>+</span>
       </button>
-      <span className="num-unit" aria-hidden>с</span>
+      <span className="num-unit" aria-hidden>{m().secondsField.unit}</span>
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import { SecondsField } from "./SecondsField";
 import { MAX_FRAME_DELAY_SEC } from "../../core/limits";
-import { plural } from "../util";
+import { m } from "../../i18n";
 
 /** «В рамке» and, once it is on, how long the footage stays hidden under the background. */
 export function FrameBlock({
@@ -17,13 +17,14 @@ export function FrameBlock({
   onFrame: (on: boolean) => void;
   onDelay: (sec: number) => void;
 }) {
+  const t = m().frame;
   return (
     <div className="set-box">
       <label className="adv-row">
-        В рамке
+        {t.label}
         <input
           className="switch"
-          aria-label="В рамке"
+          aria-label={t.label}
           type="checkbox"
           checked={frame}
           onChange={(e) => onFrame(e.target.checked)}
@@ -32,16 +33,14 @@ export function FrameBlock({
       {frame && (
         <div className="adv-row adv-row-static">
           <span className="adv-label-stack">
-            Видео появится через
-            <span className="adv-hint">до этого виден только фон, звук уже идёт</span>
+            {t.delay}
+            <span className="adv-hint">{t.delayHint}</span>
           </span>
-          <SecondsField label="Видео появится через" value={delaySec} max={MAX_FRAME_DELAY_SEC} onChange={onDelay} />
+          <SecondsField label={t.delay} value={delaySec} max={MAX_FRAME_DELAY_SEC} onChange={onDelay} />
         </div>
       )}
       {frame && misfits > 0 && (
-        <p className="warn-line" role="status">
-          Видео не успеет появиться в {misfits} {plural(misfits, "файле", "файлах", "файлах")}: {misfits === 1 ? "он будет пропущен" : "они будут пропущены"}.
-        </p>
+        <p className="warn-line" role="status">{t.misfit(misfits)}</p>
       )}
     </div>
   );

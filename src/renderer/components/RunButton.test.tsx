@@ -5,7 +5,7 @@ import { RunButton } from "./RunButton";
 test("shows Stop while running and fires onStop", () => {
   let stopped = false;
   render(<RunButton disabled={false} running onClick={() => {}} onStop={() => (stopped = true)} />);
-  fireEvent.click(screen.getByText(/Стоп/));
+  fireEvent.click(screen.getByText(/Stop/));
   expect(stopped).toBe(true);
 });
 

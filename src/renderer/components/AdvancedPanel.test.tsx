@@ -42,10 +42,10 @@ test("a photo keeps the identity control", () => {
 
 test("the edge control also shows for a video when stills are in the same list", () => {
   render(<AdvancedPanel kind="video" alsoPhoto value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
+  expect(screen.getByLabelText("Keep frame edges")).toBeDefined();
 });
 
-const EDGES_LABEL = "Сохранять края кадра";
+const EDGES_LABEL = "Keep frame edges";
 
 test("the edge control is hidden for a video, which is re-framed by its format", () => {
   render(<AdvancedPanel kind="video" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
@@ -54,7 +54,7 @@ test("the edge control is hidden for a video, which is re-framed by its format",
 
 test("the edge control is shown for a video once its first frame is a photo, because it applies to the cover", () => {
   // The route hands the cover the same `edgeMode` a still gets, so a setting
-  // that reaches the render must be on screen — otherwise a «Всегда» left
+  // that reaches the render must be on screen — otherwise a «Always» left
   // over from a still would pad the cover with no visible reason.
   renderPanel("video", { ...base, firstFrame: "photo" });
   expect(screen.getByLabelText(EDGES_LABEL)).toBeDefined();
@@ -108,14 +108,14 @@ test("the edge control offers exactly the three modes and nothing else", () => {
 });
 
 /**
- * The «Чёрный первый кадр» switch became a three-way choice: what a copy
+ * The «Black first frame» switch became a three-way choice: what a copy
  * opens on. Same segmented control as the identity row, so all three are
- * visible at once and the one that needs a file — «Фото» — has a row of its
+ * visible at once and the one that needs a file — Photo — has a row of its
  * own that appears only when it is chosen.
  */
-const FIRST_FRAME_LABEL = "Первый кадр";
-const FIRST_FRAME_OPTIONS = ["Выкл", "Чёрный", "Фото"];
-const PICK_LABEL = "Выбрать фото";
+const FIRST_FRAME_LABEL = "First frame";
+const FIRST_FRAME_OPTIONS = ["Off", "Black", "Photo"];
+const PICK_LABEL = "Choose photo";
 
 const firstFrameRadios = (): HTMLElement[] =>
   within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getAllByRole("radio");
@@ -133,13 +133,13 @@ test("the first-frame control is hidden for a photo, which has one frame to repl
 
 test("the old black-first-frame switch is gone", () => {
   renderPanel("video", { ...base });
-  expect(screen.queryByLabelText("Чёрный первый кадр")).toBeNull();
+  expect(screen.queryByLabelText("Black first frame")).toBeNull();
 });
 
 test.each([
-  ["off", "Выкл"],
-  ["black", "Чёрный"],
-  ["photo", "Фото"],
+  ["off", "Off"],
+  ["black", "Black"],
+  ["photo", "Photo"],
 ] as const)("the selected first-frame mode %s carries aria-checked and the others do not", (firstFrame, label) => {
   renderPanel("video", { ...base, firstFrame });
   for (const r of firstFrameRadios()) {
@@ -148,9 +148,9 @@ test.each([
 });
 
 test.each([
-  ["Чёрный", "black"],
-  ["Фото", "photo"],
-  ["Выкл", "off"],
+  ["Black", "black"],
+  ["Photo", "photo"],
+  ["Off", "off"],
 ] as const)("choosing %s asks for the %s first frame", (label, firstFrame) => {
   let v: AdvancedValue = { ...base, firstFrame: firstFrame === "off" ? "black" : "off" };
   renderPanel("video", v, (x) => (v = x));
@@ -161,11 +161,11 @@ test.each([
 test("choosing a first-frame mode changes nothing else", () => {
   let v: AdvancedValue = { ...base, allowMirror: true, strength: 1.3 };
   renderPanel("video", v, (x) => (v = x));
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Фото" }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Photo" }));
   expect(v).toEqual({ ...base, allowMirror: true, strength: 1.3, firstFrame: "photo" });
 });
 
-test("the pick row is absent until «Фото» is chosen", () => {
+test("the pick row is absent until Photo is chosen", () => {
   for (const firstFrame of ["off", "black"] as const) {
     const { unmount } = renderPanel("video", { ...base, firstFrame });
     expect(screen.queryByText(PICK_LABEL)).toBeNull();
@@ -173,17 +173,17 @@ test("the pick row is absent until «Фото» is chosen", () => {
   }
 });
 
-test("with «Фото» chosen, the pick row offers a button that asks the host for a picture", () => {
+test("with Photo chosen, the pick row offers a button that asks the host for a picture", () => {
   let picked = 0;
   renderPanel("video", { ...base, firstFrame: "photo" }, () => {}, () => picked++);
   fireEvent.click(screen.getByRole("button", { name: PICK_LABEL }));
   expect(picked).toBe(1);
 });
 
-test("with «Фото» chosen and no picture yet, the row says so and shows no thumbnail", () => {
+test("with Photo chosen and no picture yet, the row says so and shows no thumbnail", () => {
   renderPanel("video", { ...base, firstFrame: "photo", cover: null });
   expect(screen.queryByRole("img")).toBeNull();
-  expect(screen.getByText(/не выбрано/i)).toBeDefined();
+  expect(screen.getByText(/no photo chosen/i)).toBeDefined();
 });
 
 test("once a picture is chosen, the row shows its thumbnail and its file name", () => {
@@ -192,7 +192,7 @@ test("once a picture is chosen, the row shows its thumbnail and its file name", 
   const img = screen.getByRole("img");
   expect(img.getAttribute("src")).toBe(cover.thumb);
   expect(screen.getByText("cover one.jpg")).toBeDefined();
-  expect(screen.queryByText(/не выбрано/i)).toBeNull();
+  expect(screen.queryByText(/no photo chosen/i)).toBeNull();
 });
 
 test("the pick button is disabled while a batch runs, so a refused pick cannot clobber the batch state", () => {
@@ -214,23 +214,23 @@ test("the pick button is disabled while a batch runs, so a refused pick cannot c
 
 test("a picture already chosen stays on the value when the mode is switched away and back", () => {
   // The panel does not clear the cover on a mode change: the value is the
-  // caller's, and a user flicking to «Чёрный» to compare should not have to
+  // caller's, and a user flicking to Black to compare should not have to
   // pick the file again.
   const cover = { path: "/p/cover.jpg", thumb: "data:image/jpeg;base64,AAAA" };
   let v: AdvancedValue = { ...base, firstFrame: "photo", cover };
   renderPanel("video", v, (x) => (v = x));
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Чёрный" }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: FIRST_FRAME_LABEL })).getByRole("radio", { name: "Black" }));
   expect(v.cover).toEqual(cover);
 });
 
 /**
- * The «Метаданные iPhone» switch became a three-way choice: what a copy says
+ * The iPhone metadata switch became a three-way choice: what a copy says
  * about itself. A segmented control rather than a select, so all three are
- * visible at once and the odd one — «Чисто», which is neither on nor off —
+ * visible at once and the odd one — Clean, which is neither on nor off —
  * has a place to be.
  */
-const IDENTITY_LABEL = "Метаданные";
-const IDENTITY_OPTIONS = ["Движок", "iPhone", "Чисто"];
+const IDENTITY_LABEL = "Metadata";
+const IDENTITY_OPTIONS = ["Engine", "iPhone", "Clean"];
 
 const radios = (): HTMLElement[] =>
   within(screen.getByRole("radiogroup", { name: IDENTITY_LABEL })).getAllByRole("radio");
@@ -246,9 +246,9 @@ test("the identity control is shown for a photo as well as a video", () => {
 });
 
 test.each([
-  ["engine", "Движок"],
+  ["engine", "Engine"],
   ["iphone", "iPhone"],
-  ["clean", "Чисто"],
+  ["clean", "Clean"],
 ] as const)("the selected mode %s carries aria-checked and the others do not", (identity, label) => {
   render(<AdvancedPanel kind="video" value={{ ...base, identity }} onChange={() => {}} onPickCover={() => {}} />);
   for (const r of radios()) {
@@ -257,8 +257,8 @@ test.each([
 });
 
 test.each([
-  ["Чисто", "clean"],
-  ["Движок", "engine"],
+  ["Clean", "clean"],
+  ["Engine", "engine"],
   ["iPhone", "iphone"],
 ] as const)("choosing %s asks for %s", (label, identity) => {
   let v: AdvancedValue = { ...base, identity: identity === "iphone" ? "engine" : "iphone" };
@@ -270,7 +270,7 @@ test.each([
 test("choosing a mode changes nothing else", () => {
   let v: AdvancedValue = { ...base, allowMirror: true, strength: 1.3 };
   render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Чисто" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Clean" }));
   expect(v).toEqual({ ...base, allowMirror: true, strength: 1.3, identity: "clean" });
 });
 
@@ -278,7 +278,7 @@ test("the info glyph is a focusable control described by the tooltip", () => {
   // Hover is not the only way in: a keyboard user reaches the glyph by Tab
   // and a screen reader reads what `aria-describedby` points at.
   render(<AdvancedPanel kind="video" value={{ ...base }} onChange={() => {}} onPickCover={() => {}} />);
-  const info = screen.getByRole("button", { name: /режим/i });
+  const info = screen.getByRole("button", { name: /modes/i });
   expect(info.tabIndex).toBe(0);
   const id = info.getAttribute("aria-describedby") ?? "";
   expect(id).not.toBe("");
@@ -298,11 +298,11 @@ test("the info glyph does not steal the choice: clicking it changes nothing", ()
   let v: AdvancedValue = { ...base };
   const before = { ...v };
   render(<AdvancedPanel kind="video" value={v} onChange={(x) => (v = x)} onPickCover={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: /режим/i }));
+  fireEvent.click(screen.getByRole("button", { name: /modes/i }));
   expect(v).toEqual(before);
 });
 
-const CAPCUT_LABEL = "Метка CapCut";
+const CAPCUT_LABEL = "CapCut mark";
 
 test("a video in iPhone mode offers the CapCut-mark switch, off by default", () => {
   render(<AdvancedPanel kind="video" value={{ ...base, identity: "iphone" }} onChange={() => {}} onPickCover={() => {}} />);
@@ -330,21 +330,21 @@ test("the CapCut-mark switch is hidden for a photo, the mark being a video-conta
   expect(screen.queryByLabelText(CAPCUT_LABEL)).toBeNull();
 });
 
-// ── «Искажение»: toggle, axis, strength, live preview ──────────────────────
+// ── «Distortion»: toggle, axis, strength, live preview ──────────────────────
 
-const AXIS_LABEL = "Ось наклона";
-const TILT_STRENGTH_LABEL = "Сила наклона";
+const AXIS_LABEL = "Tilt axis";
+const TILT_STRENGTH_LABEL = "Tilt strength";
 
 test("a video offers the distortion toggle, off by default", () => {
   renderPanel("video", { ...base });
-  const toggle = screen.getByLabelText("Искажение");
+  const toggle = screen.getByLabelText("Distortion");
   expect(toggle).toBeDefined();
   expect((toggle as HTMLInputElement).checked).toBe(false);
 });
 
 test("a photo does not offer the distortion toggle", () => {
   renderPanel("photo", { ...base });
-  expect(screen.queryByLabelText("Искажение")).toBeNull();
+  expect(screen.queryByLabelText("Distortion")).toBeNull();
 });
 
 test("with distortion off, the axis, the strength and the preview are hidden", () => {
@@ -357,7 +357,7 @@ test("with distortion off, the axis, the strength and the preview are hidden", (
 test("switching distortion on puts distortion: true in the value", () => {
   let v: AdvancedValue = { ...base };
   renderPanel("video", v, (x) => (v = x));
-  fireEvent.click(screen.getByLabelText("Искажение"));
+  fireEvent.click(screen.getByLabelText("Distortion"));
   expect(v.distortion).toBe(true);
 });
 
@@ -365,14 +365,14 @@ test("with distortion on, the axis control offers the three axes in order, and t
   renderPanel("video", { ...base, distortion: true });
   const group = screen.getByRole("radiogroup", { name: AXIS_LABEL });
   const labels = within(group).getAllByRole("radio").map((r) => r.textContent);
-  expect(labels).toEqual(["Горизонталь", "Вертикаль", "Оба"]);
+  expect(labels).toEqual(["Horizontal", "Vertical", "Both"]);
   expect(screen.getByLabelText(TILT_STRENGTH_LABEL)).toBeDefined();
 });
 
-test("choosing «Вертикаль» puts distortionAxis: v in the value", () => {
+test("choosing Vertical puts distortionAxis: v in the value", () => {
   let v: AdvancedValue = { ...base, distortion: true };
   renderPanel("video", v, (x) => (v = x));
-  fireEvent.click(within(screen.getByRole("radiogroup", { name: AXIS_LABEL })).getByText("Вертикаль"));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: AXIS_LABEL })).getByText("Vertical"));
   expect(v.distortionAxis).toBe("v");
 });
 

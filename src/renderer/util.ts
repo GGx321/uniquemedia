@@ -15,28 +15,13 @@ export function appendNew(list: readonly string[], more: readonly string[]): str
   return next;
 }
 
-/** Seconds as the UI writes them: one decimal at most, a comma. */
-export function formatSec(n: number): string {
-  return String(Math.round(n * 10) / 10).replace(".", ",");
-}
-
-/** What was typed into a seconds field: a comma or a dot, never negative.
+/** What was typed into a seconds field: a comma or a dot in either language, never negative.
  *  Null while it is not a number yet (empty, a lone separator). */
 export function parseSec(text: string): number | null {
   const t = text.trim().replace(",", ".");
   if (t === "" || !/^\d*\.?\d*$/.test(t) || t === ".") return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
-}
-
-/** «1 файл», «2 файла», «5 файлов». */
-export function plural(n: number, one: string, few: string, many: string): string {
-  const mod100 = n % 100;
-  const mod10 = n % 10;
-  if (mod100 >= 11 && mod100 <= 14) return many;
-  if (mod10 === 1) return one;
-  if (mod10 >= 2 && mod10 <= 4) return few;
-  return many;
 }
 
 /** A name split before its extension, so a long one loses the middle of its
@@ -52,6 +37,7 @@ const SHORT_NAME_TAIL = 14;
 /** A name on one short line: the middle goes, the start and the end (the kind,
  *  a copy's number) stay. Downloaded clips have names of a hundred letters. */
 export function shortName(name: string): string {
-  if (name.length <= SHORT_NAME_LENGTH) return name;
-  return `${name.slice(0, SHORT_NAME_LENGTH - SHORT_NAME_TAIL - 1)}…${name.slice(-SHORT_NAME_TAIL)}`;
+  const chars = Array.from(name); // whole characters: an emoji is two units of a string
+  if (chars.length <= SHORT_NAME_LENGTH) return name;
+  return `${chars.slice(0, SHORT_NAME_LENGTH - SHORT_NAME_TAIL - 1).join("")}…${chars.slice(-SHORT_NAME_TAIL).join("")}`;
 }

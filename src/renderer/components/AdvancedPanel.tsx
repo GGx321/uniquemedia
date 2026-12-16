@@ -3,6 +3,7 @@ import { RangeField } from "./RangeField";
 import { EDGE_MODES, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES } from "../../core/types";
 import type { EdgeMode, FirstFrameMode, IdentityMode, MediaKind, TiltAxis } from "../../core/types";
 import type { CoverPick } from "../../../electron/ipc";
+import { m } from "../../i18n";
 import { basename } from "../util";
 
 export interface AdvancedValue {
@@ -41,40 +42,8 @@ export interface AdvancedValue {
  *  select's string: an unrecognised value is simply not `fit` and would crop in
  *  silence, which is the damage the control exists to prevent. */
 function toEdgeMode(value: string, fallback: EdgeMode): EdgeMode {
-  return EDGE_MODES.find((m) => m === value) ?? fallback;
+  return EDGE_MODES.find((mode) => mode === value) ?? fallback;
 }
-
-/** «Сохранять края кадра»: Авто / Всегда / Никогда. `auto` decides from the
- *  picture, and is the default because it is right for both kinds of image. */
-const EDGE_LABELS: Record<EdgeMode, string> = {
-  auto: "Авто",
-  fit: "Всегда",
-  crop: "Никогда",
-};
-
-/** «Метаданные»: what a copy says about itself. Three states rather than a
- *  switch, because «Чисто» is neither on nor off — it is the absence of both
- *  the encoder's signature and the borrowed identity. */
-const IDENTITY_LABELS: Record<IdentityMode, string> = {
-  engine: "Движок",
-  iphone: "iPhone",
-  clean: "Чисто",
-};
-
-/** «Первый кадр»: what a copy opens on. The middle one is what the old
- *  switch did; the last one needs a picture, and gets a row of its own. */
-const FIRST_FRAME_LABELS: Record<FirstFrameMode, string> = {
-  off: "Выкл",
-  black: "Чёрный",
-  photo: "Фото",
-};
-
-/** «Ось наклона»: the tilt is about the vertical axis, the horizontal one, or both. */
-const TILT_AXIS_LABELS: Record<TiltAxis, string> = {
-  h: "Горизонталь",
-  v: "Вертикаль",
-  both: "Оба",
-};
 
 /** The preview's tilt, a pure function of the settings so it follows the slider
  *  live. One axis tilts up to 18 degrees; «Оба» splits that to 12 per axis so
@@ -112,17 +81,17 @@ export function Segmented<M extends string>({
 }) {
   return (
     <div className={className ? `seg ${className}` : "seg"} role="radiogroup" aria-labelledby={labelId}>
-      {modes.map((m) => (
+      {modes.map((mode) => (
         <button
-          key={m}
+          key={mode}
           type="button"
           role="radio"
-          aria-checked={value === m}
+          aria-checked={value === mode}
           className="seg-btn"
           disabled={disabled}
-          onClick={() => onChange(m)}
+          onClick={() => onChange(mode)}
         >
-          {labels[m]}
+          {labels[mode]}
         </button>
       ))}
     </div>
@@ -149,16 +118,17 @@ function FirstFrameRow({
   pickDisabled: boolean;
 }) {
   const labelId = useId();
+  const t = m().firstFrame;
   return (
     <>
       <div className="adv-row adv-row-static">
         <span className="adv-label">
-          <span id={labelId}>Первый кадр</span>
+          <span id={labelId}>{t.label}</span>
         </span>
         <Segmented
           labelId={labelId}
           modes={FIRST_FRAME_MODES}
-          labels={FIRST_FRAME_LABELS}
+          labels={t}
           value={value}
           onChange={onChange}
         />
@@ -168,15 +138,15 @@ function FirstFrameRow({
           <span className="cover-pick">
             {cover ? (
               <>
-                <img className="cover-thumb" src={cover.thumb} alt="Фото для первого кадра" />
+                <img className="cover-thumb" src={cover.thumb} alt={t.coverAlt} />
                 <span className="cover-name" title={cover.path}>{basename(cover.path)}</span>
               </>
             ) : (
-              <span className="cover-name cover-empty">Фото не выбрано</span>
+              <span className="cover-name cover-empty">{t.coverNone}</span>
             )}
           </span>
           <button type="button" className="cover-btn" onClick={onPickCover} disabled={pickDisabled}>
-            Выбрать фото
+            {t.choose}
           </button>
         </div>
       )}
@@ -205,31 +175,29 @@ export function IdentityRow({
 }) {
   const labelId = useId();
   const tipId = useId();
+  const t = m().identity;
   return (
     <div className="adv-row adv-row-static">
       <span className="adv-label">
-        <span id={labelId}>Метаданные</span>
+        <span id={labelId}>{t.label}</span>
         <span className="info-wrap">
           <button
             type="button"
             className="info"
-            aria-label="Что означают режимы"
+            aria-label={t.info}
             aria-describedby={tipId}
           >
             i
           </button>
           <span role="tooltip" id={tipId} className="tip">
             <p>
-              <b>Движок</b> — метаданные исходника удалены, но в файле остаётся
-              подпись кодировщика (ffmpeg, x264).
+              <b>{t.engine}</b> — {t.tipEngine}
             </p>
             <p>
-              <b>iPhone</b> — файл выглядит снятым на iPhone: контейнер QuickTime,
-              дата съёмки, подписи Apple. Фото дополнительно получает модель, место
-              и объектив. Следов кодировщика нет.
+              <b>{t.iphone}</b> — {t.tipIphone}
             </p>
             <p>
-              <b>Чисто</b> — никаких метаданных и подписей. Голый файл.
+              <b>{t.clean}</b> — {t.tipClean}
             </p>
           </span>
         </span>
@@ -237,7 +205,7 @@ export function IdentityRow({
       <Segmented
         labelId={labelId}
         modes={IDENTITY_MODES}
-        labels={IDENTITY_LABELS}
+        labels={t}
         value={value}
         onChange={onChange}
         disabled={disabled}
@@ -265,15 +233,16 @@ function DistortionRow({
   onStrength: (strength: number) => void;
 }) {
   const labelId = useId();
+  const t = m().distortion;
   return (
     <>
       <div className="adv-row adv-row-static">
         <span className="adv-label">
-          <span id={labelId}>Ось наклона</span>
+          <span id={labelId}>{t.axis}</span>
         </span>
-        <Segmented labelId={labelId} modes={TILT_AXES} labels={TILT_AXIS_LABELS} value={axis} onChange={onAxis} />
+        <Segmented labelId={labelId} modes={TILT_AXES} labels={t} value={axis} onChange={onAxis} />
       </div>
-      <RangeField label="Сила наклона" value={strength} min={0} max={1} step={0.05} onChange={onStrength} />
+      <RangeField label={t.strength} value={strength} min={0} max={1} step={0.05} onChange={onStrength} />
       <div className="tilt-preview" aria-hidden="true">
         <div className="tilt-preview-frame" style={{ transform: tiltTransform(axis, strength) }}>
           {poster ? <img src={poster} alt="" /> : null}
@@ -316,12 +285,13 @@ export function AdvancedPanel({
   // The edge mode reaches the render for a still, and for the cover of a
   // video whose first frame is a photo — the route hands the cover the same
   // setting. A setting that reaches the render has to be on screen.
+  const t = m();
   const edgesApply = kind === "photo" || alsoPhoto || value.firstFrame === "photo";
   return (
     <details className="advanced">
       <summary>
         <span className="chev" aria-hidden />
-        Дополнительно
+        {t.advanced.label}
       </summary>
       <div className="advanced-body">
         {kind !== "photo" && (
@@ -335,10 +305,10 @@ export function AdvancedPanel({
         )}
         {kind !== "photo" && (
           <label className="adv-row">
-            Искажение
+            {t.distortion.label}
             <input
               className="switch"
-              aria-label="Искажение"
+              aria-label={t.distortion.label}
               type="checkbox"
               checked={value.distortion}
               onChange={(e) => set({ distortion: e.target.checked })}
@@ -356,16 +326,16 @@ export function AdvancedPanel({
         )}
         {edgesApply && (
           <label className="adv-row">
-            Сохранять края кадра
+            {t.advanced.edges}
             <span className="select-wrap">
               <select
                 className="input adv-select"
-                aria-label="Сохранять края кадра"
+                aria-label={t.advanced.edges}
                 value={value.edgeMode}
                 onChange={(e) => set({ edgeMode: toEdgeMode(e.target.value, value.edgeMode) })}
               >
-                {EDGE_MODES.map((m) => (
-                  <option key={m} value={m}>{EDGE_LABELS[m]}</option>
+                {EDGE_MODES.map((mode) => (
+                  <option key={mode} value={mode}>{t.advanced.edge[mode]}</option>
                 ))}
               </select>
             </span>
@@ -377,10 +347,10 @@ export function AdvancedPanel({
             then, rather than offering a toggle that would do nothing. */}
         {kind !== "photo" && value.identity === "iphone" && (
           <label className="adv-row">
-            Метка CapCut
+            {t.advanced.capcut}
             <input
               className="switch"
-              aria-label="Метка CapCut"
+              aria-label={t.advanced.capcut}
               type="checkbox"
               checked={value.capcutMark}
               onChange={(e) => set({ capcutMark: e.target.checked })}

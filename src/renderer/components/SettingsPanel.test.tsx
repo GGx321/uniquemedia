@@ -129,7 +129,7 @@ test("settingsToOptions sends the chosen cover's path, and only the path", () =>
   expect("thumb" in opts).toBe(false);
 });
 
-test("settingsToPhotoOptions keeps «Уникализация» and drops what only footage reads", () => {
+test("settingsToPhotoOptions keeps Uniquify and drops what only footage reads", () => {
   expect(settingsToPhotoOptions({ ...state, uniquify: false })).toEqual({
     uniquify: false,
     strength: 1.3,
@@ -156,56 +156,56 @@ test("the cover holds Run only while there is footage to put it on", () => {
 
 test("a list of stills shows no video-only settings, and the edge control", () => {
   renderPanel(still);
-  expect(screen.queryByLabelText("Сохранить оригинальный звук")).toBeNull();
-  expect(screen.queryByRole("radiogroup", { name: "Первый кадр" })).toBeNull();
-  expect(screen.queryByLabelText("В рамке")).toBeNull();
-  expect(screen.queryByText("Баннер")).toBeNull();
-  expect(screen.queryByLabelText("Громкость видео")).toBeNull();
-  expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
-  expect(screen.getByLabelText("Зеркальное отражение")).toBeDefined();
+  expect(screen.queryByLabelText("Keep the original sound")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "First frame" })).toBeNull();
+  expect(screen.queryByLabelText("In a frame")).toBeNull();
+  expect(screen.queryByText("Banner")).toBeNull();
+  expect(screen.queryByLabelText("Video volume")).toBeNull();
+  expect(screen.getByLabelText("Keep frame edges")).toBeDefined();
+  expect(screen.getByLabelText("Mirror image")).toBeDefined();
 });
 
 test("one video in the list brings the video settings back", () => {
   renderPanel([...still, ...clip]);
-  expect(screen.getByLabelText("Сохранить оригинальный звук")).toBeDefined();
-  expect(screen.getByRole("radiogroup", { name: "Первый кадр" })).toBeDefined();
-  expect(screen.getByLabelText("В рамке")).toBeDefined();
-  expect(screen.getByLabelText("Громкость видео")).toBeDefined();
+  expect(screen.getByLabelText("Keep the original sound")).toBeDefined();
+  expect(screen.getByRole("radiogroup", { name: "First frame" })).toBeDefined();
+  expect(screen.getByLabelText("In a frame")).toBeDefined();
+  expect(screen.getByLabelText("Video volume")).toBeDefined();
   // The stills among them still use the edge mode.
-  expect(screen.getByLabelText("Сохранять края кадра")).toBeDefined();
+  expect(screen.getByLabelText("Keep frame edges")).toBeDefined();
 });
 
 test("the video volume slider reaches the options a video batch is sent", () => {
   let next: SettingsState = state;
   renderPanel(clip, state, { onChange: (s) => (next = s) });
-  fireEvent.change(screen.getByLabelText("Громкость видео"), { target: { value: "0.4" } });
+  fireEvent.change(screen.getByLabelText("Video volume"), { target: { value: "0.4" } });
   expect(settingsToOptions(next).videoVolume).toBeCloseTo(0.4, 5);
 });
 
 test("an empty list shows the full set", () => {
   renderPanel([]);
-  expect(screen.getByLabelText("В рамке")).toBeDefined();
-  expect(screen.getByRole("button", { name: "Выбрать баннер" })).toBeDefined();
+  expect(screen.getByLabelText("In a frame")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Choose banner" })).toBeDefined();
 });
 
-test("«Уникализация» off drops the controls only the draw reads", () => {
+test("Uniquify off drops the controls only the draw reads", () => {
   renderPanel(clip, { ...state, uniquify: false });
-  expect(screen.queryByLabelText("Сила изменений")).toBeNull();
-  expect(screen.queryByLabelText("Зеркальное отражение")).toBeNull();
-  expect(screen.queryByLabelText("Сохранить оригинальный звук")).toBeNull();
+  expect(screen.queryByLabelText("Strength of changes")).toBeNull();
+  expect(screen.queryByLabelText("Mirror image")).toBeNull();
+  expect(screen.queryByLabelText("Keep the original sound")).toBeNull();
   // What the user asked for by name stays.
-  expect(screen.getByLabelText("В рамке")).toBeDefined();
+  expect(screen.getByLabelText("In a frame")).toBeDefined();
 });
 
 test("the pick button asks the host, not the panel, for the picture", () => {
   let picked = 0;
   renderPanel(clip, { ...state, advanced: { ...state.advanced, firstFrame: "photo" } }, { onPickCover: () => picked++ });
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать фото" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
   expect(picked).toBe(1);
 });
 
 const runButton = (): HTMLButtonElement => {
-  const b = screen.getByRole("button", { name: /Уникализировать|Обработать/ });
+  const b = screen.getByRole("button", { name: /Uniquify|Process/ });
   if (!(b instanceof HTMLButtonElement)) throw new Error("run is not a button");
   return b;
 };
@@ -227,7 +227,7 @@ test("Run is enabled once a photo is chosen, and is not held back for a list of 
 test("Run stays disabled with no files, with only unusable ones, or while one is still being read", () => {
   const cases: Array<Array<[string, FileEntry]>> = [
     [],
-    [["/in/broken.mov", { state: "unusable", reason: "нет видео" }]],
+    [["/in/broken.mov", { state: "unusable", reason: "no video" }]],
     [...clip, ["/in/slow.mp4", { state: "reading" }]],
   ];
   for (const files of cases) {
@@ -241,7 +241,7 @@ test("a running batch locks the settings and leaves Stop", () => {
   renderPanel(clip, state, { running: true });
   const lock = document.querySelector("fieldset.lock");
   expect(lock?.hasAttribute("disabled")).toBe(true);
-  expect(screen.getByRole("button", { name: /Стоп/ })).toBeDefined();
+  expect(screen.getByRole("button", { name: /Stop/ })).toBeDefined();
 });
 
 test("Run is disabled with a short line when files times copies make an absurd queue", () => {

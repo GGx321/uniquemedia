@@ -56,10 +56,12 @@ jobs:
       - name: Install the uploader's locked dependencies
         working-directory: scripts/landing
         run: bun install --frozen-lockfile --ignore-scripts
-      # The only step that sees the Blob token.
+      # The only step that sees the Blob token and the key that signs update.json
+      # (Ed25519, PKCS8 PEM; its public half is in src/node/update/manifest.ts).
       - name: Upload to Vercel Blob
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || 'false' }}
         run: |
           if [ -z "$BLOB_READ_WRITE_TOKEN" ]; then

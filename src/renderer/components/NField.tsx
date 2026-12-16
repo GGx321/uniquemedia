@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MAX_COPIES } from "../../core/limits";
+import { m } from "../../i18n";
 
 export function NField({
   value,
@@ -14,10 +15,10 @@ export function NField({
   }, [value]);
   return (
     <label className="field">
-      <span className="micro-label">Копий с каждого</span>
+      <span className="micro-label">{m().copies.label}</span>
       <input
         className="input"
-        aria-label="копий с каждого"
+        aria-label={m().copies.aria}
         type="text"
         inputMode="numeric"
         value={text}

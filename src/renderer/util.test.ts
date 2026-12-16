@@ -13,3 +13,8 @@ test("a long name loses its middle and keeps what tells it apart: the end, the k
   const fits = "a".repeat(28) + ".mp4";
   expect(shortName(fits)).toBe(fits);
 });
+
+test("a long name is never cut through an emoji", () => {
+  const short = shortName("summer vibes 202🍓🍓🍓 best moments compilation.mp4");
+  expect(short.isWellFormed()).toBe(true);
+});

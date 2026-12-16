@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CH, type Api } from "./ipc";
 
 const api: Api = {
+  setLang: (lang) => ipcRenderer.invoke(CH.setLang, lang),
   pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
   pickCover: () => ipcRenderer.invoke(CH.pickCover),
   getDroppedPath: (file) => webUtils.getPathForFile(file),
@@ -18,12 +19,17 @@ const api: Api = {
   cancel: () => ipcRenderer.invoke(CH.cancel),
   openFile: (path) => ipcRenderer.invoke(CH.openFile, path),
   revealInFolder: (path) => ipcRenderer.invoke(CH.reveal, path),
+  updateState: () => ipcRenderer.invoke(CH.updateState),
+  updateInstall: () => ipcRenderer.invoke(CH.updateInstall),
+  updateLater: () => ipcRenderer.invoke(CH.updateLater),
+  openSite: () => ipcRenderer.invoke(CH.openSite),
   onBatchProgress: (cb) => ipcRenderer.on(CH.evtProgress, (_e, p) => cb(p)),
   onCopyDone: (cb) => ipcRenderer.on(CH.evtCopyDone, (_e, c) => cb(c)),
   onCopyError: (cb) => ipcRenderer.on(CH.evtCopyError, (_e, x) => cb(x)),
   onPostPass: (cb) => ipcRenderer.on(CH.evtPostPass, (_e, p) => cb(p)),
   onBatchDone: (cb) => ipcRenderer.on(CH.evtBatchDone, (_e, s) => cb(s)),
   onError: (cb) => ipcRenderer.on(CH.evtError, (_e, x) => cb(x)),
+  onUpdateState: (cb) => ipcRenderer.on(CH.evtUpdate, (_e, s) => cb(s)),
 };
 
 contextBridge.exposeInMainWorld("api", api);

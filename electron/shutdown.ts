@@ -35,9 +35,11 @@ export function createQuitTasks(parts: {
   previews: { close(): Promise<void> };
   batch: { close(): Promise<void> };
   exiftool: { end(): Promise<unknown> };
+  update: { close(): Promise<void> };
 }): (() => Promise<unknown>)[] {
   return [
     () => parts.previews.close(),
+    () => parts.update.close(),
     async () => {
       await parts.batch.close();
       await parts.exiftool.end();

@@ -79,7 +79,7 @@ test("a real batch renders what fits, skips the video the banner does not fit, a
   for (const name of clips) expect(durationOf(join(outDir, name))).toBeCloseTo(4, 0);
   const errors = sent.filter((e) => e.channel === CH.evtCopyError);
   expect(errors.map((e) => e.payload.index)).toEqual([2, 3]);
-  expect(String(errors[0].payload.message)).toContain("Баннер должен начаться раньше конца ролика");
+  expect(String(errors[0].payload.message)).toContain("The banner must start before the video ends");
   expect(sent.filter((e) => e.channel === CH.evtCopyDone).map((e) => e.payload.index).sort()).toEqual([0, 1, 4, 5]);
   expect(sent.some((e) => e.channel === CH.evtError)).toBe(false);
   expect(sent[sent.length - 1]).toEqual({ channel: CH.evtBatchDone, payload: { passed: 4, total: 6 } });
