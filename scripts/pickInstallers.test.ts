@@ -6,14 +6,14 @@ const job = (name: string, conclusion: string | null): LaneJob => ({ name, statu
 const run = (windows: string | null, ...macs: (string | null)[]): LaneJob[] => [
   job("release", null),
   job("build windows-latest", windows),
-  ...macs.map((c, i) => job(`build ${["macos-latest", "macos-26", "macos-15"][i]}`, c)),
+  ...macs.map((c, i) => job(`build ${["macos-latest", "macos-26", "macos-27"][i]}`, c)),
 ];
 
 test("the first finished mac build is taken while the others still wait for a machine", () => {
   expect(pickInstallers(run("success", null, "success", null))).toEqual({
     state: "ready", windows: "uniquemedia-windows-latest", mac: "uniquemedia-macos-26",
   });
-  expect(pickInstallers(run("success", "cancelled", null, "success"))).toMatchObject({ mac: "uniquemedia-macos-15" });
+  expect(pickInstallers(run("success", "cancelled", null, "success"))).toMatchObject({ mac: "uniquemedia-macos-27" });
 });
 
 test("it waits for Windows and for at least one mac", () => {
