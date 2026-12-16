@@ -31,7 +31,7 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** What each element should be doing at the clock's moment. */
 function wants(st: TimelineState, playing: boolean): { main: MediaWant; banner: MediaWant } {
   return {
-    main: { sec: st.mainSec ?? 0, running: playing && st.mainRunning },
+    main: { sec: st.mainSec, running: playing && st.mainRunning },
     banner: { sec: st.bannerSec ?? 0, running: playing && st.bannerSec !== null },
   };
 }

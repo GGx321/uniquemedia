@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { firstUsableVideo, misfitMessage, planBatch } from "./batchPlan";
+import { firstUsableVideo, misfitOf, planBatch } from "./batchPlan";
 import { initialSettings, type SettingsState } from "./components/SettingsPanel";
 import type { FileEntry } from "./useFileList";
 import type { MediaInfo } from "../core/types";
@@ -39,9 +39,32 @@ test("the verdict follows the settings: a later banner, a pause and the frame's 
   expect(at(withBanner({ atSec: 8 }))).toBe("misfit");
   // ...unless the banner holds the footage: it only has to start while it runs.
   expect(at(withBanner({ atSec: 8, pauseVideo: true }))).toBe("ok");
-  // The delay lengthens the copy: the same banner now fits.
+  // The delay runs under the footage and gives the banner no time: it still does not fit.
   const framed = withBanner({ atSec: 8 });
-  expect(at({ ...framed, advanced: { ...framed.advanced, frame: true, frameDelaySec: 2 } })).toBe("ok");
+  expect(at({ ...framed, advanced: { ...framed.advanced, frame: true, frameDelaySec: 2 } })).toBe("misfit");
+});
+
+const withDelay = (sec: number, s: SettingsState = initialSettings): SettingsState => ({
+  ...s,
+  advanced: { ...s.advanced, frame: true, frameDelaySec: sec },
+});
+
+test("a delay the short video cannot show in marks it without any banner, and is counted apart from the banner's misfits", () => {
+  const plan = planBatch(paths, entries, withDelay(3.5)); // 4 s: needs 4.5
+  expect(plan.verdicts.get("/in/short.mp4")?.kind).toBe("misfit");
+  expect(plan.verdicts.get("/in/long.mp4")?.kind).toBe("ok");
+  expect(plan.delayMisfits).toBe(1);
+  expect(plan.misfits).toBe(0);
+  expect(plan.verdicts.get("/in/pic.jpg")?.kind).toBe("ok");
+});
+
+test("the delay's boundary: a second left after it still fits", () => {
+  expect(planBatch(paths, entries, withDelay(3)).delayMisfits).toBe(0);
+});
+
+test("a delay is ignored while the frame is off", () => {
+  const off = { ...initialSettings, advanced: { ...initialSettings.advanced, frame: false, frameDelaySec: 50 } };
+  expect(planBatch(paths, entries, off).delayMisfits).toBe(0);
 });
 
 test("without a banner nothing misfits", () => {
@@ -73,11 +96,11 @@ test("the preview is the first video that could be read, not the first file", ()
 test("a banner is judged against the picture's own length when the sound outlasts it", () => {
   const long: MediaInfo = { ...video(12), pictureSec: 9 };
   // Ends at 12 s: inside the container, past the picture.
-  expect(misfitMessage(long, withBanner({ atSec: 7 }))).not.toBeNull();
-  expect(misfitMessage(long, withBanner({ atSec: 4 }))).toBeNull();
+  expect(misfitOf(long, withBanner({ atSec: 7 }))).not.toBeNull();
+  expect(misfitOf(long, withBanner({ atSec: 4 }))).toBeNull();
 });
 
 test("a pausing banner that starts too late says so in its own words", () => {
-  const message = misfitMessage(video(10), withBanner({ atSec: 10, pauseVideo: true }));
+  const message = misfitOf(video(10), withBanner({ atSec: 10, pauseVideo: true }))?.message;
   expect(message).toBe("Баннер должен начаться раньше конца ролика: старт на 10 с, а ролик длится 10 с.");
 });

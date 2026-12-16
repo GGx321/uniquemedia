@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { uniquifyBatch, type BatchCopyDone } from "./uniqueBatch";
@@ -125,6 +125,19 @@ test("a banner past the picture's end is a misfit although the container runs on
   await result;
   expect(v.rendered).toEqual([]);
   expect(errors[0][1]).toMatch(/Баннер должен начаться раньше конца ролика/);
+});
+
+test("a video the frame delay leaves no time to show in is skipped without a render, with no banner, and a boundary one is made", async () => {
+  const pack = join(dir, "pack");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "one.jpg"), "x");
+  writeFileSync(join(pack, "CREDITS.json"), JSON.stringify([{ file: "one.jpg" }]));
+  v.infos.set("/a/edge.mp4", video(5)); // 4 s of delay and the second after it
+  v.infos.set("/a/short.mp4", video(4.5));
+  const { result, errors } = run(["/a/edge.mp4", "/a/short.mp4"], { ...plain, frame: true, frameDelaySec: 4 }, 1, { framePackDir: pack });
+  await result;
+  expect(v.rendered.map((r) => r.input)).toEqual(["/a/edge.mp4"]);
+  expect(errors).toEqual([[1, "Видео не успеет появиться: после задержки 4 с должна остаться хотя бы 1 с, а ролик длится 4,5 с."]]);
 });
 
 test("a photo in the same batch ignores the banner and is rendered", async () => {

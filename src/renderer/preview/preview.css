@@ -327,6 +327,10 @@
   background: rgba(124, 108, 255, 0.18);
   border-color: rgba(124, 108, 255, 0.5);
 }
+.pv-block.is-hidden {
+  background: rgba(124, 108, 255, 0.07);
+  border: 1px dashed rgba(124, 108, 255, 0.3);
+}
 .pv-block.is-hold {
   border-color: rgba(124, 108, 255, 0.45);
   background: repeating-linear-gradient(135deg, rgba(124, 108, 255, 0.22) 0 2px, transparent 2px 6px);

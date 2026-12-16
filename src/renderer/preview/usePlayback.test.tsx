@@ -16,7 +16,7 @@ function start() {
   main.current.play = () => Promise.resolve();
   const hook = renderHook(() =>
     usePlayback({
-      timeline: planTimeline({ introSec: 0, mainSec: 5, banner: null }),
+      timeline: planTimeline({ revealSec: 0, mainSec: 5, banner: null }),
       endSec: 5, active: true, ready: true,
       main, banner: { current: null },
       mainVolume: 1, bannerVolume: 1, muted: false,

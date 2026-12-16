@@ -55,8 +55,8 @@ const MIX_LIMIT = 0.95;
 
 /**
  * Audio graph, ending in [outa], or null when neither the footage nor the
- * banner has sound. The footage's sound goes: segments -> volume -> delay ->
- * pause. The banner's sound is brought to the same rate, set to its volume and
+ * banner has sound. The footage's sound goes: segments -> volume -> pause.
+ * The banner's sound is brought to the same rate, set to its volume and
  * delayed to its start; where there are two they are mixed, and a banner's
  * sound over footage with none is the copy's sound on its own. Whatever is
  * timed ends exactly at the copy's end, so picture and sound stop together.
@@ -66,7 +66,7 @@ export function audioComplex(recipe: Recipe, info: MediaInfo, fps: number, tl: T
   const bannerSound = banner?.info.hasAudio === true;
   if (!info.hasAudio && !bannerSound) return null;
   const volume = recipe.videoVolume !== undefined && recipe.videoVolume !== 1 ? recipe.videoVolume : undefined;
-  const timed = tl.introSec > 0 || banner !== undefined;
+  const timed = banner !== undefined;
   if (!timed && volume === undefined) {
     const seg = segmentedAudio(recipe, info);
     return [...seg.lines, `${seg.chain}[outa]`].join(";");
@@ -85,7 +85,6 @@ export function audioComplex(recipe: Recipe, info: MediaInfo, fps: number, tl: T
       if (info.audioSampleRate === undefined) parts.push(`aresample=${rate}`);
       parts.push(...upmix(info), "aformat=channel_layouts=stereo");
     }
-    if (tl.introSec > 0) parts.push(`adelay=${Math.round(tl.introSec * 1000)}:all=1`);
     foot = parts.join(",");
     const bt = tl.banner;
     if (bt?.pauses) {

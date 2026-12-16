@@ -55,9 +55,10 @@ export interface UniquifyConfig<R, O extends UniquifyOptions> {
   /**
    * Where to read the frames that are compared, `count` of them. Without it the
    * copy is read at the same fractions of its length as the original is. A copy
-   * that is longer than its footage (a delay, a pause) needs it, or the two
+   * that is longer than its footage (a pause) needs it, or the two
    * would be compared at different moments; `sourceSec` is for a host that
-   * moves the footage moments themselves (away from a banner), so the original
+   * moves the footage moments themselves (away from a banner or the seconds a
+   * delay hides), so the original
    * is read at them too.
    */
   sampleTimes?: (recipe: R, info: MediaInfo, count: number) => SampleMoments | undefined;

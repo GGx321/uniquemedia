@@ -167,8 +167,7 @@ export interface PhotoCopyOptions extends UniquifyOptions {
 /** A clip laid over the finished picture: what the user chooses about it. */
 export interface BannerOptions {
   path: string;
-  /** When it appears, in seconds from the start of the FINISHED copy (frame
-   *  mode's delay counts). */
+  /** When it appears, in seconds from the start of the FINISHED copy. */
   atSec: number;
   /** Loudness of the banner's own sound, 0..1. */
   volume: number;
@@ -207,9 +206,11 @@ export interface CopyOptions extends PhotoCopyOptions {
   coverPath: string | null;
   /** Put each copy in a frame over a nature background. */
   frame: boolean;
-  /** Frame mode only: seconds the background is shown alone before the footage
-   *  fades in. The footage starts from its first frame then, so the copy is
-   *  longer by this much. Absent means 0: no delay and no fade. */
+  /** Frame mode only: seconds of the footage's own time during which only the
+   *  background is seen. The footage and its sound run from the start of the
+   *  copy, hidden, and the picture fades in at this moment from wherever it
+   *  has got to; the copy is no longer for it. Absent means 0: no delay and
+   *  no fade. */
   frameDelaySec?: number;
   /** Video only: the footage's own loudness over the whole copy, 0..1.
    *  Absent means 1. The banner's sound is not affected by it. */
@@ -281,7 +282,8 @@ export interface FrameSpec {
    *  format, whose picture has no 9:16 shape to be cropped to); false when it
    *  was already cropped to the canvas and just fills the box. */
   fit: boolean;
-  /** Seconds of background alone before the footage fades in. Absent: none. */
+  /** Seconds of the footage's own time it stays hidden under the background
+   *  before it fades in. Absent: none. */
   delaySec?: number;
 }
 

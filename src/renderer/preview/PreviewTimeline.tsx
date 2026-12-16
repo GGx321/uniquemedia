@@ -8,28 +8,40 @@ const BIG_STEP_SEC = 5;
 interface Block {
   from: number;
   to: number;
-  kind: "bg" | "video" | "hold" | "banner";
+  kind: "bg" | "video" | "hidden" | "hold" | "banner";
 }
 
-/** What each track holds, in the copy's own seconds: the delay, the footage
- *  split where a pause holds it, and the banner. A pause that starts inside the
- *  delay holds the background instead. */
+/** What each track holds, in the copy's own seconds: the background for the
+ *  length of the delay, the footage from 0 with its hidden part apart, and the
+ *  banner. A pause splits whichever blocks it falls in, in both lanes. */
 export function trackBlocks(t: Timeline): { bg: Block[]; video: Block[]; banner: Block[] } {
-  const I = t.introSec;
   const M = t.mainSec;
+  const R = Math.min(t.revealSec, M);
   const hold = t.banner?.pauses ? t.banner : null;
   const s = hold?.startSec ?? Infinity;
   const d = hold?.durationSec ?? 0;
   const keep = (list: Block[]): Block[] => list.filter((b) => b.to - b.from > 1e-6);
-  const bg =
-    I <= 0 ? []
-    : s < I ? keep([{ from: 0, to: s, kind: "bg" }, { from: s, to: s + d, kind: "hold" }, { from: s + d, to: I + d, kind: "bg" }])
-    : [{ from: 0, to: I, kind: "bg" } satisfies Block];
-  const f0 = s < I ? I + d : I;
-  const video =
-    s >= I && s < I + M
-      ? keep([{ from: f0, to: s, kind: "video" }, { from: s, to: s + d, kind: "hold" }, { from: s + d, to: I + M + d, kind: "video" }])
-      : [{ from: f0, to: f0 + M, kind: "video" } satisfies Block];
+  const held: Block = { from: s, to: s + d, kind: "hold" };
+  // Blocks on the footage's own clock, moved to the copy's: cut where the pause
+  // starts, the held stretch put in, what follows pushed back by its length.
+  const place = (pieces: Block[]): Block[] => {
+    const out: Block[] = [];
+    let cut = false;
+    for (const p of pieces) {
+      if (p.to <= s) out.push(p);
+      else if (p.from >= s) {
+        if (!cut) out.push(held);
+        cut = true;
+        out.push({ ...p, from: p.from + d, to: p.to + d });
+      } else {
+        out.push({ ...p, to: s }, held, { ...p, from: s + d, to: p.to + d });
+        cut = true;
+      }
+    }
+    return keep(out);
+  };
+  const bg = R > 0 ? place([{ from: 0, to: R, kind: "bg" }]) : [];
+  const video = place(R > 0 ? [{ from: 0, to: R, kind: "hidden" }, { from: R, to: M, kind: "video" }] : [{ from: 0, to: M, kind: "video" }]);
   const b = t.banner;
   return { bg, video, banner: b ? [{ from: b.startSec, to: b.startSec + b.durationSec, kind: "banner" }] : [] };
 }

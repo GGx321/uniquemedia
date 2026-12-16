@@ -15,5 +15,6 @@ export const MAX_COPIES = 1000;
 /** Files times copies in one batch; a queue past this is cards nobody scrolls. */
 export const MAX_BATCH_COPIES = 2000;
 
-/** Latest start of a banner: the longest accepted video plus the longest delay. */
-export const MAX_BANNER_START_SEC = MAX_INPUT_VIDEO_SEC + MAX_FRAME_DELAY_SEC;
+/** Latest start of a banner: the longest accepted video. The delay runs under
+ *  the footage and adds nothing to the copy's length. */
+export const MAX_BANNER_START_SEC = MAX_INPUT_VIDEO_SEC;

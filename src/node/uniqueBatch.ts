@@ -1,4 +1,4 @@
-import { bannerMisfitMessage, bannerFit, footageSec, nominalTimeline } from "../core/timeline";
+import { footageSec, nominalTimeline, timelineMisfit } from "../core/timeline";
 import { assertDurationAllowed } from "../core/util";
 import { createOutputNamer } from "./outputNames";
 import { runPool } from "./pool";
@@ -60,8 +60,8 @@ const messageOf = (err: unknown): string => (err instanceof Error ? err.message 
 
 /**
  * Renders `copies` copies of every input into `config.outDir`, each file with
- * the options as chosen. A file that fails — or whose banner does not fit — is
- * reported copy by copy and the rest go on; nothing is thrown for a file. What
+ * the options as chosen. A file that fails — or whose banner or delay does not
+ * fit — is reported copy by copy and the rest go on; nothing is thrown for a file. What
  * is the batch's own (the banner, the cover, the background pack) is resolved
  * once before the first render, and a failure of that rejects the whole batch.
  *
@@ -130,11 +130,15 @@ export async function uniquifyBatch(
       if (route.kind === "video") {
         info = await route.executor.probe(input, config.signal);
         assertDurationAllowed(info);
-        if (shared?.banner && opts.banner) {
-          const fit = bannerFit(
-            nominalTimeline(footageSec(info), { frame: opts.frame, frameDelaySec: shared.frameDelaySec, banner: opts.banner }, shared.banner.info.durationSec)
+        if (shared) {
+          const misfit = timelineMisfit(
+            nominalTimeline(
+              footageSec(info),
+              { frame: opts.frame, frameDelaySec: shared.frameDelaySec, banner: opts.banner },
+              shared.banner?.info.durationSec ?? 0
+            )
           );
-          if (!fit.fits) return failAll(bannerMisfitMessage(fit, { pauses: opts.banner.pauseVideo }));
+          if (misfit) return failAll(misfit.message);
         }
       }
       if (aborted()) return;

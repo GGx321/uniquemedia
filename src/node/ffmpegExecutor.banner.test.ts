@@ -110,6 +110,8 @@ async function renderPlain(input: string, name: string, opts: ResolvedCopyOption
 
 let delayedPause: string;
 let delayedPauseTotal: number;
+let longFootage: string;
+let delayOnly: string;
 let soundOnBanner: string;
 let silentFootage: string;
 let mixed: string;
@@ -126,14 +128,17 @@ beforeAll(async () => {
   const silentBanner = makeBanner("banner.mp4", 2, false);
   const loudBanner = makeBanner("banner-sound.mp4", 1, true);
 
-  // Delay 2 s, then 3 s of footage with a 2 s banner that holds it at 3 s.
-  const r1 = await renderPlain(footage, "delayed-pause.mp4", {
+  // Footage of 5 s, hidden under the background for 2 s, with a 2 s banner that holds it at 3.5 s.
+  longFootage = makeFootage("footage-5.mp4", 5, true);
+  const r1 = await renderPlain(longFootage, "delayed-pause.mp4", {
     ...baseOpts,
     frame: { backgrounds: [bg], delaySec: 2 },
-    banner: await bannerOf(silentBanner, { atSec: 3, pauseVideo: true }),
+    banner: await bannerOf(silentBanner, { atSec: 3.5, pauseVideo: true }),
   });
   delayedPause = r1.out;
   delayedPauseTotal = 7;
+
+  delayOnly = (await renderPlain(footage, "delay-only.mp4", { ...baseOpts, frame: { backgrounds: [bg], delaySec: 1.5 } })).out;
 
   // Banner sound over footage that has none, with a pause: the sound is the banner's alone.
   silentFootage = (await renderPlain(quiet, "banner-sound-only.mp4", {
@@ -161,7 +166,14 @@ beforeAll(async () => {
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-test("a delay and a pausing banner make the copy longer by both, and picture and sound end together", () => {
+test("a delay adds nothing to the copy's length, and picture and sound end together", () => {
+  const d = durations(delayOnly);
+  expect(d.format).toBeCloseTo(3, 0);
+  expect(Math.abs(d.video - 3)).toBeLessThan(0.2);
+  expect(Math.abs((d.audio ?? 0) - d.video)).toBeLessThan(0.1);
+});
+
+test("a delay and a pausing banner make the copy longer by the banner alone, and picture and sound end together", () => {
   const d = durations(delayedPause);
   expect(d.format).toBeCloseTo(delayedPauseTotal, 0);
   expect(Math.abs(d.video - delayedPauseTotal)).toBeLessThan(0.2);
@@ -169,25 +181,33 @@ test("a delay and a pausing banner make the copy longer by both, and picture and
   expect(Math.abs((d.audio ?? 0) - d.video)).toBeLessThan(0.1);
 });
 
-test("the footage is not on screen in the delay, and is held for the whole pause, then goes on", () => {
+test("in the delay the picture is the background alone although the footage runs under it", () => {
   const luma = (t: number) => centreLuma(delayedPause, t, 1080, 1920);
-  const background = luma(1);
-  const before = luma(2.9); // footage 0.9 s, just before the pause
-  const held = [luma(3.3), luma(4.0), luma(4.8)];
-  const after = luma(5.2);
-  const later = luma(5.7); // footage 1.7 s: it has gone on from the held frame
-  expect(Math.abs(before - background)).toBeGreaterThan(10);
-  expect(before).toBeLessThan(held[0] - 10);
-  for (const h of held) expect(Math.abs(h - held[0])).toBeLessThan(3);
-  expect(Math.abs(after - held[0])).toBeLessThan(3);
-  expect(later).toBeGreaterThan(after + 10);
+  // The footage steps three levels between these two moments; the picture does not move.
+  expect(Math.abs(luma(0.3) - luma(1.7))).toBeLessThan(3);
 });
 
-test("the footage's sound is silent in the delay and during the pause and sounds around them", () => {
-  expect(peakDb(delayedPause, 0, 1.9)).toBeLessThan(SILENT);
-  expect(peakDb(delayedPause, 2.1, 0.8)).toBeGreaterThan(LOUD);
-  expect(peakDb(delayedPause, 3.1, 1.8)).toBeLessThan(SILENT);
-  expect(peakDb(delayedPause, 5.1, 1.8)).toBeGreaterThan(LOUD);
+test("after the reveal the footage shows its own moment at the copy's time, not its first frame", () => {
+  const luma = (t: number) => centreLuma(delayedPause, t, 1080, 1920);
+  const source = (t: number) => centreLuma(longFootage, t, 160, 284);
+  expect(source(3.2)).toBeGreaterThan(source(0) + 100);
+  expect(Math.abs(luma(3.2) - source(3.2))).toBeLessThan(4);
+});
+
+test("the footage is held for the whole pause, then goes on from where it stopped", () => {
+  const luma = (t: number) => centreLuma(delayedPause, t, 1080, 1920);
+  const source = (t: number) => centreLuma(longFootage, t, 160, 284);
+  const held = [luma(3.7), luma(4.5), luma(5.3)];
+  for (const h of held) expect(Math.abs(h - held[0])).toBeLessThan(3);
+  expect(Math.abs(held[0] - source(3.5))).toBeLessThan(30); // the frame at the pause point (the one before it is held)
+  expect(Math.abs(luma(6.2) - source(4.2))).toBeLessThan(4); // 0.7 s into the pause's end: footage 4.2 s
+});
+
+test("the footage's sound runs in the delay, is silent during the pause and sounds after it", () => {
+  expect(peakDb(delayedPause, 0.1, 1.8)).toBeGreaterThan(LOUD);
+  expect(peakDb(delayedPause, 2.1, 1.2)).toBeGreaterThan(LOUD);
+  expect(peakDb(delayedPause, 3.7, 1.6)).toBeLessThan(SILENT);
+  expect(peakDb(delayedPause, 5.6, 1.2)).toBeGreaterThan(LOUD);
 });
 
 test("a banner's sound over footage with none is the copy's sound, only while the banner is shown", () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Api, BannerPick, CoverPick } from "../../../electron/ipc";
-import { bannerFit, bannerMisfitMessage, footageSec, nominalTimeline, stateAt } from "../../core/timeline";
+import { footageSec, nominalTimeline, stateAt, timelineMisfit } from "../../core/timeline";
 import type { CopyOptions, MediaInfo } from "../../core/types";
 import { clockTime } from "./formatTime";
 import { PreviewStage, type Scene } from "./PreviewStage";
@@ -76,7 +76,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
       ),
     [info, options.frame, options.frameDelaySec, options.banner, bannerWanted, bannerSec]
   );
-  const fit = bannerFit(timeline);
+  const misfit = video ? timelineMisfit(timeline) : null;
   const axisSec = Math.max(timeline.totalSec, timeline.banner ? timeline.banner.startSec + timeline.banner.durationSec : 0);
 
   const look = useMemo((): { look: PreviewLook } | { error: string } | null => {
@@ -203,13 +203,13 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           timeline={timeline}
           axisSec={axisSec}
           t={pb.t}
-          misfit={!fit.fits}
+          misfit={misfit?.kind === "banner"}
           onSeek={pb.seek}
           onScrubStart={pb.scrub.begin}
           onScrubEnd={pb.scrub.end}
         />
       )}
-      {!fit.fits && <p className="pv-line is-warn">{bannerMisfitMessage(fit, { pauses: timeline.banner?.pauses ?? false })}</p>}
+      {misfit && <p className="pv-line is-warn">{misfit.message}</p>}
     </section>
   );
 }

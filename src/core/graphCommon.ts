@@ -31,7 +31,7 @@ export const splitLabels = (prefix: string, n: number): string =>
  * the held one is a frame earlier than the last, which no one can see.
  */
 export function heldFrame(startSec: number, tl: Timeline, fps: number): number {
-  const frames = Math.floor((tl.introSec + tl.mainSec) * fps + 1e-6);
+  const frames = Math.floor(tl.mainSec * fps + 1e-6);
   const lastSafe = frames - 2;
   return Math.max(0, Math.min(Math.round(startSec * fps), lastSafe));
 }

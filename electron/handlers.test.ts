@@ -572,7 +572,7 @@ test("the inter-copy check is reported as one sum over the files that have reach
   expect(dones).toEqual([...dones].sort((x, y) => x - y));
 });
 
-test("the thumbnail of a copy with a frame delay is taken after the delay, where the footage is", async () => {
+test("the thumbnail of a copy with a frame delay is taken once the footage is shown, before a copy that only just fits ends", async () => {
   const pack = join(dir, "thumb-pack");
   mkdirSync(pack, { recursive: true });
   writeFileSync(join(pack, "one.jpg"), "x");
@@ -581,12 +581,12 @@ test("the thumbnail of a copy with a frame delay is taken after the delay, where
   makeTestClip(clip);
   const video = new BatchStub(videoInfo, () => frameOfDistance(5));
   await runRequest(
-    { inputs: [clip], opts: { ...startOpts, uniquify: false, frame: true, frameDelaySec: 3 }, copies: 1, outDir: join(dir, "thumb-out") },
+    { inputs: [clip], opts: { ...startOpts, uniquify: false, frame: true, frameDelaySec: 1 }, copies: 1, outDir: join(dir, "thumb-out") },
     video,
     { framePackDir: pack }
   );
   expect(video.thumbAts).toHaveLength(1);
-  expect(video.thumbAts[0]).toBeGreaterThan(3);
+  expect(video.thumbAts[0]).toBeCloseTo(1.85, 9);
 });
 
 test("a frame pack that is only extracted on demand is asked for only when frame mode is on and a video is there", async () => {

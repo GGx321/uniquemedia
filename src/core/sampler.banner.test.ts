@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { drawFrame, drawTilt, sampleRecipe } from "./sampler";
-import { bannerFit, recipeTimeline } from "./timeline";
+import { bannerFit, recipeTimeline, timelineMisfit } from "./timeline";
 import type { MediaInfo, ResolvedBanner, ResolvedCopyOptions } from "./types";
 
 const base: ResolvedCopyOptions = {
@@ -90,6 +90,28 @@ test("a banner that pauses the footage only has to start inside it", () => {
   const seed = Array.from({ length: 200 }, (_, i) => i).find((s) => mainOf(opts, s, 10) < 9.9) ?? 0;
   const r = sampleRecipe(opts, seed, 1, 10);
   expect(bannerFit(recipeTimeline(r, footage)).fits).toBe(true);
+});
+
+test("a delay that fits the footage still fits after the drawn speeds, with no banner", () => {
+  const opts: ResolvedCopyOptions = { ...base, strength: 3, frame: { backgrounds: ["/a.jpg"], delaySec: 9 } };
+  const seed = Array.from({ length: 200 }, (_, i) => i).find((s) => mainOf(opts, s, 10) < 9.9);
+  expect(seed).toBeDefined();
+  const r = sampleRecipe(opts, seed ?? 0, 1, 10);
+  expect(timelineMisfit(recipeTimeline(r, footage))).toBeNull();
+});
+
+test("a delay that does not fit the footage leaves the speeds as drawn: the file is skipped, not adjusted", () => {
+  const opts: ResolvedCopyOptions = { ...base, strength: 3, frame: { backgrounds: ["/a.jpg"], delaySec: 9.5 } };
+  expect(sampleRecipe(opts, 4, 1, 10).segments).toEqual(sampleRecipe(opts, 4, 1).segments);
+});
+
+test("a banner's time is the footage's own, the delay does not move it", () => {
+  const opts: ResolvedCopyOptions = {
+    ...base, strength: 3, frame: { backgrounds: ["/a.jpg"], delaySec: 2 },
+    banner: banner({ atSec: 5, info: { ...bannerInfo, durationSec: 5 } }),
+  };
+  const seed = Array.from({ length: 200 }, (_, i) => i).find((s) => mainOf(opts, s, 10) < 9.9) ?? 0;
+  expect(recipeTimeline(sampleRecipe(opts, seed, 1, 10), footage).mainSec).toBeGreaterThanOrEqual(10 - 1e-6);
 });
 
 test("drawFrame reproduces the frame the sampler draws for a seed", () => {

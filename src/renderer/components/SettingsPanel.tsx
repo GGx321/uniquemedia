@@ -203,6 +203,7 @@ export function SettingsPanel({
           <FrameBlock
             frame={adv.frame}
             delaySec={adv.frameDelaySec}
+            misfits={plan.delayMisfits}
             onFrame={(frame) => setAdv({ frame })}
             onDelay={(frameDelaySec) => setAdv({ frameDelaySec })}
           />

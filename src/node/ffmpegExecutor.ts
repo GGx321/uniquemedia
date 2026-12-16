@@ -153,8 +153,8 @@ export class FfmpegExecutor implements RenderExecutor {
     if (onProgress) args.push("-progress", "pipe:1", "-nostats");
     args.push(output);
 
-    // Progress is read against the copy's own length: a delay or a pause makes
-    // it longer than the source, and the bar would run past full.
+    // Progress is read against the copy's own length: a pause makes it
+    // longer than the source, and the bar would run past full.
     const lengthSec = copyLengthSec(recipe, info);
     return new Promise<void>((resolve, reject) => {
       const child = spawn(FFMPEG, args);

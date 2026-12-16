@@ -202,12 +202,11 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
     const at = fr.fit
       ? `x=${fr.x}+floor((${fr.w}-w)/4)*2:y=${fr.y}+floor((${fr.h}-h)/4)*2`
       : `x=${fr.x}:y=${fr.y}`;
-    // With a delay the footage comes in on its own alpha after the background
-    // has been shown alone, starting from its first frame.
+    // With a delay the footage runs from the start, hidden: it comes in on its
+    // own alpha at the delay, from wherever it has got to (a fade keeps the
+    // alpha at 0 before its start).
     const delayed =
-      tl.introSec > 0
-        ? `,format=yuva420p,fade=t=in:st=0:d=${FRAME_FADE_SEC}:alpha=1,setpts=PTS+${num(tl.introSec)}/TB`
-        : "";
+      tl.revealSec > 0 ? `,format=yuva420p,fade=t=in:st=${num(tl.revealSec)}:d=${FRAME_FADE_SEC}:alpha=1` : "";
     lines.push(
       `${extend(cur, `fps=${fps},${scaleTo},setsar=1${delayed}`, "vcat", lines)}[vsm]`,
       // The background is a JPEG (full-range BT.601); the video is BT.709

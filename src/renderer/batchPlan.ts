@@ -1,5 +1,5 @@
 import type { MediaInfo, MediaKind } from "../core/types";
-import { bannerFit, bannerMisfitMessage, footageSec, nominalTimeline } from "../core/timeline";
+import { footageSec, nominalTimeline, timelineMisfit, type TimelineMisfit } from "../core/timeline";
 import type { SettingsState } from "./components/SettingsPanel";
 import type { FileEntry } from "./useFileList";
 
@@ -8,37 +8,37 @@ export type Verdict =
   | { kind: "reading" }
   | { kind: "unusable"; reason: string }
   | { kind: "ok"; media: MediaKind }
-  /** A video the banner does not fit: sent, so the engine reports it on its cards. */
-  | { kind: "misfit"; message: string };
+  /** A video the delay or the banner does not fit: sent, so the engine reports
+   *  it on its cards. `cause` is the setting that does not fit. */
+  | { kind: "misfit"; message: string; cause: TimelineMisfit["kind"] };
 
-/** Why the banner does not fit this file with these settings; null when it
- *  does, or when there is nothing to fit. Only footage can misfit. */
-export function misfitMessage(info: MediaInfo, s: SettingsState): string | null {
-  if (info.kind !== "video" || !s.banner) return null;
-  const fit = bannerFit(
+/** Why the delay or the banner does not fit this file with these settings;
+ *  null when they do, or when there is nothing to fit. Only footage can misfit. */
+export function misfitOf(info: MediaInfo, s: SettingsState): TimelineMisfit | null {
+  if (info.kind !== "video") return null;
+  return timelineMisfit(
     nominalTimeline(
       footageSec(info),
       {
         frame: s.advanced.frame,
         frameDelaySec: s.advanced.frameDelaySec,
-        banner: { atSec: s.banner.atSec, pauseVideo: s.banner.pauseVideo },
+        banner: s.banner ? { atSec: s.banner.atSec, pauseVideo: s.banner.pauseVideo } : null,
       },
-      s.banner.durationSec
+      s.banner?.durationSec ?? 0
     )
   );
-  return fit.fits ? null : bannerMisfitMessage(fit, { pauses: s.banner.pauseVideo });
 }
 
 function verdictOf(entry: FileEntry | undefined, s: SettingsState): Verdict {
   if (!entry || entry.state === "reading") return { kind: "reading" };
   if (entry.state === "unusable") return { kind: "unusable", reason: entry.reason };
-  const message = misfitMessage(entry.info, s);
-  return message ? { kind: "misfit", message } : { kind: "ok", media: entry.info.kind };
+  const misfit = misfitOf(entry.info, s);
+  return misfit ? { kind: "misfit", message: misfit.message, cause: misfit.kind } : { kind: "ok", media: entry.info.kind };
 }
 
 /** The first video of the list that could be read, in list order: the one the
- *  live preview plays. A video the banner does not fit still counts, so the
- *  preview can show why. */
+ *  live preview plays. A video the banner or the delay does not fit still
+ *  counts, so the preview can show why. */
 export function firstUsableVideo(
   paths: readonly string[],
   entries: ReadonlyMap<string, FileEntry>
@@ -74,6 +74,8 @@ export interface BatchPlan {
   renderable: number;
   /** Videos the banner does not fit. */
   misfits: number;
+  /** Videos the frame's delay does not fit. */
+  delayMisfits: number;
   /** Readable videos, those included. */
   videos: number;
   /** Some file has not been read yet. */
@@ -95,6 +97,7 @@ export function planBatch(
   const send: string[] = [];
   let renderable = 0;
   let misfits = 0;
+  let delayMisfits = 0;
   let reading = false;
   let videos = 0;
   let photo = false;
@@ -106,7 +109,10 @@ export function planBatch(
     if (v.kind === "unusable" || v.kind === "reading") continue;
     send.push(path);
     if (v.kind === "ok") renderable++;
-    if (v.kind === "misfit") misfits++;
+    if (v.kind === "misfit") {
+      if (v.cause === "reveal") delayMisfits++;
+      else misfits++;
+    }
     if (entry?.state === "ready") {
       if (entry.info.kind === "video") videos++;
       else photo = true;
@@ -117,6 +123,7 @@ export function planBatch(
     send,
     renderable,
     misfits,
+    delayMisfits,
     videos,
     reading,
     hasVideo: paths.length === 0 || reading || videos > 0,

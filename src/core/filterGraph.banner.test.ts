@@ -48,18 +48,21 @@ test("video volume of a clip with no sound changes nothing", () => {
   expect(args).toContain("-an");
 });
 
-test("frame delay: the footage fades in on its alpha after the delay, and its sound is delayed to match", () => {
+test("frame delay: the footage runs from the start and fades in on its alpha at the delay", () => {
   const fc = complexOf(buildArgs({ ...base, frame: { ...frame, delaySec: 2 } }, info));
-  expect(fc).toContain("format=yuva420p,fade=t=in:st=0:d=0.8:alpha=1,setpts=PTS+2/TB[vsm]");
-  expect(fc).toContain("adelay=2000:all=1");
+  expect(fc).toContain("format=yuva420p,fade=t=in:st=2:d=0.8:alpha=1[vsm]");
+  expect(fc).not.toContain("setpts=PTS+");
 });
 
-test("the delay is longer than the source in the file-size cap", () => {
+test("frame delay: the sound is not delayed or padded to a length", () => {
+  const fc = complexOf(buildArgs({ ...base, frame: { ...frame, delaySec: 2 } }, info));
+  expect(fc).not.toMatch(/adelay|apad/);
+});
+
+test("the delay adds nothing to the copy's length in the file-size cap", () => {
   const long = { ...info, durationSec: 100 };
-  const capOf = (r: Recipe) => Number(valueAfter(buildArgs(r, long), "-maxrate").replace("k", ""));
-  const plain = capOf({ ...base, frame });
-  const delayed = capOf({ ...base, frame: { ...frame, delaySec: 60 } });
-  expect(delayed).toBeLessThan(plain);
+  const capOf = (r: Recipe) => valueAfter(buildArgs(r, long), "-maxrate");
+  expect(capOf({ ...base, frame: { ...frame, delaySec: 60 } })).toBe(capOf({ ...base, frame }));
 });
 
 test("a banner is the last input and its picture is keyed after it is scaled to the frame", () => {

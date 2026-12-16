@@ -308,9 +308,11 @@ export async function runBatchForHost(req: unknown, host: BatchHost): Promise<vo
     const { inputs, opts, copies, outDir } = parseUniqueRequest(req);
     const count = inputs.length * copies;
     mkdirSync(outDir, { recursive: true });
-    // Where the footage is in a copy that opens on the background alone.
+    // Where the footage is shown, and early enough for a copy that only just
+    // fits. (A pause before the reveal puts it later: the thumbnail is then the
+    // banner over the background.)
     const delaySec = opts.frame ? (opts.frameDelaySec ?? 0) : 0;
-    const thumbAt = delaySec > 0 ? delaySec + FRAME_FADE_SEC + 0.1 : undefined;
+    const thumbAt = delaySec > 0 ? delaySec + FRAME_FADE_SEC + 0.05 : undefined;
     const postPass = new Map<number, { done: number; total: number }>();
     // Said once however many files hit it.
     let warning: string | undefined;
