@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Api, BannerPick, CoverPick } from "../../../electron/ipc";
 import { maxBannerSize, placeBanner } from "../../core/bannerPlace";
 import { MIN_BANNER_SIZE } from "../../core/limits";
@@ -6,14 +6,19 @@ import { footageSec, nominalTimeline, stateAt, timelineMisfit } from "../../core
 import type { CopyOptions, MediaInfo } from "../../core/types";
 import { m } from "../../i18n";
 import { useLang } from "../lang";
-import type { BannerPatch } from "./BannerHandles";
+import type { Selection } from "../selection";
+import { textTimes, usableTexts, type TextValue } from "../text/textLayer";
+import { useTextLayouts } from "../text/useTextLayouts";
+import type { CardPatch } from "./CardHandles";
 import { clockTime } from "./formatTime";
-import { PreviewStage, type Scene } from "./PreviewStage";
+import { PreviewStage, type CardSpec, type Scene } from "./PreviewStage";
+import { Note, PauseGlyph, PlayGlyph, Preparing, SpeakerGlyph, useBackgrounds } from "./PreviewParts";
 import { PreviewTimeline } from "./PreviewTimeline";
 import { buildLook, hasRandomLook, outputAspect, previewRecipe, type PreviewLook } from "./previewLook";
 import { useClip } from "./useClip";
-import { useBannerPeek } from "./useBannerPeek";
+import { usePeek, type PeekItem } from "./usePeek";
 import { usePlayback } from "./usePlayback";
+import { textPeekItems, usePreviewTexts } from "./usePreviewTexts";
 
 export type PreviewApi = Pick<Api, "previewSource" | "previewBanner" | "previewCancel" | "previewBackgrounds">;
 
@@ -26,8 +31,16 @@ export interface PreviewPlayerProps {
   /** False (hidden, or a batch is running) pauses and releases the sound. */
   active: boolean;
   videoCount: number;
+  /** The captions of the window, blank ones included. */
+  texts?: TextValue[];
+  /** What is picked, in the panel or here. */
+  selection?: Selection;
+  onSelect?: (s: Selection) => void;
   /** Moving and resizing the banner on the picture: absent while a batch runs. */
-  onBannerChange?: (patch: BannerPatch) => void;
+  onBannerChange?: (patch: CardPatch) => void;
+  /** The same for a caption, and removing it with Delete. */
+  onTextChange?: (id: string, patch: CardPatch) => void;
+  onTextRemove?: (id: string) => void;
   /** Tests and the harness pass a fake; the app uses `window.api`. */
   api?: PreviewApi;
 }
@@ -36,27 +49,13 @@ export interface PreviewPlayerProps {
 const FIRST_FRAME_SEC = 1 / 30;
 const SEED_BASE = 20250;
 const SEED_STEP = 7919;
-
-function useBackgrounds(wanted: boolean, api: PreviewApi): string[] | null {
-  const [names, setNames] = useState<string[] | null>(null);
-  const apiRef = useRef(api);
-  apiRef.current = api;
-  useEffect(() => {
-    if (!wanted || names) return;
-    let live = true;
-    apiRef.current.previewBackgrounds().then(
-      (list) => live && setNames(list),
-      () => live && setNames([])
-    );
-    return () => {
-      live = false;
-    };
-  }, [wanted, names]);
-  return names;
-}
+const NO_TEXTS: TextValue[] = [];
+const NOBODY: Selection = null;
 
 export function PreviewPlayer(props: PreviewPlayerProps) {
-  const { source, options, banner, cover, active, videoCount, onBannerChange } = props;
+  const { source, options, banner, cover, active, videoCount, onBannerChange, onTextChange, onTextRemove } = props;
+  const { texts = NO_TEXTS, selection = NOBODY } = props;
+  const onSelect = props.onSelect ?? noSelect;
   const api = props.api ?? window.api;
   const lang = useLang();
   const t = m().preview;
@@ -72,6 +71,8 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   const mainRef = useRef<HTMLVideoElement | null>(null);
   const bannerRef = useRef<HTMLVideoElement | null>(null);
 
+  const usable = useMemo(() => usableTexts(texts), [texts]);
+  const spanKey = JSON.stringify(textTimes(usable));
   const bannerSec = bannerClip.status === "ready" ? bannerClip.durationSec : (banner?.durationSec ?? 0);
   const timeline = useMemo(
     () =>
@@ -81,10 +82,12 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           frame: options.frame,
           frameDelaySec: options.frameDelaySec,
           banner: bannerWanted && options.banner ? { atSec: options.banner.atSec, pauseVideo: options.banner.pauseVideo } : null,
+          texts: textTimes(usable),
         },
         bannerSec
       ),
-    [info, options.frame, options.frameDelaySec, options.banner?.atSec, options.banner?.pauseVideo, bannerWanted, bannerSec]
+    // `spanKey` stands for the captions' times: the rest of them does not matter here.
+    [info, options.frame, options.frameDelaySec, options.banner?.atSec, options.banner?.pauseVideo, bannerWanted, bannerSec, spanKey]
   );
   const misfit = video ? timelineMisfit(timeline) : null;
   const axisSec = Math.max(timeline.totalSec, timeline.banner ? timeline.banner.startSec + timeline.banner.durationSec : 0);
@@ -132,7 +135,24 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
     mainClip.status === "ready" && bannerClip.status === "ready" && banner
       ? JSON.stringify([banner.path, options.banner?.size, options.banner?.at])
       : null;
-  const pb = useBannerPeek(playback, timeline, laid);
+  const bannerPeek: PeekItem[] = timeline.banner
+    ? [{ key: "banner", laid, startSec: timeline.banner.startSec, durationSec: timeline.banner.durationSec }]
+    : [];
+  const pb = usePeek(playback, [...bannerPeek, ...textPeekItems(usable, timeline)]);
+
+  const layouts = useTextLayouts(usable, outputAspect(options, info));
+  const out = look && "look" in look ? look.look.out : null;
+  const captions = usePreviewTexts({
+    usable,
+    layouts,
+    timeline,
+    out,
+    pb,
+    selection,
+    onSelect,
+    onChange: onTextChange,
+    onRemove: onTextRemove,
+  });
 
   const state = stateAt(timeline, pb.t);
   const firstFrame: Scene["firstFrame"] =
@@ -150,23 +170,35 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           mainUrl: mainClip.url,
           bannerUrl: bannerClip.status === "ready" ? bannerClip.url : null,
           bannerPlace: bannerPlan?.place ?? null,
+          texts: captions.texts,
           firstFrame,
           main: mainRef,
           banner: bannerRef,
         }
       : null;
 
-  const bannerEdit =
-    onBannerChange && bannerPlan
-      ? {
-          size: Math.min(options.banner?.size ?? 1, bannerPlan.maxSize),
-          minSize: MIN_BANNER_SIZE,
-          maxSize: bannerPlan.maxSize,
-          onChange: onBannerChange,
-          scrub: pb.scrub,
-          playing: pb.playing,
-        }
-      : undefined;
+  const cards: CardSpec[] = [
+    ...(onBannerChange && bannerPlan && scene?.bannerPlace && state.bannerSec !== null
+      ? [
+          {
+            key: "banner",
+            card: scene.bannerPlace.card,
+            edit: {
+              size: Math.min(options.banner?.size ?? 1, bannerPlan.maxSize),
+              minSize: MIN_BANNER_SIZE,
+              maxSize: bannerPlan.maxSize,
+              onChange: onBannerChange,
+              scrub: pb.scrub,
+              playing: pb.playing,
+            },
+            label: t.bannerCard,
+            selected: selection?.kind === "banner",
+            onSelect: () => onSelect({ kind: "banner" }),
+          },
+        ]
+      : []),
+    ...captions.cards,
+  ];
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== " " || (e.target instanceof Element && e.target.closest("button"))) return;
@@ -204,7 +236,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
       </header>
 
       <div className="pv-stage-box">
-        <PreviewStage aspect={aspect} scene={scene} onClick={pb.toggle} bannerEdit={bannerEdit}>
+        <PreviewStage aspect={aspect} scene={scene} onClick={pb.toggle} cards={cards}>
           {message}
         </PreviewStage>
       </div>
@@ -247,6 +279,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           axisSec={axisSec}
           t={pb.t}
           misfit={misfit?.kind === "banner"}
+          textMisfit={misfit?.kind === "text"}
           onSeek={pb.seek}
           onScrubStart={pb.scrub.begin}
           onScrubEnd={pb.scrub.end}
@@ -257,37 +290,4 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   );
 }
 
-function Note({ title, text, tone }: { title: string; text: string; tone?: "warn" }) {
-  return (
-    <div className={`pv-msg${tone === "warn" ? " is-warn" : ""}`} role={tone === "warn" ? "alert" : "status"}>
-      <b>{title}</b>
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function Preparing() {
-  return (
-    <div className="pv-msg" role="status">
-      <span className="pv-scan" aria-hidden />
-      <b>{m().preview.preparing}</b>
-    </div>
-  );
-}
-
-const PlayGlyph = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-    <path d="M3 1.6v8.8L10.2 6z" fill="currentColor" />
-  </svg>
-);
-const PauseGlyph = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-    <path d="M2.8 1.8h2.4v8.4H2.8zM6.8 1.8h2.4v8.4H6.8z" fill="currentColor" />
-  </svg>
-);
-const SpeakerGlyph = ({ off }: { off: boolean }) => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M2 5.2h2.2L7 2.8v8.4L4.2 8.8H2z" />
-    {off ? <path d="M9.4 5.4l3 3.2M12.4 5.4l-3 3.2" /> : <path d="M9.4 5.2a2.6 2.6 0 0 1 0 3.6M10.9 3.6a5 5 0 0 1 0 6.8" />}
-  </svg>
-);
+const noSelect = (): void => {};

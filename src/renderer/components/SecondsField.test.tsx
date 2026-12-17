@@ -13,3 +13,18 @@ test("the plus button stops at the maximum", () => {
   render(<SecondsField label="Delay" value={60} max={60} onChange={() => {}} />);
   expect((screen.getByLabelText("Delay: increase") as HTMLButtonElement).disabled).toBe(true);
 });
+
+test("typing past a lower limit is not rewritten half-way, and leaving the field below it gives the limit", () => {
+  const seen: number[] = [];
+  const at = (value: number) => <SecondsField label="To" value={value} min={5.5} max={600} onChange={(n) => seen.push(n)} />;
+  const r = render(at(8));
+  const field = r.getByRole("textbox", { name: "To" }) as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "1" } });
+  expect(seen).toEqual([]);
+  expect(field.value).toBe("1");
+  fireEvent.change(field, { target: { value: "12" } });
+  expect(seen).toEqual([12]);
+  fireEvent.change(field, { target: { value: "3" } });
+  fireEvent.blur(field);
+  expect(seen.at(-1)).toBe(5.5);
+});

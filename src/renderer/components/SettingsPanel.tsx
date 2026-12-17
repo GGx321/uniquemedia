@@ -4,6 +4,7 @@ import { MAX_BATCH_COPIES } from "../../core/limits";
 import { m } from "../../i18n";
 import type { BannerPick } from "../../../electron/ipc";
 import type { BatchPlan, Verdict } from "../batchPlan";
+import type { TextValue } from "../text/textLayer";
 import { BatchFiles, type FileMark } from "./BatchFiles";
 import { NField } from "./NField";
 import { FormatSelect } from "./FormatSelect";
@@ -13,6 +14,7 @@ import { FrameBlock } from "./FrameBlock";
 import { UniquenessBlock } from "./UniquenessBlock";
 import { RangeField } from "./RangeField";
 import { RunButton } from "./RunButton";
+import { TextBlock } from "./TextBlock";
 
 export interface SettingsState {
   /** Copies of every file. */
@@ -22,6 +24,8 @@ export interface SettingsState {
   uniquify: boolean;
   /** One banner for the whole batch. */
   banner: BannerValue | null;
+  /** Captions over the videos, in their order; blank ones are kept but not used. */
+  texts: TextValue[];
   advanced: AdvancedValue;
 }
 
@@ -30,6 +34,7 @@ export const initialSettings: SettingsState = {
   format: "original",
   uniquify: true,
   banner: null,
+  texts: [],
   advanced: {
     keepTrendAudio: false,
     allowMirror: false,
@@ -142,6 +147,10 @@ export function SettingsPanel({
   onPickCover,
   onPickBanner,
   bannerMaxSize,
+  selectedText,
+  onSelectText,
+  videoSec,
+  runNote = null,
   poster = null,
 }: {
   files: string[];
@@ -161,6 +170,13 @@ export function SettingsPanel({
   onPickBanner: () => void;
   /** The largest banner size that fits the previewed video's frame. */
   bannerMaxSize: number;
+  /** The caption that is open, here and on the preview. */
+  selectedText: string | null;
+  onSelectText: (id: string | null) => void;
+  /** The previewed video's length, for the stretch of a caption that gets timed. */
+  videoSec: number | null;
+  /** Why Run did not start, when it did not. */
+  runNote?: string | null;
   /** A frame of the first video for the distortion preview. */
   poster?: string | null;
 }) {
@@ -213,6 +229,16 @@ export function SettingsPanel({
           </div>
         )}
         {plan.hasVideo && (
+          <TextBlock
+            texts={state.texts}
+            selectedId={selectedText}
+            videoSec={videoSec}
+            misfits={plan.textMisfits}
+            onChange={(texts) => set({ texts })}
+            onSelect={onSelectText}
+          />
+        )}
+        {plan.hasVideo && (
           <FrameBlock
             frame={adv.frame}
             delaySec={adv.frameDelaySec}
@@ -247,6 +273,11 @@ export function SettingsPanel({
       {queueTooBig && (
         <p className="batch-notice" role="alert">
           {m().copies.tooMany(queueSize, MAX_BATCH_COPIES)}
+        </p>
+      )}
+      {runNote && (
+        <p className="batch-notice" role="alert">
+          {runNote}
         </p>
       )}
       <div className="run-dock">

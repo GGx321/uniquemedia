@@ -136,6 +136,9 @@
   z-index: 4;
   pointer-events: none;
 }
+.pv-card-layer.is-selected {
+  z-index: 5;
+}
 .pv-card {
   position: absolute;
   box-sizing: border-box;
@@ -161,6 +164,17 @@
 .pv-card.is-quiet.is-dragging {
   opacity: 1;
 }
+/* a card that is not selected: only a thin outline, on hover */
+.pv-card.is-idle {
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.85);
+  opacity: 0;
+}
+.pv-card.is-idle:hover,
+.pv-card.is-idle:focus-visible,
+.pv-card.is-idle.is-dragging {
+  opacity: 1;
+}
 .pv-handle {
   position: absolute;
   width: 10px;
@@ -181,6 +195,11 @@
 .pv-handle.is-br { cursor: nwse-resize; }
 .pv-handle.is-tr,
 .pv-handle.is-bl { cursor: nesw-resize; }
+/* a caption: its picture, scaled with the world */
+.pv-text {
+  position: absolute;
+  pointer-events: none;
+}
 .pv-guide {
   position: absolute;
   background: var(--accent-2);
@@ -398,6 +417,10 @@
 .pv-block.is-banner {
   background: rgba(154, 141, 255, 0.28);
   border-color: var(--accent-2);
+}
+.pv-block.is-text {
+  background: rgba(79, 224, 176, 0.2);
+  border-color: rgba(79, 224, 176, 0.55);
 }
 .pv-block.is-misfit {
   background: var(--warn-bg);

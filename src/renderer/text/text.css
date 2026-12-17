@@ -1,0 +1,190 @@
+/* The captions' block in the settings column. */
+.text-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.text-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 5px 3px 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.text-row-main {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 4px 6px 11px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.text-row-main:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.text-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.text-row-text.is-empty {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.text-row-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--accent-2);
+  font-variant-numeric: tabular-nums;
+}
+.text-row .file-remove {
+  opacity: 0.7;
+}
+.text-row .file-remove:hover,
+.text-row .file-remove:focus-visible {
+  opacity: 1;
+}
+
+/* the open caption */
+.text-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+.text-edit-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.text-edit .input.text-area {
+  flex: 1;
+  min-height: 38px;
+  max-height: 180px;
+  resize: none;
+  overflow-y: auto;
+  font-family: var(--font-body);
+  line-height: 1.35;
+  background: var(--panel);
+}
+.text-edit-head .file-remove {
+  margin-top: 7px;
+  opacity: 0.7;
+}
+.text-fonts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.text-font {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.text-font:hover {
+  border-color: var(--accent-2);
+}
+.text-font[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.text-font:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* eleven in one row: the ten and the colour of one's own */
+.text-colors {
+  display: grid;
+  /* ten swatches with their nine gaps, then one more of the same size */
+  grid-template-columns: calc((100% - 50px) / 11 * 10 + 45px) minmax(0, 1fr);
+  gap: 5px;
+}
+.text-swatches {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px;
+}
+.text-swatch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.text-swatch:focus-visible,
+.text-own:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1.5px var(--accent-2);
+}
+/* The chosen one carries a tick and a ring: it is not told by colour alone. */
+.text-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--panel-2), 0 0 0 3.5px var(--accent-2);
+}
+.text-own:not(.is-on) {
+  background: conic-gradient(#ff3b30, #ffd60a, #34c759, #5ac8fa, #af52de, #ff3b30);
+}
+.text-own input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.text-backings .seg-btn {
+  flex: 1;
+}
+.text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

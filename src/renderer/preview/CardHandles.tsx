@@ -1,23 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Point, Size } from "../../core/bannerPlace";
-import { m } from "../../i18n";
-import { DRAG_SLOP_PX, dragMiddle, dragSize, nudgeMiddle, nudgeSize } from "./bannerDrag";
+import { DRAG_SLOP_PX, dragMiddle, dragSize, nudgeMiddle, nudgeSize } from "./cardDrag";
 
-/** What a change on the preview says about the banner. A size alone leaves the
+/** What a change on the preview says about a card. A size alone leaves the
  *  place as it was, and a place alone leaves the size. */
-export interface BannerPatch {
+export interface CardPatch {
   size?: number;
   at?: Point | null;
 }
 
-export interface BannerEdit {
+export interface CardEdit {
   size: number;
   minSize: number;
   maxSize: number;
-  onChange: (patch: BannerPatch) => void;
+  onChange: (patch: CardPatch) => void;
   /** Dragging holds playback; `end` goes on if it was running. */
   scrub: { begin: () => void; end: () => void };
-  /** While it plays the outline shows only on hover or focus. */
+  /** While it plays the outline of the selected one shows only on hover or focus. */
   playing: boolean;
 }
 
@@ -30,6 +29,8 @@ const hang = (gap: number): string => `${-Math.min(HANDLE_HANG_PX, Math.max(0, g
 
 interface Drag {
   kind: "move" | "size";
+  /** Whether the card was the selected one when the press began. */
+  wasSelected: boolean;
   id: number;
   x0: number;
   y0: number;
@@ -41,24 +42,36 @@ interface Drag {
 }
 
 /**
- * The outline round the banner's card and its four corner handles, drawn in
- * screen pixels over the stage (not inside the scaled world) so the lines keep
- * their width at any scale. `card` is in the frame's pixels and `k` the
- * stage's scale; the pointer's way is divided by `k` once, in `dragMiddle`.
+ * The outline round a card (the banner or a caption) and, for the selected
+ * one, its four corner handles, drawn in screen pixels over the stage (not
+ * inside the scaled world) so the lines keep their width at any scale. A card
+ * that is not selected has a thin outline on hover, and a press on it selects
+ * it and drags at once. `card` is in the frame's pixels and `k` the stage's
+ * scale; the pointer's way is divided by `k` once, in `dragMiddle`.
  */
-export function BannerHandles({
+export function CardHandles({
   edit,
   out,
   k,
   card,
+  label,
+  selected,
+  onSelect,
   onToggle,
+  onDelete,
 }: {
-  edit: BannerEdit;
+  edit: CardEdit;
   out: Size;
   k: number;
   card: { x: number; y: number; w: number; h: number };
-  /** A press that did not move: what a click on the stage does. */
+  /** The accessible name, which also says what the keys do. */
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+  /** A press that did not move on the selected card: what a click on the stage does. */
   onToggle: () => void;
+  /** Delete and Backspace; absent for a card that cannot be removed here. */
+  onDelete?: () => void;
 }) {
   const layer = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -69,8 +82,8 @@ export function BannerHandles({
   scrub.current = edit.scrub;
   const middle = { x: card.x + card.w / 2, y: card.y + card.h / 2 };
 
-  // The card goes away when the banner's time ends: the keyboard goes back to
-  // the player, or Space would stop working after a click on the banner.
+  // The card goes away when its time ends: the keyboard goes back to the
+  // player, or Space would stop working after a click on the card.
   useLayoutEffect(() => {
     const el = cardRef.current;
     return () => {
@@ -88,11 +101,13 @@ export function BannerHandles({
 
   const down = (e: PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || drag.current) return;
-    const corner = e.target instanceof HTMLElement && e.target.dataset.corner !== undefined;
+    // Corners exist on the selected card only.
+    const corner = selected && e.target instanceof HTMLElement && e.target.dataset.corner !== undefined;
     const origin = layer.current?.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       kind: corner ? "size" : "move",
+      wasSelected: selected,
       id: e.pointerId,
       x0: e.clientX,
       y0: e.clientY,
@@ -101,6 +116,7 @@ export function BannerHandles({
       startSize: edit.size,
       centre: { x: (origin?.left ?? 0) + middle.x * k, y: (origin?.top ?? 0) + middle.y * k },
     };
+    if (!selected) onSelect();
   };
 
   const move = (e: PointerEvent<HTMLDivElement>): void => {
@@ -139,7 +155,8 @@ export function BannerHandles({
     setDragging(false);
     setGuide({ x: false, y: false });
     if (d.active) edit.scrub.end();
-    else if (toggle) onToggle();
+    // A press that selected the card did only that.
+    else if (toggle && d.wasSelected) onToggle();
   };
 
   const key = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -151,7 +168,10 @@ export function BannerHandles({
       ArrowDown: { x: 0, y: step },
     };
     const arrow = arrows[e.key];
-    if (arrow) {
+    if ((e.key === "Delete" || e.key === "Backspace") && onDelete) {
+      e.preventDefault();
+      onDelete();
+    } else if (arrow) {
       e.preventDefault();
       edit.onChange({ at: nudgeMiddle(out, card, middle, arrow) });
     } else if (e.key === "+" || e.key === "=") {
@@ -164,15 +184,16 @@ export function BannerHandles({
   };
 
   return (
-    <div className="pv-card-layer" ref={layer}>
+    <div className={`pv-card-layer${selected ? " is-selected" : ""}`} ref={layer}>
       {guide.x && <span className="pv-guide is-v" style={{ left: `${(out.w / 2) * k}px` }} aria-hidden />}
       {guide.y && <span className="pv-guide is-h" style={{ top: `${(out.h / 2) * k}px` }} aria-hidden />}
       <div
         ref={cardRef}
-        className={`pv-card${edit.playing ? " is-quiet" : ""}${dragging ? " is-dragging" : ""}`}
+        className={`pv-card${selected ? (edit.playing ? " is-quiet" : "") : " is-idle"}${dragging ? " is-dragging" : ""}`}
         role="group"
         tabIndex={0}
-        aria-label={m().preview.bannerCard}
+        aria-label={label}
+        aria-current={selected ? "true" : undefined}
         style={{ left: `${card.x * k}px`, top: `${card.y * k}px`, width: `${card.w * k}px`, height: `${card.h * k}px` }}
         onPointerDown={down}
         onPointerMove={move}
@@ -183,7 +204,7 @@ export function BannerHandles({
         // The press already did what a click on the stage does.
         onClick={(e) => e.stopPropagation()}
       >
-        {CORNERS.map((c) => (
+        {selected && CORNERS.map((c) => (
           <span
             key={c}
             className={`pv-handle is-${c}`}

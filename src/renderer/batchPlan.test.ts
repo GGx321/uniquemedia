@@ -3,6 +3,7 @@ import { firstUsableVideo, misfitOf, planBatch } from "./batchPlan";
 import { initialSettings, type SettingsState } from "./components/SettingsPanel";
 import type { FileEntry } from "./useFileList";
 import type { MediaInfo } from "../core/types";
+import { newText, type TextValue } from "./text/textLayer";
 
 const video = (durationSec: number): MediaInfo => ({ kind: "video", durationSec, width: 1080, height: 1920, hasAudio: true });
 const photo: MediaInfo = { kind: "photo", durationSec: 0, width: 4000, height: 3000, hasAudio: false };
@@ -103,4 +104,25 @@ test("a banner is judged against the picture's own length when the sound outlast
 test("a pausing banner that starts too late says so in its own words", () => {
   const message = misfitOf(video(10), withBanner({ atSec: 10, pauseVideo: true }))?.message;
   expect(message).toBe("The banner must start before the video ends: it starts at 10 s, but the video is only 10 s long.");
+});
+
+const withText = (patch: Partial<TextValue>, s: SettingsState = initialSettings): SettingsState => ({
+  ...s,
+  texts: [...s.texts, { ...newText(0), text: "Hi", ...patch }],
+});
+
+test("a caption that starts after a short video ends marks it, counted apart from the banner's and the delay's", () => {
+  const plan = planBatch(paths, entries, withText({ fromSec: 6, toSec: 8 }));
+  expect(plan.verdicts.get("/in/short.mp4")).toMatchObject({ kind: "misfit", cause: "text" });
+  expect(plan.verdicts.get("/in/long.mp4")?.kind).toBe("ok");
+  expect(plan.textMisfits).toBe(1);
+  expect(plan.misfits).toBe(0);
+  expect(plan.delayMisfits).toBe(0);
+  expect(plan.send).toContain("/in/short.mp4");
+});
+
+test("a caption for the whole video, a blank one and one that starts just before the end all fit", () => {
+  expect(planBatch(paths, entries, withText({})).textMisfits).toBe(0);
+  expect(planBatch(paths, entries, withText({ text: "  ", fromSec: 9, toSec: 10 })).textMisfits).toBe(0);
+  expect(planBatch(paths, entries, withText({ fromSec: 3.9, toSec: 4.5 })).textMisfits).toBe(0);
 });

@@ -6,18 +6,19 @@ import { clockTime, rulerLabels } from "./formatTime";
 const STEP_SEC = 0.5;
 const BIG_STEP_SEC = 5;
 
-type LaneKind = "bg" | "video" | "banner";
+type LaneKind = "bg" | "video" | "banner" | "text";
 
 interface Block {
   from: number;
   to: number;
-  kind: "bg" | "video" | "hidden" | "hold" | "banner";
+  kind: "bg" | "video" | "hidden" | "hold" | "banner" | "text";
 }
 
 /** What each track holds, in the copy's own seconds: the background for the
- *  length of the delay, the footage from 0 with its hidden part apart, and the
- *  banner. A pause splits whichever blocks it falls in, in both lanes. */
-export function trackBlocks(t: Timeline): { bg: Block[]; video: Block[]; banner: Block[] } {
+ *  length of the delay, the footage from 0 with its hidden part apart, the
+ *  banner and the captions. A pause splits whichever blocks it falls in, in
+ *  both footage lanes. A caption on for the whole video fills its lane. */
+export function trackBlocks(t: Timeline): { bg: Block[]; video: Block[]; banner: Block[]; text: Block[] } {
   const M = t.mainSec;
   const R = Math.min(t.revealSec, M);
   const hold = t.banner?.pauses ? t.banner : null;
@@ -46,7 +47,12 @@ export function trackBlocks(t: Timeline): { bg: Block[]; video: Block[]; banner:
   const bg = R > 0 ? place([{ from: 0, to: R, kind: "bg" }]) : [];
   const video = place(R > 0 ? [{ from: 0, to: R, kind: "hidden" }, { from: R, to: M, kind: "video" }] : [{ from: 0, to: M, kind: "video" }]);
   const b = t.banner;
-  return { bg, video, banner: b ? [{ from: b.startSec, to: b.startSec + b.durationSec, kind: "banner" }] : [] };
+  return {
+    bg,
+    video,
+    banner: b ? [{ from: b.startSec, to: b.startSec + b.durationSec, kind: "banner" }] : [],
+    text: (t.texts ?? []).map((x) => ({ from: x.startSec, to: x.endSec, kind: "text" as const })),
+  };
 }
 
 /**
@@ -58,6 +64,7 @@ export function PreviewTimeline({
   axisSec,
   t,
   misfit,
+  textMisfit = false,
   onSeek,
   onScrubStart,
   onScrubEnd,
@@ -66,6 +73,8 @@ export function PreviewTimeline({
   axisSec: number;
   t: number;
   misfit: boolean;
+  /** A caption starts after the copy ends. */
+  textMisfit?: boolean;
   onSeek: (sec: number) => void;
   onScrubStart: () => void;
   onScrubEnd: () => void;
@@ -93,12 +102,13 @@ export function PreviewTimeline({
     onSeek(next);
   };
 
+  const isMisfit = (kind: LaneKind): boolean => (kind === "banner" && misfit) || (kind === "text" && textMisfit);
   const row = (kind: LaneKind, list: Block[]) => (
     <div className="pv-lane" key={kind}>
       {list.map((b, i) => (
         <span
           key={i}
-          className={`pv-block is-${b.kind}${b.kind === "banner" && misfit ? " is-misfit" : ""}`}
+          className={`pv-block is-${b.kind}${isMisfit(kind) ? " is-misfit" : ""}`}
           style={{ left: pct(b.from), width: `calc(${pct(b.to)} - ${pct(b.from)})` }}
         />
       ))}
@@ -110,13 +120,14 @@ export function PreviewTimeline({
   if (blocks.bg.length > 0) rows.push(["bg", tl.background, blocks.bg]);
   rows.push(["video", tl.video, blocks.video]);
   if (blocks.banner.length > 0) rows.push(["banner", tl.banner, blocks.banner]);
+  if (blocks.text.length > 0) rows.push(["text", tl.text, blocks.text]);
 
   return (
     <div className="pv-tl">
       <div className="pv-tl-labels" aria-hidden>
         <span className="pv-ruler-gap" />
         {rows.map(([kind, label]) => (
-          <span key={kind} className={`micro-label pv-lane-label${kind === "banner" && misfit ? " is-misfit" : ""}`}>
+          <span key={kind} className={`micro-label pv-lane-label${isMisfit(kind) ? " is-misfit" : ""}`}>
             {label}
           </span>
         ))}

@@ -4,7 +4,7 @@ import { useLang } from "../lang";
 import { parseSec } from "../util";
 
 const STEP = 0.5;
-const snap = (n: number, max: number): number => Math.min(max, Math.max(0, Math.round(n * 2) / 2));
+const snap = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n * 2) / 2));
 
 /**
  * Seconds, typed with a comma or a dot, or stepped by half a second with the
@@ -15,6 +15,7 @@ export function SecondsField({
   label,
   value,
   onChange,
+  min = 0,
   max,
   disabled = false,
 }: {
@@ -22,6 +23,9 @@ export function SecondsField({
   label: string;
   value: number;
   onChange: (sec: number) => void;
+  /** Less than this is not reported while it is being typed (a «1» on the way
+   *  to «12»); leaving the field then gives the limit. */
+  min?: number;
   /** The most the host takes; the field stops there. */
   max: number;
   disabled?: boolean;
@@ -40,7 +44,7 @@ export function SecondsField({
   }, [lang]);
 
   const step = (dir: 1 | -1) => {
-    const next = snap(value + dir * STEP, max);
+    const next = snap(value + dir * STEP, min, max);
     setText(formatSec(next));
     onChange(next);
   };
@@ -56,7 +60,7 @@ export function SecondsField({
         type="button"
         className="num-step"
         aria-label={m().secondsField.less(label)}
-        disabled={disabled || value <= 0}
+        disabled={disabled || value <= min}
         onClick={() => step(-1)}
       >
         <span aria-hidden>−</span>
@@ -73,11 +77,11 @@ export function SecondsField({
           const t = e.target.value;
           setText(t);
           const n = parseSec(t);
-          if (n !== null) onChange(Math.min(max, n));
+          if (n !== null && n >= min) onChange(Math.min(max, n));
         }}
         onBlur={() => {
           const n = parseSec(text);
-          const next = n === null ? 0 : Math.min(max, n);
+          const next = Math.min(max, Math.max(min, n ?? 0));
           setText(formatSec(next));
           onChange(next);
         }}

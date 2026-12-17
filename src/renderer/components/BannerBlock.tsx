@@ -61,7 +61,7 @@ export function BannerBlock({
     return (
       <div className="set-box">
         <span className="micro-label">{t.label}</span>
-        <button type="button" className="banner-pick" onClick={onPick}>
+        <button type="button" className="pick-btn" onClick={onPick}>
           <PlusGlyph />
           {t.choose}
         </button>

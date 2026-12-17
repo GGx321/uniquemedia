@@ -18,8 +18,9 @@ import { MetaPanel } from "./components/MetaPanel";
 import { UpdateStrip } from "./components/UpdateStrip";
 import { maxBannerSize } from "../core/bannerPlace";
 import { MAX_BANNER_SIZE } from "../core/limits";
+import { footageSec } from "../core/timeline";
 import { m } from "../i18n";
-import type { BannerPatch } from "./preview/BannerHandles";
+import type { CardPatch } from "./preview/CardHandles";
 import { PreviewPlayer } from "./preview/PreviewPlayer";
 import { outputAspect } from "./preview/previewLook";
 import { planBatch, previewSourceOf } from "./batchPlan";
@@ -28,6 +29,9 @@ import { useBatch } from "./useBatch";
 import { useFileList } from "./useFileList";
 import { useUpdate } from "./useUpdate";
 import { appendNew, basename } from "./util";
+import { useCaptions } from "./text/useCaptions";
+import { renderTextPng, TextPictureError } from "./text/renderTextPng";
+import { textRequests } from "./text/textRequests";
 
 /** What the right column shows in the main mode: the result as it will look,
  *  or the batch. Run switches to the batch by itself, new files to the result. */
@@ -67,6 +71,7 @@ export function App() {
   }, [listOpen]);
   const [side, setSide] = useState<Side>("preview");
   const bannerPicks = useRef({ asked: 0, taken: 0 });
+  const captions = useCaptions(state, setState);
   const sideLabelId = useId();
   // The verdicts hold sentences, so the plan is made again when the language changes.
   const plan = useMemo(
@@ -85,6 +90,7 @@ export function App() {
     const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
     return maxBannerSize({ w: aspect, h: 1 }, { w: b.width, h: b.height }, b.box);
   }, [state.banner, previewOptions, previewSource]);
+  const previewSec = previewSource?.info.kind === "video" ? footageSec(previewSource.info) : null;
   // The first video's frame for the distortion preview; null while it loads
   // and when there is no video.
   const [poster, setPoster] = useState<string | null>(null);
@@ -129,9 +135,20 @@ export function App() {
     const outDir = await api.chooseOutDir();
     if (!outDir) return;
     const inputs = plan.send.slice();
+    // The captions are drawn for the previewed video's shape, and a caption that
+    // cannot be drawn stops the run: it is never left out in silence.
+    let texts;
+    try {
+      const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
+      texts = await textRequests(state.texts, plan.videos > 0, (t) => renderTextPng(t, aspect));
+    } catch (e) {
+      captions.setRunNote(e instanceof TextPictureError ? e.message : m().text.notDrawn);
+      return;
+    }
+    captions.setRunNote(null);
     const batchId = batch.begin("uniq", cardNames(inputs, state.count));
     setSide("queue");
-    await api.start({ batchId, inputs, opts: batchOptions(state, plan), copies: state.count, outDir });
+    await api.start({ batchId, inputs, opts: batchOptions(state, plan), copies: state.count, outDir, ...(texts.length > 0 ? { texts } : {}) });
   }
 
   /** A metadata batch: every file once, the picture untouched. */
@@ -154,7 +171,7 @@ export function App() {
   }
 
   /** A move or a resize made on the preview goes into the banner's settings. */
-  function changeBanner(patch: BannerPatch) {
+  function changeBanner(patch: CardPatch) {
     setState((s) => (s.banner ? { ...s, banner: { ...s.banner, ...patch } } : s));
   }
 
@@ -168,6 +185,7 @@ export function App() {
     if (!pick || mine < picks.taken) return;
     picks.taken = mine;
     setState((s) => withBanner(s, pick));
+    captions.select({ kind: "banner" });
   }
 
   const addUniqFiles = (paths: string[]) => {
@@ -229,6 +247,10 @@ export function App() {
               onPickCover={pickCover}
               onPickBanner={pickBanner}
               bannerMaxSize={bannerMaxSize}
+              selectedText={captions.selection?.kind === "text" ? captions.selection.id : null}
+              onSelectText={(id) => captions.select(id === null ? null : { kind: "text", id })}
+              videoSec={previewSec}
+              runNote={captions.runNote}
               poster={poster}
             />
           ) : (
@@ -286,7 +308,12 @@ export function App() {
               cover={state.advanced.cover}
               active={previewShown}
               videoCount={plan.videos}
+              texts={state.texts}
+              selection={captions.selection}
+              onSelect={captions.select}
               onBannerChange={batch.running ? undefined : changeBanner}
+              onTextChange={batch.running ? undefined : captions.change}
+              onTextRemove={batch.running ? undefined : captions.remove}
             />
           </div>
           {!previewShown && queueShown && batch.notice && (

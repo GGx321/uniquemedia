@@ -1,6 +1,7 @@
 import type { MediaInfo, MediaKind } from "../core/types";
 import { footageSec, nominalTimeline, timelineMisfit, type TimelineMisfit } from "../core/timeline";
 import type { SettingsState } from "./components/SettingsPanel";
+import { textTimes, usableTexts } from "./text/textLayer";
 import type { FileEntry } from "./useFileList";
 
 /** What Run will do with one file, as far as the screen can tell. */
@@ -12,7 +13,7 @@ export type Verdict =
    *  it on its cards. `cause` is the setting that does not fit. */
   | { kind: "misfit"; message: string; cause: TimelineMisfit["kind"] };
 
-/** Why the delay or the banner does not fit this file with these settings;
+/** Why the delay, the banner or a caption does not fit this file with these settings;
  *  null when they do, or when there is nothing to fit. Only footage can misfit. */
 export function misfitOf(info: MediaInfo, s: SettingsState): TimelineMisfit | null {
   if (info.kind !== "video") return null;
@@ -23,6 +24,7 @@ export function misfitOf(info: MediaInfo, s: SettingsState): TimelineMisfit | nu
         frame: s.advanced.frame,
         frameDelaySec: s.advanced.frameDelaySec,
         banner: s.banner ? { atSec: s.banner.atSec, pauseVideo: s.banner.pauseVideo } : null,
+        texts: textTimes(usableTexts(s.texts)),
       },
       s.banner?.durationSec ?? 0
     )
@@ -76,6 +78,8 @@ export interface BatchPlan {
   misfits: number;
   /** Videos the frame's delay does not fit. */
   delayMisfits: number;
+  /** Videos a caption starts too late for. */
+  textMisfits: number;
   /** Readable videos, those included. */
   videos: number;
   /** Some file has not been read yet. */
@@ -98,6 +102,7 @@ export function planBatch(
   let renderable = 0;
   let misfits = 0;
   let delayMisfits = 0;
+  let textMisfits = 0;
   let reading = false;
   let videos = 0;
   let photo = false;
@@ -111,6 +116,7 @@ export function planBatch(
     if (v.kind === "ok") renderable++;
     if (v.kind === "misfit") {
       if (v.cause === "reveal") delayMisfits++;
+      else if (v.cause === "text") textMisfits++;
       else misfits++;
     }
     if (entry?.state === "ready") {
@@ -124,6 +130,7 @@ export function planBatch(
     renderable,
     misfits,
     delayMisfits,
+    textMisfits,
     videos,
     reading,
     hasVideo: paths.length === 0 || reading || videos > 0,

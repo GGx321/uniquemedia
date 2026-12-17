@@ -18,6 +18,7 @@ const state: SettingsState = {
   format: "feed",
   uniquify: true,
   banner: null,
+  texts: [],
   advanced: {
     keepTrendAudio: true,
     allowMirror: true,
@@ -59,6 +60,9 @@ function renderPanel(
       state={s}
       running={extra.running ?? false}
       bannerMaxSize={3}
+      selectedText={null}
+      onSelectText={() => {}}
+      videoSec={null}
       onPickFiles={() => {}}
       onAddFiles={() => {}}
       onRemoveFile={() => {}}

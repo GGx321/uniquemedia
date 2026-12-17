@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { BannerPlacement } from "../../core/bannerPlace";
 import type { TimelineState } from "../../core/timeline";
-import { BannerHandles, type BannerEdit } from "./BannerHandles";
+import { CardHandles, type CardEdit } from "./CardHandles";
 import type { PreviewLook } from "./previewLook";
+import { TextCanvas, type SceneText } from "./TextCanvas";
 
 export interface Scene {
   look: PreviewLook;
@@ -13,10 +14,24 @@ export interface Scene {
   bannerUrl: string | null;
   /** Where the banner lands in the frame, from the same function the render uses. */
   bannerPlace: BannerPlacement | null;
+  /** The captions that are on at this moment, in their order. */
+  texts: SceneText[];
   /** Frame 0 of the copy: black, or the cover's picture. */
   firstFrame: { kind: "black" } | { kind: "cover"; src: string } | null;
   main: RefObject<HTMLVideoElement | null>;
   banner: RefObject<HTMLVideoElement | null>;
+}
+
+/** What can be picked up and moved on the stage: the banner or a caption. */
+export interface CardSpec {
+  key: string;
+  /** Where it lies in the frame's pixels. */
+  card: { x: number; y: number; w: number; h: number };
+  edit: CardEdit;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+  onDelete?: () => void;
 }
 
 const px = (n: number): string => `${Number(n.toFixed(3))}px`;
@@ -51,7 +66,8 @@ function useWidth(): [RefObject<HTMLDivElement | null>, number] {
 
 /**
  * The output frame with its layers in the order the render stacks them:
- * background, footage in its box (opacity is the fade), banner, first frame.
+ * background, footage in its box (opacity is the fade), banner, captions,
+ * first frame.
  * Everything inside is laid out in OUTPUT pixels and scaled as one piece to
  * the room the stage has, so the numbers of the recipe can be used as they
  * are. The stage keeps the output's shape and takes the most it can.
@@ -60,14 +76,14 @@ export function PreviewStage({
   aspect,
   scene,
   onClick,
-  bannerEdit,
+  cards,
   children,
 }: {
   aspect: number;
   scene: Scene | null;
   onClick?: () => void;
-  /** Absent: the banner cannot be moved here (a batch is running). */
-  bannerEdit?: BannerEdit;
+  /** Absent: nothing can be moved here (a batch is running). */
+  cards?: CardSpec[];
   children?: ReactNode;
 }) {
   const [ref, width] = useWidth();
@@ -89,18 +105,32 @@ export function PreviewStage({
           className="pv-world"
           style={{ width: px(out.w), height: px(out.h), transform: `scale(${k})`, visibility: k > 0 ? "visible" : "hidden" }}
         >
-          <Layers scene={scene} />
+          <Layers scene={scene} k={k} />
         </div>
       )}
-      {scene && out && bannerEdit && scene.bannerPlace && scene.state.bannerSec !== null && k > 0 && (
-        <BannerHandles edit={bannerEdit} out={out} k={k} card={scene.bannerPlace.card} onToggle={() => onClick?.()} />
-      )}
+      {/* Kept in their order: moving a card's element in the document would drop
+          the pointer it has captured. The selected one is raised by its class. */}
+      {scene && out && k > 0 &&
+        cards?.map((c) => (
+          <CardHandles
+            key={c.key}
+            edit={c.edit}
+            out={out}
+            k={k}
+            card={c.card}
+            label={c.label}
+            selected={c.selected}
+            onSelect={c.onSelect}
+            onToggle={() => onClick?.()}
+            onDelete={c.onDelete}
+          />
+        ))}
       {children}
     </div>
   );
 }
 
-function Layers({ scene }: { scene: Scene }) {
+function Layers({ scene, k }: { scene: Scene; k: number }) {
   const { look, src, state } = scene;
   const { place, canvas, scale, frame, fit } = look;
   return (
@@ -164,6 +194,10 @@ function Layers({ scene }: { scene: Scene }) {
           }}
         />
       )}
+      {/* No bitmap before the stage has a scale: it would be drawn at a pixel. */}
+      {k > 0 && scene.texts.map((t) => (
+        <TextCanvas key={t.id} layout={t.layout} place={t.place} style={t.style} k={k} />
+      ))}
       {scene.firstFrame?.kind === "black" && <div className="pv-first" />}
       {scene.firstFrame?.kind === "cover" && (
         <div className="pv-first">

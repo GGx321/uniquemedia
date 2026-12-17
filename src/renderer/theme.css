@@ -1993,8 +1993,8 @@ fieldset.lock {
   color: var(--warn);
 }
 
-/* the banner's one action, in the dropzone's dashed edge */
-.banner-pick {
+/* a block's one action, in the dropzone's dashed edge */
+.pick-btn {
   appearance: none;
   -webkit-appearance: none;
   display: flex;
@@ -2016,17 +2016,17 @@ fieldset.lock {
   cursor: pointer;
   transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
 }
-.banner-pick:hover:not(:disabled) {
+.pick-btn:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--text);
 }
-.banner-pick:focus-visible {
+.pick-btn:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.banner-pick:disabled {
+.pick-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

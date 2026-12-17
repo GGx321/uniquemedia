@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { BannerHandles, type BannerEdit } from "./BannerHandles";
+import { CardHandles, type CardEdit } from "./CardHandles";
 
 afterEach(cleanup);
 
@@ -8,15 +8,19 @@ const out = { w: 1080, h: 1920 };
 // The card's middle is (540, 900) in the frame: at half scale (270, 450) on screen.
 const card = { x: 300, y: 800, w: 480, h: 200 };
 
-function mount() {
+function mount(selected = true) {
   const onChange = mock((_p: unknown) => {});
   const onToggle = mock(() => {});
+  const onSelect = mock(() => {});
+  const onDelete = mock(() => {});
   const begin = mock(() => {});
   const end = mock(() => {});
-  const edit: BannerEdit = { size: 1, minSize: 0.2, maxSize: 2, onChange, scrub: { begin, end }, playing: false };
-  const view = render(<BannerHandles edit={edit} out={out} k={0.5} card={card} onToggle={onToggle} />);
+  const edit: CardEdit = { size: 1, minSize: 0.2, maxSize: 2, onChange, scrub: { begin, end }, playing: false };
+  const view = render(
+    <CardHandles edit={edit} out={out} k={0.5} card={card} label="Card" selected={selected} onSelect={onSelect} onToggle={onToggle} onDelete={onDelete} />
+  );
   const cardEl = view.getByRole("group");
-  return { view, cardEl, onChange, onToggle, begin, end };
+  return { view, cardEl, onChange, onToggle, onSelect, onDelete, begin, end };
 }
 const at = (clientX: number, clientY: number) => ({ clientX, clientY, pointerId: 1, button: 0 });
 
@@ -78,10 +82,10 @@ test("arrows nudge by 1% of the frame, Shift by 5%, and plus enlarges", () => {
 });
 
 test("the keyboard stays with the player when the card it was on goes away", () => {
-  const edit: BannerEdit = { size: 1, minSize: 0.2, maxSize: 2, onChange: () => {}, scrub: { begin: () => {}, end: () => {} }, playing: false };
+  const edit: CardEdit = { size: 1, minSize: 0.2, maxSize: 2, onChange: () => {}, scrub: { begin: () => {}, end: () => {} }, playing: false };
   const view = (shown: boolean) => (
     <section className="pv" tabIndex={-1}>
-      {shown && <BannerHandles edit={edit} out={out} k={0.5} card={card} onToggle={() => {}} />}
+      {shown && <CardHandles edit={edit} out={out} k={0.5} card={card} label="Card" selected onSelect={() => {}} onToggle={() => {}} />}
     </section>
   );
   const r = render(view(true));
@@ -99,4 +103,41 @@ test("a second finger does not take over a drag that is under way", () => {
   expect(onChange).toHaveBeenLastCalledWith({ at: { x: 660 / 1080, y: 900 / 1920 } });
   fireEvent.pointerUp(cardEl, at(160, 100));
   expect(end).toHaveBeenCalledTimes(1);
+});
+
+test("a press on a card that is not selected selects it and does not play or pause", () => {
+  const { cardEl, onSelect, onToggle, onChange } = mount(false);
+  fireEvent.pointerDown(cardEl, at(100, 100));
+  fireEvent.pointerUp(cardEl, at(100, 100));
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onToggle).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("a drag that starts on a card that is not selected selects it at once and moves it", () => {
+  const { cardEl, onSelect, onChange, onToggle } = mount(false);
+  fireEvent.pointerDown(cardEl, at(100, 100));
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  fireEvent.pointerMove(cardEl, at(150, 100));
+  fireEvent.pointerUp(cardEl, at(150, 100));
+  expect(onChange).toHaveBeenLastCalledWith({ at: { x: 640 / 1080, y: 900 / 1920 } });
+  expect(onToggle).not.toHaveBeenCalled();
+});
+
+test("only the selected card has corners, and a press on the selected one does not select again", () => {
+  const idle = mount(false);
+  expect(idle.view.container.querySelector("[data-corner]")).toBeNull();
+  cleanup();
+  const { view, cardEl, onSelect } = mount(true);
+  expect(view.container.querySelectorAll("[data-corner]").length).toBe(4);
+  fireEvent.pointerDown(cardEl, at(100, 100));
+  fireEvent.pointerUp(cardEl, at(100, 100));
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test("Delete and Backspace remove the card", () => {
+  const { cardEl, onDelete } = mount();
+  fireEvent.keyDown(cardEl, { key: "Delete" });
+  fireEvent.keyDown(cardEl, { key: "Backspace" });
+  expect(onDelete).toHaveBeenCalledTimes(2);
 });

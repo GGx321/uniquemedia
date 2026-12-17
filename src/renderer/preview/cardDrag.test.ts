@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dragMiddle, dragSize, nudgeMiddle, nudgeSize } from "./bannerDrag";
+import { dragMiddle, dragSize, nudgeMiddle, nudgeSize } from "./cardDrag";
 
 const out = { w: 1080, h: 1920 };
 const card = { w: 480, h: 200 };

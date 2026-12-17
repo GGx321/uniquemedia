@@ -41,3 +41,14 @@ test("a pause inside the delay splits both lanes and moves the reveal by its len
     { from: 5, to: 13, kind: "video" },
   ]);
 });
+
+test("each caption is a block of its own stretch, and one on for the whole video fills the lane", () => {
+  const b = trackBlocks(
+    planTimeline({ revealSec: 0, mainSec: 10, banner: null, texts: [{ fromSec: 0, toSec: null }, { fromSec: 2, toSec: 5 }] })
+  );
+  expect(b.text).toEqual([
+    { from: 0, to: 10, kind: "text" },
+    { from: 2, to: 5, kind: "text" },
+  ]);
+  expect(trackBlocks(planTimeline({ revealSec: 0, mainSec: 10, banner: null })).text).toEqual([]);
+});
