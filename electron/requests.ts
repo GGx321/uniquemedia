@@ -1,9 +1,13 @@
 import { isLang, m, type Lang } from "../src/i18n";
 import { checkBannerOptions } from "../src/node/banner";
 import { resolveFrameDelay, resolveVideoVolume } from "../src/node/mediaRoute";
-import { MAX_BANNER_SIZE, MAX_BATCH_COPIES, MAX_COPIES, MIN_BANNER_SIZE } from "../src/core/limits";
+import {
+  MAX_BANNER_SIZE, MAX_BANNER_START_SEC, MAX_BATCH_COPIES, MAX_COPIES, MAX_TEXT_PIXELS, MAX_TEXT_PNG_BYTES, MAX_TEXT_SIDE, MAX_TEXTS,
+  MIN_BANNER_SIZE,
+} from "../src/core/limits";
+import { pngSize } from "../src/node/textFiles";
 import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../src/core/types";
-import type { BannerOptions, MetaOptions, StartOptions } from "../src/core/types";
+import type { BannerOptions, MetaOptions, StartOptions, TextRequest } from "../src/core/types";
 import type { UniqueStartRequest } from "./ipc";
 
 // What a renderer sends over IPC is whatever it sent: these read each request
@@ -75,6 +79,41 @@ function parseBanner(raw: unknown): BannerOptions | null {
   return banner;
 }
 
+/** The picture of a caption: bytes within the limit that say they are a PNG,
+ *  with sides and an area the engine will take. Only the header is read. */
+function parseTextPicture(raw: unknown): Uint8Array {
+  if (!(raw instanceof Uint8Array) || raw.byteLength > MAX_TEXT_PNG_BYTES) {
+    throw new Error(m().host.request.textPng(MAX_TEXT_PNG_BYTES / (1024 * 1024)));
+  }
+  const size = pngSize(raw);
+  if (!size) throw new Error(m().host.request.textPng(MAX_TEXT_PNG_BYTES / (1024 * 1024)));
+  const side = (n: number): boolean => n >= 1 && n <= MAX_TEXT_SIDE;
+  if (!side(size.w) || !side(size.h) || size.w * size.h > MAX_TEXT_PIXELS) {
+    throw new Error(m().host.request.textPngSize(MAX_TEXT_SIDE, MAX_TEXT_PIXELS / 1e6));
+  }
+  return raw;
+}
+
+/** The captions of a batch, or none. Each is read as an untrusted value and
+ *  rebuilt from its own fields. */
+function parseTexts(raw: unknown): TextRequest[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) throw new Error(m().host.request.textsList);
+  if (raw.length > MAX_TEXTS) throw new Error(m().host.request.textsTooMany(MAX_TEXTS));
+  const f = m().host.request.fields;
+  const texts = raw.map((item): TextRequest => {
+    const source = record(item, f.text);
+    const png = parseTextPicture(field(source, "png"));
+    const at = record(field(source, "at"), f.text);
+    const fromSec = numberIn(field(source, "fromSec"), f.textStart, 0, MAX_BANNER_START_SEC);
+    const end = field(source, "toSec");
+    const toSec = end === null || end === undefined ? null : numberIn(end, f.textStop, 0, MAX_BANNER_START_SEC);
+    if (toSec !== null && toSec <= fromSec) throw new Error(m().host.request.textEnd);
+    return { png, at: { x: numberIn(field(at, "x"), f.textX, 0, 1), y: numberIn(field(at, "y"), f.textY, 0, 1) }, fromSec, toSec };
+  });
+  return texts.length > 0 ? texts : undefined;
+}
+
 /**
  * Reads the payload of a main-mode batch as the untrusted value it is, every
  * field of it, the options included. Throws a sentence for the first thing
@@ -134,7 +173,8 @@ export function parseUniqueRequest(raw: unknown): Omit<UniqueStartRequest, "batc
   };
   if (videoVolume !== undefined) opts.videoVolume = resolveVideoVolume(videoVolume);
   if (frameDelaySec !== undefined) opts.frameDelaySec = resolveFrameDelay(frameDelaySec);
-  return { inputs: paths, opts, copies, outDir };
+  const texts = parseTexts(field(source, "texts"));
+  return { inputs: paths, opts, copies, outDir, ...(texts ? { texts } : {}) };
 }
 
 /** The language the window asked the host to speak. */

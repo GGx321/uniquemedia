@@ -1,5 +1,5 @@
 import type { Lang } from "../src/i18n";
-import type { MediaInfo, MetaOptions, PictureBox, StartOptions } from "../src/core/types";
+import type { MediaInfo, MetaOptions, PictureBox, StartOptions, TextRequest } from "../src/core/types";
 import type { UpdateProblem } from "../src/node/update/problem";
 
 export type { MetaOptions };
@@ -46,6 +46,9 @@ export interface BatchIdentity {
 export interface UniqueStartRequest extends BatchIdentity {
   inputs: string[];
   opts: StartOptions;
+  /** Captions over every video, as pictures. The host writes them to files for
+   *  the batch and puts them into the options; photos ignore them. */
+  texts?: TextRequest[];
   copies: number;
   outDir: string;
 }

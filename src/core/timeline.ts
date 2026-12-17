@@ -46,21 +46,36 @@ export interface Timeline {
   banner: { startSec: number; durationSec: number; pauses: boolean } | null;
   /** main + (a pausing banner's length). */
   totalSec: number;
+  /** When each caption is on, in the copy's own time, `endSec` cut at
+   *  `totalSec`. Present only when there are captions, so a timeline without
+   *  them is what it was. */
+  texts?: { startSec: number; endSec: number }[];
+}
+
+/** A caption's time as the user gives it: `toSec` null runs to the copy's end. */
+export interface TextTime {
+  fromSec: number;
+  toSec: number | null;
 }
 
 export function planTimeline(x: {
   revealSec: number;
   mainSec: number;
   banner: { atSec: number; durationSec: number; pauseVideo: boolean } | null;
+  texts?: readonly TextTime[];
 }): Timeline {
   const banner = x.banner
     ? { startSec: x.banner.atSec, durationSec: x.banner.durationSec, pauses: x.banner.pauseVideo }
     : null;
+  const totalSec = x.mainSec + (banner?.pauses ? banner.durationSec : 0);
   return {
     revealSec: x.revealSec,
     mainSec: x.mainSec,
     banner,
-    totalSec: x.mainSec + (banner?.pauses ? banner.durationSec : 0),
+    totalSec,
+    ...(x.texts && x.texts.length > 0
+      ? { texts: x.texts.map((t) => ({ startSec: t.fromSec, endSec: Math.min(t.toSec ?? totalSec, totalSec) })) }
+      : {}),
   };
 }
 
@@ -99,6 +114,7 @@ export function recipeTimeline(recipe: Recipe, info: MediaInfo): Timeline {
     revealSec: recipe.frame?.delaySec ?? 0,
     mainSec: mainSecOf(recipe, info),
     banner: b ? { atSec: b.atSec, durationSec: b.info.durationSec, pauseVideo: b.pauseVideo } : null,
+    texts: recipe.texts,
   });
 }
 
@@ -173,7 +189,7 @@ function revealFits(t: Timeline): boolean {
 /** Why a copy cannot be made, as `timelineMisfit` tells it: which setting
  *  does not fit, and the text the app shows for it. */
 export interface TimelineMisfit {
-  kind: "reveal" | "banner";
+  kind: "reveal" | "banner" | "text";
   message: string;
 }
 
@@ -192,157 +208,10 @@ export function timelineMisfit(t: Timeline): TimelineMisfit | null {
   }
   const fit = bannerFit(t);
   if (!fit.fits) return { kind: "banner", message: bannerMisfitMessage(fit, { pauses: t.banner?.pauses ?? false }) };
+  // A caption that starts at or after the copy's end would never be seen.
+  const late = t.texts?.find((x) => x.startSec >= t.totalSec);
+  if (late) return { kind: "text", message: m().engine.textDoesNotFit(seconds(late.startSec), seconds(t.totalSec)) };
   return null;
-}
-
-/** What `sampleMoments` hands the verification: where to read the finished copy
- *  and, when it differs from the default, where to read the source. */
-export interface SampleMoments {
-  /** Seconds into the finished copy. */
-  copySec: number[];
-  /** Seconds into the source of the SAME footage moments, when they are not the
-   *  default fractions of the footage. Absent: read the source as always. */
-  sourceSec?: number[];
-}
-
-/** A banner's window is not read to the frame: its start is snapped to a frame,
- *  and a seek lands a frame or so off. */
-const BANNER_WINDOW_PAD_SEC = 0.1;
-
-/** The stretches of the source the segments play, as they play: where each runs
- *  in the source, how fast, and where it starts in the footage's own time in
- *  the copy. The cut is the one `mainSecOf` measures. */
-function playedSpans(recipe: Recipe, info: MediaInfo): { from: number; len: number; speed: number; at: number }[] {
-  const picture = footageSec(info);
-  let from = 0;
-  let at = 0;
-  return recipe.segments.map((seg) => {
-    const start = from * info.durationSec;
-    from += seg.fraction;
-    const len = Math.min(seg.fraction * info.durationSec, Math.max(0, picture - start));
-    const span = { from: start, len, speed: seg.speed, at };
-    at += len / seg.speed;
-    return span;
-  });
-}
-
-/** The source moment that plays `mainSec` into the footage's own time in the copy. */
-function sourceMomentOf(spans: ReturnType<typeof playedSpans>, mainSec: number): number {
-  for (const sp of spans) {
-    if (mainSec < sp.at + sp.len / sp.speed) return sp.from + (mainSec - sp.at) * sp.speed;
-  }
-  const last = spans[spans.length - 1];
-  return last.from + last.len;
-}
-
-/** A stretch of the footage's own time that a read of the copy would not see
- *  the footage in. */
-interface Covered {
-  lo: number;
-  hi: number;
-}
-
-/** Sorted and joined where they touch, so lengths add up. */
-function merged(ws: Covered[]): Covered[] {
-  const out: Covered[] = [];
-  for (const w of [...ws].sort((x, y) => x.lo - y.lo)) {
-    const last = out[out.length - 1];
-    if (last && w.lo <= last.hi) last.hi = Math.max(last.hi, w.hi);
-    else out.push({ ...w });
-  }
-  return out;
-}
-
-const freeOf = (ws: Covered[], mainSec: number): number => mainSec - ws.reduce((sum, w) => sum + (w.hi - w.lo), 0);
-
-/**
- * Where the finished copy does not show the footage as it is, on the footage's
- * clock: the hidden stretch of a delay (it is background only, and the fade
- * after it is partly so) and, padded, a plain banner (it lies over the picture;
- * a pausing one holds the picture and covers nothing). When the two together
- * leave nothing, only the hidden stretch is kept: a moment under the banner
- * still shows the footage, one under the background does not.
- */
-function coveredOf(t: Timeline): Covered[] {
-  const hidden: Covered[] = t.revealSec > 0 ? [{ lo: 0, hi: Math.min(t.mainSec, t.revealSec + FRAME_FADE_SEC) }] : [];
-  const b = t.banner;
-  const over: Covered[] =
-    b && !b.pauses
-      ? [
-          {
-            lo: Math.min(t.mainSec, Math.max(0, b.startSec - BANNER_WINDOW_PAD_SEC)),
-            hi: Math.min(t.mainSec, Math.max(0, b.startSec + b.durationSec + BANNER_WINDOW_PAD_SEC)),
-          },
-        ]
-      : [];
-  const both = merged([...hidden, ...over]);
-  return hidden.length > 0 && freeOf(both, t.mainSec) <= 0 ? hidden : both;
-}
-
-/**
- * Footage moments away from what a read would not see the footage in (see
- * `coveredOf`): the same number of evenly spaced moments, over the stretches
- * of the footage that nothing covers. Undefined when none of the default
- * moments would be read in a covered stretch (nothing to move), or when
- * everything is covered.
- *
- * Whether to move is decided on the NOMINAL copy (speed 1), the same for every
- * copy of a batch: the copies are compared with each other, and two read at
- * different places (one moved off the banner, the other not) would be compared
- * on different pictures. Where the moments then go is each copy's own, since
- * its speeds put the banner at another stretch of its footage.
- */
-function clearOfCovered(recipe: Recipe, info: MediaInfo, t: Timeline, nominal: Timeline, count: number): SampleMoments | undefined {
-  if (t.mainSec <= 0 || nominal.mainSec <= 0) return undefined;
-  const wanted = coveredOf(nominal);
-  const hit = Array.from({ length: count }, (_, i) => (nominal.mainSec * (i + 0.5)) / count).some((m) =>
-    wanted.some((w) => m >= w.lo && m < w.hi)
-  );
-  if (!hit || freeOf(wanted, nominal.mainSec) <= 0) return undefined;
-  const own = coveredOf(t);
-  const free = freeOf(own, t.mainSec);
-  if (free <= 0) return undefined;
-  const spans = playedSpans(recipe, info);
-  const mains = Array.from({ length: count }, (_, i) => {
-    let m = (free * (i + 0.5)) / count;
-    for (const w of own) {
-      if (m < w.lo) break;
-      m += w.hi - w.lo;
-    }
-    return m;
-  });
-  return { copySec: mains.map((m) => copyTimeOf(t, m)), sourceSec: mains.map((m) => sourceMomentOf(spans, m)) };
-}
-
-/** The recipe's copy before any speed is drawn: the same for every copy of a batch. */
-function nominalOf(recipe: Recipe, info: MediaInfo): Timeline {
-  const b = recipe.banner;
-  return nominalTimeline(
-    footageSec(info),
-    { frame: recipe.frame !== undefined, frameDelaySec: recipe.frame?.delaySec, banner: b ? { atSec: b.atSec, pauseVideo: b.pauseVideo } : null },
-    b?.info.durationSec ?? 0
-  );
-}
-
-/**
- * Where to read a finished copy, and its source, so that the two are compared
- * at the same moments of the FOOTAGE. Undefined when nothing moves them, and
- * both are read at fractions of their own length as they always were.
- *
- * A pause moves the copy's moments: `count` evenly spaced footage fractions,
- * each placed through it. A banner that does not pause is laid over the
- * picture, and a moment read under it compares the banner with the source: a
- * big opaque one made every copy look far from its source and sent it to be
- * rendered again. The same goes for the seconds a delay hides, where the copy
- * shows the background alone. Moments that would fall there go to the footage
- * that is clear, and the source is read at the footage moments they show.
- */
-export function sampleMoments(recipe: Recipe, info: MediaInfo, count: number): SampleMoments | undefined {
-  const t = recipeTimeline(recipe, info);
-  const clear = clearOfCovered(recipe, info, t, nominalOf(recipe, info), count);
-  if (clear) return clear;
-  if (t.revealSec === 0 && !t.banner?.pauses) return undefined;
-  return { copySec: Array.from({ length: count }, (_, i) => copyTimeOf(t, (t.mainSec * (i + 0.5)) / count)) };
 }
 
 /**
@@ -353,13 +222,19 @@ export function sampleMoments(recipe: Recipe, info: MediaInfo, count: number): S
  */
 export function nominalTimeline(
   footageSec: number,
-  opts: { frame?: boolean; frameDelaySec?: number; banner?: { atSec: number; pauseVideo: boolean } | null },
+  opts: {
+    frame?: boolean;
+    frameDelaySec?: number;
+    banner?: { atSec: number; pauseVideo: boolean } | null;
+    texts?: readonly TextTime[];
+  },
   bannerSec: number
 ): Timeline {
   return planTimeline({
     revealSec: opts.frame ? (opts.frameDelaySec ?? 0) : 0,
     mainSec: footageSec,
     banner: opts.banner ? { atSec: opts.banner.atSec, durationSec: bannerSec, pauseVideo: opts.banner.pauseVideo } : null,
+    texts: opts.texts,
   });
 }
 

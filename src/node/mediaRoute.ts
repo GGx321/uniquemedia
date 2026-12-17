@@ -8,7 +8,8 @@ import { detectMediaKind } from "./detectKind";
 import { uniquify } from "../core/pipeline";
 import { sampleRecipe } from "../core/sampler";
 import { plainPhotoRecipe, plainRecipe } from "../core/passthrough";
-import { footageSec, sampleMoments } from "../core/timeline";
+import { footageSec } from "../core/timeline";
+import { sampleMoments } from "../core/sampleMoments";
 import { resolveBanner } from "./banner";
 import { samplePhotoRecipe } from "../core/photo/sampler";
 import type { RenderExecutor } from "../core/executor";
@@ -437,6 +438,7 @@ export async function uniquifyRoute(
       frameDelaySec: _frameDelaySec,
       videoVolume: _videoVolume,
       banner: _banner,
+      texts: _texts,
       distortion: _distortion,
       distortionAxis: _distortionAxis,
       distortionStrength: _distortionStrength,

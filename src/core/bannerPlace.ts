@@ -45,7 +45,8 @@ export function maxBannerSize(out: Size, picture: Size, box: PictureBox): number
   return Math.max(1, Math.min(MAX_BANNER_SIZE, byWidth, byHeight));
 }
 
-const evenNearest = (n: number): number => Math.max(2, 2 * Math.round(n / 2));
+/** The nearest even size, never below 2. Shared with the captions' placing. */
+export const evenNearest = (n: number): number => Math.max(2, 2 * Math.round(n / 2));
 
 /**
  * One axis. `whole` is the picture's size on it, `from`/`len` the card's start
@@ -55,7 +56,7 @@ const evenNearest = (n: number): number => Math.max(2, 2 * Math.round(n / 2));
  * long as the frame leaves no room between the two ends: it is centred, or the
  * wanted middle would push it out.
  */
-function axis(frame: number, whole: number, from: number, len: number, want: number): number {
+export function axis(frame: number, whole: number, from: number, len: number, want: number): number {
   const centred = (frame - whole) / 2;
   const cardStart = from * whole;
   const cardLen = len * whole;

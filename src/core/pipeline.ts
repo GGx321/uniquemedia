@@ -4,7 +4,7 @@ import { verifyCopy } from "./verification";
 import { hammingDistance } from "./pdq/hamming";
 import { assertDurationAllowed } from "./util";
 import type { RenderExecutor } from "./executor";
-import type { SampleMoments } from "./timeline";
+import type { SampleMoments } from "./sampleMoments";
 import type { MediaInfo, UniquifyOptions, VerifyResult } from "./types";
 
 /** `R` is deliberately not defaulted to the video `Recipe`: a bare `CopyResult`

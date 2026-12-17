@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { m, setLang } from "../src/i18n";
 import { mkdirSync } from "node:fs";
+import { textFiles } from "../src/node/textFiles";
 import { assertStillCover, routeForInput, type Backends } from "../src/node/mediaRoute";
 import { inspectBanner, resolveBanner } from "../src/node/banner";
 import { findBannerBox } from "../src/node/bannerBox";
@@ -273,6 +274,9 @@ export interface BatchHost {
   /** Folder holding the frame-mode backgrounds, or what extracts it (asked only
    *  when frame mode is on and the batch has a video); the repo's pack when absent. */
   framePackDir?: string | (() => Promise<string | undefined>);
+  /** Where the batch's caption pictures are written, in a folder of their own
+   *  that is removed when the batch ends; the system's temp folder when absent. */
+  tempDir?: string;
 }
 
 /** `send` that puts the batch's id into every payload, so the renderer can tell
@@ -303,8 +307,11 @@ export async function runBatchForHost(req: unknown, host: BatchHost): Promise<vo
   // card. Per copy, because a regenerated copy is reported twice and the
   // second report's thumbnail must not overtake the first's.
   const reports = new Map<number, Promise<void>>();
+  // Created when the request has been read; it removes its folder in `finally`.
+  let texts: ReturnType<typeof textFiles> | undefined;
   try {
-    const { inputs, opts, copies, outDir } = parseUniqueRequest(req);
+    const { inputs, opts, copies, outDir, texts: requested } = parseUniqueRequest(req);
+    if (requested) texts = textFiles(requested, host.tempDir);
     const count = inputs.length * copies;
     mkdirSync(outDir, { recursive: true });
     // Where the footage is shown, and early enough for a copy that only just
@@ -324,6 +331,7 @@ export async function runBatchForHost(req: unknown, host: BatchHost): Promise<vo
       nowMs: now,
       concurrency: host.concurrency,
       framePackDir: host.framePackDir,
+      ...(texts ? { textLayers: texts.layers } : {}),
       signal: host.signal,
       onProgress: (index, fraction, path) => send(CH.evtProgress, { index, count, fraction, path }),
       onCopyError: (index, message) => send(CH.evtCopyError, { index, message }),
@@ -354,6 +362,8 @@ export async function runBatchForHost(req: unknown, host: BatchHost): Promise<vo
   } catch (err) {
     await Promise.allSettled(reports.values());
     send(CH.evtError, { message: err instanceof Error ? err.message : String(err) });
+  } finally {
+    await texts?.remove();
   }
 }
 

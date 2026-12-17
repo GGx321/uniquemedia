@@ -3,8 +3,9 @@ import { photoChain } from "./photo/filterGraph";
 import { bannerKeyFilter } from "./bannerKey";
 import { isBannerMoved, placeBanner, WHOLE_PICTURE, type BannerPlacement } from "./bannerPlace";
 import { sourceToBt709 } from "./colour";
+import { placeText } from "./textPlace";
 import { FRAME_FADE_SEC, type Timeline } from "./timeline";
-import { boundaries, bannerInput, heldFrame, num, splitLabels } from "./graphCommon";
+import { boundaries, bannerInput, heldFrame, num, splitLabels, textInput } from "./graphCommon";
 import { EXPORT_DIMS, type FirstFrame, type MediaInfo, type Recipe, type ResolvedBanner } from "./types";
 
 /** Spatial filter chain (everything except per-segment speed). Applied once to
@@ -182,8 +183,51 @@ function bannerVideo(
 }
 
 /**
+ * One caption, brought to the picture's colours and scaled to the size it is
+ * laid at. The PNG is full-range RGB with straight alpha. Two things go wrong
+ * if it is left to the defaults:
+ *  - the conversion to YUV takes BT.601 and full range, and a #ff3b30 caption
+ *    comes out another red; it has to say BT.709 limited range;
+ *  - scaling straight alpha mixes in the black of the transparent pixels and
+ *    leaves a dark outline round the letters, so the colour is multiplied by
+ *    its alpha before the scale and divided again after it (both want `gbrap`).
+ */
+function textVideo(input: number, size: { w: number; h: number }, label: string, lines: string[]): void {
+  lines.push(
+    `[${input}:v]format=gbrap,premultiply=inplace=1,scale=${size.w}:${size.h}:flags=lanczos,unpremultiply=inplace=1,` +
+      `scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[${label}]`
+  );
+}
+
+/**
+ * The captions over the finished picture, in their order. Each is one more
+ * input held for the whole copy (`eof_action=repeat`) and shown only in its
+ * time, `[from, to)`; one that is on for the whole copy has no `enable`.
+ * Placed from the centre, like the banner, so that a rotated «original» frame
+ * a pixel wider than `outputSize` does not move it.
+ */
+function overCaptions(recipe: Recipe, info: MediaInfo, tl: Timeline, start: Chain, lines: string[]): Chain {
+  let cur = start;
+  (recipe.texts ?? []).forEach((text, k) => {
+    const base = closeAs(cur, `vt${k}`, lines);
+    const { w, h, dx, dy } = placeText(outputSize(recipe, info), { w: text.w, h: text.h }, text.at);
+    const picture = `tp${k}`;
+    textVideo(textInput(recipe, k), { w, h }, picture, lines);
+    const time = tl.texts?.[k];
+    const always = !time || (time.startSec <= 0 && time.endSec >= tl.totalSec);
+    const enable = always ? "" : `:enable='gte(t,${num(time.startSec)})*lt(t,${num(time.endSec)})'`;
+    cur = {
+      text: `[${base}][${picture}]overlay=x=(W-w)/2${offset(dx)}:y=(H-h)/2${offset(dy)}:eof_action=repeat${enable}`,
+      inline: false,
+      rated: cur.rated,
+    };
+  });
+  return cur;
+}
+
+/**
  * Video graph, in stages: speed segments -> frame composition (delay + fade) ->
- * pause -> banner -> first frame. The first frame comes LAST: a pause upstream
+ * pause -> banner -> captions -> first frame. The first frame comes LAST: a pause upstream
  * of it would hold the black or cover frame for the banner's whole length.
  * Each stage takes the chain before it and hands back the one it makes, so a
  * recipe that uses none of the later stages gets the lines it always had.
@@ -258,6 +302,8 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
       : "x=(W-w)/2:y=(H-h)/2";
     cur = { text: `[${main}][bn]overlay=${pos}:eof_action=pass`, inline: false, rated: true };
   }
+
+  cur = overCaptions(recipe, info, tl, cur, lines);
 
   if (ff.mode === "black") {
     lines.push(`${extend(cur, blackFirstFrame(fps).slice(1), "vfr", lines)}[outv]`);

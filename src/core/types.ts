@@ -214,6 +214,28 @@ export interface ResolvedBanner extends BannerOptions {
   box?: PictureBox;
 }
 
+/** A caption laid over the finished picture. */
+export interface TextLayer {
+  /** A PNG with transparency, drawn for a frame whose shorter side is TEXT_REF_SIDE. */
+  path: string;
+  /** The picture's own pixels. */
+  w: number;
+  h: number;
+  at: { x: number; y: number }; // its middle, fractions of the frame
+  /** Seconds from the start of the FINISHED copy; `toSec` null: to the end. */
+  fromSec: number;
+  toSec: number | null;
+}
+
+/** A caption as the window sends it: the picture itself, not yet a file. */
+export interface TextRequest {
+  /** A PNG with transparency, drawn for a frame whose shorter side is TEXT_REF_SIDE. */
+  png: Uint8Array;
+  at: { x: number; y: number };
+  fromSec: number;
+  toSec: number | null;
+}
+
 export interface CopyOptions extends PhotoCopyOptions {
   keepTrendAudio: boolean;
   firstFrame: FirstFrameMode;
@@ -238,6 +260,8 @@ export interface CopyOptions extends PhotoCopyOptions {
   videoVolume?: number;
   /** Video only: a promo clip laid over the copy. Absent or null means none. */
   banner?: BannerOptions | null;
+  /** Video only: captions laid over the finished picture, in their order. */
+  texts?: TextLayer[];
   /** Video only: lean every copy in perspective («distortion»). Off leaves the
    *  recipe exactly as it is without the mode. */
   distortion: boolean;
@@ -324,6 +348,7 @@ export type StartOptions = PhotoCopyOptions & {
   frameDelaySec?: number;
   videoVolume?: number;
   banner?: BannerOptions | null;
+  texts?: TextLayer[];
   /** Video only: the distortion mode. Optional like the flags above; the video
    *  path resolves an absence to off, axis `h`, strength 0. */
   distortion?: boolean;
@@ -376,6 +401,8 @@ export interface Recipe {
   /** Set only when there is one, like `frame`: a recipe without it renders
    *  with exactly the arguments it always had. */
   banner?: ResolvedBanner;
+  /** Set only when there are captions, for the same reason. */
+  texts?: TextLayer[];
   /** Set only when it is not 1, for the same reason. */
   videoVolume?: number;
   segments: SpeedSegment[];

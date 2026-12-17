@@ -20,6 +20,7 @@ export const ruEngine: typeof enEngine = {
   bannerMustStartEarlier: (start, total) =>
     `Баннер должен начаться раньше конца ролика: старт на ${start}, а ролик длится ${total}.`,
   bannerDoesNotFit: (need, have) => `Баннер не помещается: нужно ${need}, а ролик длится ${have}.`,
+  textDoesNotFit: (at, have) => `Текст появляется на ${at}, а ролик длится ${have}.`,
 
   banner: {
     notAVideo:

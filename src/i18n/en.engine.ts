@@ -20,6 +20,8 @@ export const enEngine = {
     `The banner must start before the video ends: it starts at ${start}, but the video is only ${total} long.`,
   bannerDoesNotFit: (need: string, have: string): string =>
     `The banner does not fit: it needs ${need}, but the video is only ${have} long.`,
+  textDoesNotFit: (at: string, have: string): string =>
+    `The text appears at ${at}, but the video is only ${have} long.`,
 
   banner: {
     notAVideo:

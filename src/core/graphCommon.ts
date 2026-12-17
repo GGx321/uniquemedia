@@ -3,7 +3,7 @@ import type { Timeline } from "./timeline";
 
 // What the picture graph and the sound graph both need to agree on: where the
 // segments are cut, how they are labelled, which frame a pause holds, how a
-// number is written and which input is the banner.
+// number is written and which input is the banner and which a caption.
 
 /** Cumulative segment boundaries in seconds: [0, t1, ..., duration]. */
 export function boundaries(recipe: Recipe, info: MediaInfo): number[] {
@@ -42,3 +42,8 @@ export const num = (x: number): string => String(Number(x.toFixed(4)));
 /** The input index of the banner: after the source, the cover and the background. */
 export const bannerInput = (recipe: Recipe): number =>
   1 + (recipe.firstFrame.mode === "photo" ? 1 : 0) + (recipe.frame ? 1 : 0);
+
+/** The input index of the `k`-th caption: after the banner (which only takes
+ *  one when there is one), in the order the captions are given. */
+export const textInput = (recipe: Recipe, k: number): number =>
+  bannerInput(recipe) + (recipe.banner ? 1 : 0) + k;

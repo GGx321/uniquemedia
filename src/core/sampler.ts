@@ -268,6 +268,7 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
     firstFrame: firstFrameOf(opts, seed, intensity),
     ...(frame ? { frame } : {}),
     ...(opts.banner ? { banner: opts.banner } : {}),
+    ...(opts.texts && opts.texts.length > 0 ? { texts: opts.texts } : {}),
     ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
     segments,
     video: [...video, { id: "encode", params: { crf, fps, gop, keyintMin, preset, audioKbps } }],

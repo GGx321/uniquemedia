@@ -16,6 +16,11 @@ function bannerInputArgs(recipe: Recipe): string[] {
   return [...(decoder ? ["-c:v", decoder] : []), "-i", b.path];
 }
 
+/** The captions follow the banner, one single-frame picture each. */
+function textInputArgs(recipe: Recipe): string[] {
+  return (recipe.texts ?? []).flatMap((t) => ["-i", t.path]);
+}
+
 /** A size cap of our own choosing, not a platform limit (Instagram takes far
  *  larger uploads): copies are kept small to move and store, so the bitrate
  *  is capped so that the encode can't exceed it. */
@@ -134,6 +139,7 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true, encode
     ...(recipe.firstFrame.mode === "photo" ? ["-i", recipe.firstFrame.path] : []),
     ...(recipe.frame ? ["-i", recipe.frame.background] : []),
     ...bannerInputArgs(recipe),
+    ...textInputArgs(recipe),
   ];
   const args: string[] = [...inputs, "-filter_complex", complex, "-map", "[outv]"];
   const iphone = recipe.identity === "iphone";

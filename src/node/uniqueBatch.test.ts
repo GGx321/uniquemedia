@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { uniquifyBatch, type BatchCopyDone } from "./uniqueBatch";
 import { routeForKind, type Backends, type MediaBackend, type PhotoBackend } from "./mediaRoute";
 import { FFMPEG } from "./ffmpegRun";
-import type { MediaInfo, Recipe, StartOptions } from "../core/types";
+import type { MediaInfo, Recipe, StartOptions, TextLayer } from "../core/types";
 import type { PhotoRecipe } from "../core/photo/types";
 
 const NOW = 1_780_000_000_000;
@@ -143,6 +143,32 @@ test("a photo in the same batch ignores the banner and is rendered", async () =>
   await result;
   expect(errors).toEqual([]);
   expect(files()).toEqual(["k1.jpg"]);
+});
+
+const caption = (fromSec: number): TextLayer => ({ path: "/t/a.png", w: 1200, h: 400, at: { x: 0.5, y: 0.5 }, fromSec, toSec: null });
+
+test("the captions of the batch are in the recipe of every video copy", async () => {
+  const { result } = run(["/a/one.mp4", "/a/two.mp4"], { ...plain, texts: [caption(0), caption(1)] }, 1);
+  await result;
+  expect(v.rendered).toHaveLength(2);
+  v.rendered.forEach((r) => expect(r.recipe.texts).toEqual([caption(0), caption(1)]));
+});
+
+test("a video that ends before a caption starts is skipped without a render, and the card says why", async () => {
+  v.infos.set("/a/short.mp4", video(2));
+  const { result, done, errors } = run(["/a/short.mp4", "/a/long.mp4"], { ...plain, texts: [caption(3)] }, 1);
+  await result;
+  expect(v.rendered.map((r) => r.input)).toEqual(["/a/long.mp4"]);
+  expect(done.map((d) => d.index)).toEqual([1]);
+  expect(errors).toEqual([[0, "The text appears at 3 s, but the video is only 2 s long."]]);
+});
+
+test("a photo in the same batch ignores the captions and is rendered without them", async () => {
+  const { result, errors } = run(["/a/shot.jpg"], { ...plain, texts: [caption(0)] }, 1);
+  await result;
+  expect(errors).toEqual([]);
+  expect(files()).toEqual(["k1.jpg"]);
+  expect("texts" in p.rendered[0].recipe).toBe(false);
 });
 
 test("a banner that cannot be read fails the whole batch before any render", async () => {

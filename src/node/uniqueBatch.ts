@@ -5,7 +5,7 @@ import { assertDurationAllowed } from "../core/util";
 import { createOutputNamer } from "./outputNames";
 import { runPool } from "./pool";
 import { resolveBatchShared, routeForInput, uniquifyRoute, type BatchShared, type Backends, type MediaRoute } from "./mediaRoute";
-import type { MediaInfo, MediaKind, StartOptions, VerifyResult } from "../core/types";
+import type { MediaInfo, MediaKind, StartOptions, TextLayer, VerifyResult } from "../core/types";
 
 export interface BatchCopyDone {
   /** Flat: file position * copies + copy number, both from 0. */
@@ -29,6 +29,9 @@ export interface UniqueBatchConfig {
   /** Folder of the frame-mode backgrounds, or what extracts it: asked only when
    *  frame mode is on and the batch has a video. */
   framePackDir?: string | (() => Promise<string | undefined>);
+  /** The captions as files, asked for only when the batch has a video (so a
+   *  batch of photos writes nothing). They replace `opts.texts`. */
+  textLayers?: () => Promise<TextLayer[]>;
   /** `outputPath` is where the copy is being written: its name is already final. */
   onProgress?: (index: number, fraction: number, outputPath: string) => void;
   /** Fires again for a copy the inter-copy post-pass regenerated. */
@@ -103,6 +106,13 @@ export async function uniquifyBatch(
     }
   }
 
+  // The captions go to disk only for a batch that has a video to lay them on.
+  let batchOpts = opts;
+  if (hasVideo && config.textLayers && !aborted()) {
+    const texts = await config.textLayers();
+    if (texts.length > 0) batchOpts = { ...opts, texts };
+  }
+
   const claimOutput = createOutputNamer(config.outDir, config.newKey);
   // Files at once, and what each may spend: the total stays near `concurrency`
   // whether the batch is one file of many copies or many files of one.
@@ -132,7 +142,7 @@ export async function uniquifyBatch(
           const misfit = timelineMisfit(
             nominalTimeline(
               footageSec(info),
-              { frame: opts.frame, frameDelaySec: shared.frameDelaySec, banner: opts.banner },
+              { frame: opts.frame, frameDelaySec: shared.frameDelaySec, banner: opts.banner, texts: batchOpts.texts },
               shared.banner?.info.durationSec ?? 0
             )
           );
@@ -140,7 +150,7 @@ export async function uniquifyBatch(
         }
       }
       if (aborted()) return;
-      await uniquifyRoute(route, input, opts, copies, {
+      await uniquifyRoute(route, input, batchOpts, copies, {
         seedBase: config.seedBase + f * copies * SEED_SPAN_PER_COPY,
         nowMs: config.nowMs,
         concurrency: perFile,

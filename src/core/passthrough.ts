@@ -75,7 +75,7 @@ export function passthroughPhotoRecipe(seed: number): PhotoRecipe {
  * nothing is drawn to make the copy differ — no filter, no speed change, no EQ,
  * no mirror — plus what the user asked for by name: the format, the frame (the
  * same draw as a uniquified copy gets, its delay included), the first frame, the
- * distortion (same draw), the banner and the volume.
+ * distortion (same draw), the banner, the captions and the volume.
  *
  * A cover is laid as it is: its recipe is the still's 1:1 one, so it carries no
  * uniquifying operation either. The format `original` becomes reels in frame
@@ -98,6 +98,7 @@ export function plainRecipe(opts: ResolvedCopyOptions, info: MediaInfo, seed: nu
     firstFrame,
     ...(frame ? { frame } : {}),
     ...(opts.banner ? { banner: opts.banner } : {}),
+    ...(opts.texts && opts.texts.length > 0 ? { texts: opts.texts } : {}),
     ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
     video: tilt ? [tilt, ...encode] : encode,
   };

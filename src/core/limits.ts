@@ -24,3 +24,12 @@ export const MAX_BANNER_START_SEC = MAX_INPUT_VIDEO_SEC;
  *  reached earlier (see `maxBannerSize`). */
 export const MIN_BANNER_SIZE = 0.2;
 export const MAX_BANNER_SIZE = 3;
+
+/** Captions on one video, and the largest picture of one: the window draws a
+ *  caption for a frame whose shorter side is 2160 px, so a wide line of big
+ *  letters can be large, but not endless. A time is bounded like a banner's
+ *  start (`MAX_BANNER_START_SEC`). */
+export const MAX_TEXTS = 10;
+export const MAX_TEXT_PNG_BYTES = 8 * 1024 * 1024;
+export const MAX_TEXT_SIDE = 8192;
+export const MAX_TEXT_PIXELS = 40_000_000;
