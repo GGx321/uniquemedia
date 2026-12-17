@@ -4,38 +4,52 @@ import type { PictureBox } from "./types";
  *  and a faint glow stay out, a solid card is far above it. */
 export const CARD_ALPHA = 32;
 
+/** A frame shows the card when it has at least this share of what a full one
+ *  has. The full one is the 90th percentile: a short burst over the whole
+ *  picture is not what the card is measured by. */
+const FULL_SHARE = 1 / 2;
+const FULL_PERCENTILE = 0.9;
+
 /** A pixel belongs to the card when it shows in at least this share of the
- *  frames that show anything: enough to leave out a card's way in, and little
- *  enough to keep a card that is there for a fifth of the time beside a logo. */
-const CARD_SHARE = 1 / 10;
+ *  frames that show the card. */
+const CARD_SHARE = 1 / 4;
 
 /**
  * The visible card of a banner, from its alpha channel: `frames` is
  * consecutive gray frames of `w` x `h`, one byte a pixel.
  *
- * A pixel is the card's when it is visible in at least a tenth of the frames
- * that show anything, so a burst of confetti or a card flying in does not blow
- * the box up. When nothing stays that long (something is always moving), the
- * box is that of everything ever visible. Null when nothing is visible at all.
+ * Only the frames that show the card are asked, and a pixel is the card's when
+ * it is visible in a quarter of them. So the way a card slides in by, or a
+ * burst of confetti, does not widen the box, and a card that comes for a moment
+ * beside a logo that stays is not missed. When nothing stays that long
+ * (something is always moving), the box is that of everything ever visible.
+ * Null when nothing is visible at all.
  */
 export function cardBoxOfAlpha(frames: Uint8Array, w: number, h: number): PictureBox | null {
   const size = w * h;
   const count = Math.floor(frames.length / size);
-  const seen = new Uint32Array(size);
-  let shown = 0;
-  for (let f = 0; f < count; f++) {
-    let any = false;
+  const areas = Array.from({ length: count }, (_, f) => {
+    let area = 0;
+    for (let i = f * size; i < (f + 1) * size; i++) if (frames[i] >= CARD_ALPHA) area++;
+    return area;
+  });
+  const shown = areas.filter((a) => a > 0).sort((a, b) => a - b);
+  if (shown.length === 0) return null;
+  const full = shown[Math.min(shown.length - 1, Math.floor(shown.length * FULL_PERCENTILE))];
+
+  const inCard = new Uint32Array(size);
+  const ever = new Uint32Array(size);
+  let cards = 0;
+  areas.forEach((area, f) => {
+    const isCard = area >= full * FULL_SHARE;
+    if (isCard) cards++;
     for (let i = 0, at = f * size; i < size; i++) {
-      if (frames[at + i] >= CARD_ALPHA) {
-        seen[i]++;
-        any = true;
-      }
+      if (frames[at + i] < CARD_ALPHA) continue;
+      ever[i]++;
+      if (isCard) inCard[i]++;
     }
-    if (any) shown++;
-  }
-  if (shown === 0) return null;
-  const need = Math.ceil(shown * CARD_SHARE);
-  return boxOf(seen, w, h, need) ?? boxOf(seen, w, h, 1);
+  });
+  return boxOf(inCard, w, h, Math.ceil(cards * CARD_SHARE)) ?? boxOf(ever, w, h, 1);
 }
 
 /** The bounding box of the pixels seen at least `need` times, or null. */

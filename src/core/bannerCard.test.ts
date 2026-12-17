@@ -16,15 +16,27 @@ const join = (frames: Uint8Array[]): Uint8Array => {
   return out;
 };
 
-test("a burst that shows for a moment does not widen the card, what stays for a tenth of the time does", () => {
-  const card: [number, number, number, number] = [3, 2, 4, 3];
-  const withCorner = (n: number) => Array.from({ length: 20 }, (_, i) => (i < n ? frame(card, [0, 0, 1, 1]) : frame(card)));
-  expect(cardBoxOfAlpha(join(withCorner(1)), W, H)).toEqual({ x: 0.3, y: 0.25, w: 0.4, h: 0.375 });
-  expect(cardBoxOfAlpha(join(withCorner(2)), W, H)?.x).toBe(0);
+const card: [number, number, number, number] = [3, 2, 4, 3];
+
+test("a burst that shows for a moment does not widen the card", () => {
+  const frames = Array.from({ length: 20 }, (_, i) => (i === 3 ? frame(card, [0, 0, 1, 1]) : frame(card)));
+  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0.3, y: 0.25, w: 0.4, h: 0.375 });
+});
+
+test("the way a card slides in and out by is not part of it", () => {
+  // Two frames up from below the picture, sixteen in place, two down again.
+  const at = (y: number) => frame([3, y, 4, Math.min(3, H - y)]);
+  const slide = [at(6), at(4)];
+  const frames = [...slide, ...Array.from({ length: 16 }, () => at(2)), ...[...slide].reverse()];
+  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0.3, y: 0.25, w: 0.4, h: 0.375 });
+});
+
+test("a card that comes for a fifth of the time beside a small thing that stays is the card, both included", () => {
+  const frames = Array.from({ length: 20 }, (_, i) => (i < 4 ? frame(card, [0, 0, 1, 1]) : frame([0, 0, 1, 1])));
+  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0, y: 0, w: 0.7, h: 0.625 });
 });
 
 test("frames that show nothing do not count against a pixel", () => {
-  const card: [number, number, number, number] = [3, 2, 4, 3];
   const frames = [frame(), frame(), frame(card), frame(card), frame(), frame()];
   // 2 visible frames: a pixel in one of them (half) belongs.
   frames[3] = frame(card, [9, 7, 1, 1]);
@@ -32,7 +44,7 @@ test("frames that show nothing do not count against a pixel", () => {
 });
 
 test("when nothing stays long the box is everything that was ever visible", () => {
-  // Forty frames, each with one other pixel: none is there for a tenth of them.
+  // Forty frames, each with one other pixel: none is there for long.
   const frames = Array.from({ length: 40 }, (_, i) => frame([i % W, Math.floor(i / W), 1, 1]));
   expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0, y: 0, w: 1, h: 0.5 });
 });
