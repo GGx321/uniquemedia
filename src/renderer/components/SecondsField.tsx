@@ -83,7 +83,7 @@ export function SecondsField({
           const n = parseSec(text);
           const next = Math.min(max, Math.max(min, n ?? 0));
           setText(formatSec(next));
-          onChange(next);
+          if (next !== value) onChange(next);
         }}
       />
       <button

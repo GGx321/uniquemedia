@@ -34,7 +34,7 @@ export function RangeField({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        style={{ ["--pct" as string]: `${((value - min) / (max - min)) * 100}%` }}
+        style={{ ["--pct" as string]: `${max > min ? ((value - min) / (max - min)) * 100 : 100}%` }}
       />
     </label>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "./api";
-import type { MetaOptions } from "../../electron/ipc";
+import type { MetaOptions, UniqueStartRequest } from "../../electron/ipc";
 import {
   SettingsPanel,
   batchOptions,
@@ -131,16 +131,20 @@ export function App() {
    *  not fit is sent too: the host reports it on its cards. */
   async function run() {
     // Drawing the captions takes a moment: a second press must not start twice.
+    // Only until the batch is sent: the host answers when it has ended, and
+    // after Stop the next one must not wait for that.
     if (plan.send.length === 0 || starting.current) return;
     starting.current = true;
+    let request;
     try {
-      await startBatch();
+      request = await prepareBatch();
     } finally {
       starting.current = false;
     }
+    if (request) await api.start(request);
   }
 
-  async function startBatch() {
+  async function prepareBatch(): Promise<UniqueStartRequest | undefined> {
     const outDir = await api.chooseOutDir();
     if (!outDir) return;
     const inputs = plan.send.slice();
@@ -156,7 +160,7 @@ export function App() {
     captions.setRunNote(null);
     const batchId = batch.begin("uniq", cardNames(inputs, state.count));
     setSide("queue");
-    await api.start({ batchId, inputs, opts: batchOptions(state, plan), copies: state.count, outDir, ...(texts.length > 0 ? { texts } : {}) });
+    return { batchId, inputs, opts: batchOptions(state, plan), copies: state.count, outDir, ...(texts.length > 0 ? { texts } : {}) };
   }
 
   /** A metadata batch: every file once, the picture untouched. */

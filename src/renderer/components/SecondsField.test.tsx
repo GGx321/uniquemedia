@@ -28,3 +28,10 @@ test("typing past a lower limit is not rewritten half-way, and leaving the field
   fireEvent.blur(field);
   expect(seen.at(-1)).toBe(5.5);
 });
+
+test("leaving the field with nothing changed reports nothing", () => {
+  const seen: number[] = [];
+  render(<SecondsField label="Delay" value={3} max={60} onChange={(n) => seen.push(n)} />);
+  fireEvent.blur(screen.getByLabelText("Delay"));
+  expect(seen).toEqual([]);
+});

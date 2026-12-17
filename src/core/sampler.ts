@@ -3,8 +3,8 @@ import { makeRng, type Rng } from "./rng";
 import { PARAMS } from "./presets";
 import { round, clamp } from "./util";
 import { samplePhotoRecipe } from "./photo/sampler";
-import { captionsNeedSec, openEnds } from "./captionFit";
-import { REVEAL_MIN_SEC, planTimeline, timelineMisfit, type Timeline } from "./timeline";
+import { captionsNeedSec, nominalOf, openEnds } from "./captionFit";
+import { REVEAL_MIN_SEC, timelineMisfit, type Timeline } from "./timeline";
 import {
   EXPORT_DIMS,
   type ExportFormat,
@@ -250,18 +250,10 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
   const exportFormat: ExportFormat =
     opts.frame && opts.exportFormat === "original" ? "reels" : opts.exportFormat;
   const frame = drawFrame(opts, exportFormat === "original" ? "reels" : exportFormat, seed);
-  const b = opts.banner;
   const captioned = opts.texts !== undefined && opts.texts.length > 0;
   const nominal =
-    (b || (opts.frame?.delaySec ?? 0) > 0 || captioned) && footageSec !== undefined
-      ? planTimeline({
-          revealSec: opts.frame?.delaySec ?? 0,
-          mainSec: footageSec,
-          banner: b ? { atSec: b.atSec, durationSec: b.info.durationSec, pauseVideo: b.pauseVideo } : null,
-          texts: opts.texts,
-        })
-      : null;
-  const segments = nominal ? fitSpeedsToTimeline(drawnSegments, nominal, b) : drawnSegments;
+    (opts.banner || (opts.frame?.delaySec ?? 0) > 0 || captioned) && footageSec !== undefined ? nominalOf(opts, footageSec) : null;
+  const segments = nominal ? fitSpeedsToTimeline(drawnSegments, nominal, opts.banner) : drawnSegments;
 
   return {
     seed,

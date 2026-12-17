@@ -13,6 +13,7 @@ type CopyErrorCb = Parameters<Api["onCopyError"]>[0];
 let lastId = "";
 const bridge: { copyError?: CopyErrorCb } = {};
 const started: UniqueStartRequest[] = [];
+let neverEnds = false;
 
 const video = (durationSec: number) => ({ kind: "video" as const, durationSec, width: 1080, height: 1920, hasAudio: true });
 const files: Record<string, FileInfo> = {
@@ -25,7 +26,8 @@ const fakeApi: Api = makeFakeApi({
   pickFiles: async () => Object.keys(files),
   inspectFiles: async (paths) => paths.map((p) => files[p]),
   pickBanner: async () => ({ path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false, box: { x: 0, y: 0, w: 1, h: 1 } }),
-  start: async (req) => { started.push(req); lastId = req.batchId; },
+  // The real host answers when the batch has ended, which may be never.
+  start: async (req) => { started.push(req); lastId = req.batchId; if (neverEnds) await new Promise(() => {}); },
   onCopyError: (cb) => { bridge.copyError = cb; },
 });
 
@@ -34,7 +36,7 @@ beforeAll(async () => {
   installApi(fakeApi);
   ({ App } = await import("./App"));
 });
-beforeEach(() => { started.length = 0; });
+beforeEach(() => { started.length = 0; neverEnds = false; });
 
 const runButton = (): HTMLButtonElement => {
   const b = screen.getByRole("button", { name: "Uniquify" });
@@ -112,6 +114,18 @@ test("while a batch runs the settings are locked and the list is read-only", asy
   expect(document.querySelector("fieldset.lock")?.hasAttribute("disabled")).toBe(true);
   expect(screen.queryByRole("button", { name: /Remove long.mp4/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Add more/ })).toBeNull();
+});
+
+test("after Stop the batch can be run again at once, though the stopped one has not ended; a double press starts one", async () => {
+  neverEnds = true;
+  render(<App />);
+  await addFiles();
+  fireEvent.click(runButton());
+  fireEvent.click(runButton());
+  fireEvent.click(await screen.findByRole("button", { name: /Stop/ }));
+  expect(started.length).toBe(1);
+  fireEvent.click(await screen.findByRole("button", { name: "Uniquify" }));
+  await waitFor(() => expect(started.length).toBe(2));
 });
 
 test("the first video carries the preview mark", async () => {

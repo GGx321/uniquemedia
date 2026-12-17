@@ -1,6 +1,8 @@
+import { nominalOf, openEnds } from "./captionFit";
 import { JPEG_QUALITIES } from "./photo/presets";
 import type { PhotoRecipe } from "./photo/types";
 import { drawFrame, drawTilt } from "./sampler";
+import { footageSec } from "./timeline";
 import type {
   ExportFormat,
   FirstFrame,
@@ -98,7 +100,7 @@ export function plainRecipe(opts: ResolvedCopyOptions, info: MediaInfo, seed: nu
     firstFrame,
     ...(frame ? { frame } : {}),
     ...(opts.banner ? { banner: opts.banner } : {}),
-    ...(opts.texts && opts.texts.length > 0 ? { texts: opts.texts } : {}),
+    ...(opts.texts && opts.texts.length > 0 ? { texts: openEnds(opts.texts, nominalOf(opts, footageSec(info))) } : {}),
     ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
     video: tilt ? [tilt, ...encode] : encode,
   };

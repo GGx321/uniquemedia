@@ -1,5 +1,5 @@
-import { footageClockOf, type Timeline } from "./timeline";
-import type { TextLayer } from "./types";
+import { footageClockOf, planTimeline, type Timeline } from "./timeline";
+import type { ResolvedCopyOptions, TextLayer } from "./types";
 
 /*
  * Captions against the drawn speeds. A caption's time is given on the nominal
@@ -11,6 +11,17 @@ import type { TextLayer } from "./types";
 const MIN_SHOWN_SEC = 1;
 /** Closer to the end than this is the end: the length is shown rounded. */
 const END_TOLERANCE_SEC = 0.05;
+
+/** The copy the options describe, at speed 1. */
+export function nominalOf(opts: Pick<ResolvedCopyOptions, "banner" | "frame" | "texts">, footageSec: number): Timeline {
+  const b = opts.banner;
+  return planTimeline({
+    revealSec: opts.frame?.delaySec ?? 0,
+    mainSec: footageSec,
+    banner: b ? { atSec: b.atSec, durationSec: b.info.durationSec, pauseVideo: b.pauseVideo } : null,
+    texts: opts.texts,
+  });
+}
 
 /** A caption told to end where the nominal copy ends runs to the end of the
  *  real one, whatever its length. */

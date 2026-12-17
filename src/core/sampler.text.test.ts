@@ -2,7 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { sampleRecipe } from "./sampler";
 import { plainRecipe } from "./passthrough";
 import { recipeTimeline } from "./timeline";
-import type { MediaInfo, ResolvedCopyOptions, TextLayer } from "./types";
+import type { MediaInfo, ResolvedBanner, ResolvedCopyOptions, TextLayer } from "./types";
 
 const base: ResolvedCopyOptions = {
   strength: 1, exportFormat: "reels", keepTrendAudio: false, allowMirror: false, targetDistance: 38,
@@ -43,6 +43,24 @@ describe("the drawn speeds make a copy a little shorter or longer than its sourc
   test("a caption in the video's last moments is seen in every copy for as long as it was asked for", () => {
     for (const { on } of draws(caption(29.5, 30))) expect(on.endSec - on.startSec).toBeGreaterThan(0.45);
     for (const { on } of draws(caption(28, null))) expect(on.endSec - on.startSec).toBeGreaterThan(0.95);
+  });
+
+  test("a caption after a pausing banner is placed on the copy's clock and is seen as well", () => {
+    const banner: ResolvedBanner = {
+      path: "/b.mov", atSec: 5, volume: 1, pauseVideo: true,
+      info: { kind: "video", durationSec: 4, width: 2, height: 2, hasAudio: false }, key: { mode: "opaque" },
+    };
+    // 30 s of footage and a hold of 4 s: the copy is 34 s long.
+    for (let seed = 0; seed < 300; seed++) {
+      const t = recipeTimeline(sampleRecipe({ ...base, banner, texts: [caption(33.5, 34)] }, seed, 1, 30), long);
+      const on = t.texts?.[0] ?? { startSec: 0, endSec: 0 };
+      expect(on.endSec - on.startSec).toBeGreaterThan(0.45);
+    }
+  });
+
+  test("a copy that is not uniquified keeps a caption to its end too, when its length is a little over", () => {
+    const odd: MediaInfo = { ...info, durationSec: 4.03 };
+    expect(plainRecipe({ ...base, texts: [caption(1, 4)] }, odd, 3).texts?.[0].toSec).toBeNull();
   });
 
   test("a caption given the video's length as its end stays to the end of a longer copy", () => {
