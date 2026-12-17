@@ -8,7 +8,7 @@ const video = (durationSec: number): MediaInfo => ({ kind: "video", durationSec,
 const photo: MediaInfo = { kind: "photo", durationSec: 0, width: 4000, height: 3000, hasAudio: false };
 const ready = (info: MediaInfo): FileEntry => ({ state: "ready", info });
 
-const banner = { path: "/b.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false, box: { x: 0, y: 0, w: 1, h: 1 }, atSec: 0, volume: 1, pauseVideo: false };
+const banner = { path: "/b.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: false, box: { x: 0, y: 0, w: 1, h: 1 }, atSec: 0, volume: 1, pauseVideo: false, size: 1, at: null };
 const withBanner = (patch: Partial<typeof banner>, s: SettingsState = initialSettings): SettingsState => ({
   ...s,
   banner: { ...banner, ...patch },

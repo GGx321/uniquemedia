@@ -16,8 +16,12 @@ import { Segmented } from "./components/AdvancedPanel";
 import { LangSwitch } from "./components/LangSwitch";
 import { MetaPanel } from "./components/MetaPanel";
 import { UpdateStrip } from "./components/UpdateStrip";
+import { maxBannerSize } from "../core/bannerPlace";
+import { MAX_BANNER_SIZE } from "../core/limits";
 import { m } from "../i18n";
+import type { BannerPatch } from "./preview/BannerHandles";
 import { PreviewPlayer } from "./preview/PreviewPlayer";
+import { outputAspect } from "./preview/previewLook";
 import { planBatch, previewSourceOf } from "./batchPlan";
 import { chooseLang, useLang } from "./lang";
 import { useBatch } from "./useBatch";
@@ -73,6 +77,13 @@ export function App() {
     () => previewSourceOf(uniqFiles.paths, uniqFiles.entries),
     [uniqFiles.paths, uniqFiles.entries]
   );
+  // The ratio is all the largest size depends on, so the frame is taken as aspect x 1.
+  const bannerMaxSize = useMemo(() => {
+    const b = state.banner;
+    if (!b) return MAX_BANNER_SIZE;
+    const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
+    return maxBannerSize({ w: aspect, h: 1 }, { w: b.width, h: b.height }, b.box);
+  }, [state.banner, previewOptions, previewSource]);
   // The first video's frame for the distortion preview; null while it loads
   // and when there is no video.
   const [poster, setPoster] = useState<string | null>(null);
@@ -141,6 +152,11 @@ export function App() {
     setState((s) => ({ ...s, advanced: { ...s.advanced, cover } }));
   }
 
+  /** A move or a resize made on the preview goes into the banner's settings. */
+  function changeBanner(patch: BannerPatch) {
+    setState((s) => (s.banner ? { ...s, banner: { ...s.banner, ...patch } } : s));
+  }
+
   /** The same for the banner; the one chosen before keeps its settings. */
   async function pickBanner() {
     const pick = await api.pickBanner();
@@ -206,6 +222,7 @@ export function App() {
               onStop={batch.stop}
               onPickCover={pickCover}
               onPickBanner={pickBanner}
+              bannerMaxSize={bannerMaxSize}
               poster={poster}
             />
           ) : (
@@ -263,6 +280,7 @@ export function App() {
               cover={state.advanced.cover}
               active={previewShown}
               videoCount={plan.videos}
+              onBannerChange={batch.running ? undefined : changeBanner}
             />
           </div>
           {!previewShown && queueShown && batch.notice && (

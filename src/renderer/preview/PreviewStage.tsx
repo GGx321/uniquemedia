@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { BannerPlacement } from "../../core/bannerPlace";
 import type { TimelineState } from "../../core/timeline";
+import { BannerHandles, type BannerEdit } from "./BannerHandles";
 import type { PreviewLook } from "./previewLook";
 
 export interface Scene {
@@ -9,6 +11,8 @@ export interface Scene {
   state: TimelineState;
   mainUrl: string;
   bannerUrl: string | null;
+  /** Where the banner lands in the frame, from the same function the render uses. */
+  bannerPlace: BannerPlacement | null;
   /** Frame 0 of the copy: black, or the cover's picture. */
   firstFrame: { kind: "black" } | { kind: "cover"; src: string } | null;
   main: RefObject<HTMLVideoElement | null>;
@@ -56,11 +60,14 @@ export function PreviewStage({
   aspect,
   scene,
   onClick,
+  bannerEdit,
   children,
 }: {
   aspect: number;
   scene: Scene | null;
   onClick?: () => void;
+  /** Absent: the banner cannot be moved here (a batch is running). */
+  bannerEdit?: BannerEdit;
   children?: ReactNode;
 }) {
   const [ref, width] = useWidth();
@@ -84,6 +91,9 @@ export function PreviewStage({
         >
           <Layers scene={scene} />
         </div>
+      )}
+      {scene && out && bannerEdit && scene.bannerPlace && scene.state.bannerSec !== null && k > 0 && (
+        <BannerHandles edit={bannerEdit} out={out} k={k} card={scene.bannerPlace.card} onToggle={() => onClick?.()} />
       )}
       {children}
     </div>
@@ -138,14 +148,20 @@ function Layers({ scene }: { scene: Scene }) {
           </div>
         </div>
       </div>
-      {scene.bannerUrl && (
+      {scene.bannerUrl && scene.bannerPlace && (
         <video
           ref={scene.banner}
           className="pv-banner"
           src={scene.bannerUrl}
           playsInline
           preload="auto"
-          style={{ visibility: state.bannerSec !== null ? "visible" : "hidden" }}
+          style={{
+            left: px((look.out.w - scene.bannerPlace.w) / 2 + scene.bannerPlace.dx),
+            top: px((look.out.h - scene.bannerPlace.h) / 2 + scene.bannerPlace.dy),
+            width: px(scene.bannerPlace.w),
+            height: px(scene.bannerPlace.h),
+            visibility: state.bannerSec !== null ? "visible" : "hidden",
+          }}
         />
       )}
       {scene.firstFrame?.kind === "black" && <div className="pv-first" />}

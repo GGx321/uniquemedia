@@ -19,6 +19,7 @@ export function isBannerMoved(b: Pick<BannerOptions, "size" | "at">): boolean {
 }
 
 export interface Size { w: number; h: number }
+export interface Point { x: number; y: number }
 
 export interface BannerPlacement {
   /** The whole banner picture in the frame, output pixels, even size. */
@@ -84,4 +85,12 @@ export function placeBanner(out: Size, picture: Size, box: PictureBox, b: Pick<B
       h: Math.round(box.h * h),
     },
   };
+}
+
+/** Keeps the middle of a card of size `card` where the whole card is inside
+ *  the frame; a card wider than the frame has its middle on the frame's. */
+export function clampCardMiddle(out: Size, card: Size, mid: Point): Point {
+  const one = (frame: number, len: number, at: number): number =>
+    len >= frame ? frame / 2 : Math.min(frame - len / 2, Math.max(len / 2, at));
+  return { x: one(out.w, card.w, mid.x), y: one(out.h, card.h, mid.y) };
 }

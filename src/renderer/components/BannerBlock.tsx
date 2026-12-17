@@ -4,7 +4,8 @@ import { basename, splitName } from "../util";
 import { CrossGlyph, PlusGlyph } from "./glyphs";
 import { RangeField } from "./RangeField";
 import { SecondsField } from "./SecondsField";
-import { MAX_BANNER_START_SEC } from "../../core/limits";
+import { isBannerMoved } from "../../core/bannerPlace";
+import { MAX_BANNER_START_SEC, MIN_BANNER_SIZE } from "../../core/limits";
 
 /** The banner as the settings hold it: the file the host recognised and what
  *  the user chose about it. */
@@ -14,11 +15,23 @@ export interface BannerValue extends BannerPick {
   /** 0..1 */
   volume: number;
   pauseVideo: boolean;
+  /** Against the banner fitted inside the frame; 1 is where it always was. */
+  size: number;
+  /** Where the middle of its card goes, in fractions of the frame; null is
+   *  where the file has it. */
+  at: { x: number; y: number } | null;
 }
 
 export function bannerFrom(pick: BannerPick, previous: BannerValue | null): BannerValue {
   // A banner swapped for another keeps how the user set it up.
-  return { ...pick, atSec: previous?.atSec ?? 0, volume: previous?.volume ?? 1, pauseVideo: previous?.pauseVideo ?? false };
+  return {
+    ...pick,
+    atSec: previous?.atSec ?? 0,
+    volume: previous?.volume ?? 1,
+    pauseVideo: previous?.pauseVideo ?? false,
+    size: previous?.size ?? 1,
+    at: previous?.at ?? null,
+  };
 }
 
 /**
@@ -29,6 +42,7 @@ export function bannerFrom(pick: BannerPick, previous: BannerValue | null): Bann
 export function BannerBlock({
   value,
   misfits,
+  maxSize,
   onPick,
   onChange,
   onRemove,
@@ -36,6 +50,8 @@ export function BannerBlock({
   value: BannerValue | null;
   /** How many files of the list the banner does not fit. */
   misfits: number;
+  /** The largest size at which the card still fits the previewed video's frame. */
+  maxSize: number;
   onPick: () => void;
   onChange: (v: BannerValue) => void;
   onRemove: () => void;
@@ -71,6 +87,19 @@ export function BannerBlock({
         <span className="adv-label">{t.appearsAfter}</span>
         <SecondsField label={t.appearsAfter} value={value.atSec} max={MAX_BANNER_START_SEC} onChange={(atSec) => onChange({ ...value, atSec })} />
       </div>
+      <RangeField
+        label={t.size}
+        value={Math.min(value.size, maxSize)}
+        min={MIN_BANNER_SIZE}
+        max={maxSize}
+        step={0.01}
+        onChange={(size) => onChange({ ...value, size })}
+      />
+      {isBannerMoved(value) && (
+        <button type="button" className="ghost-btn banner-reset" onClick={() => onChange({ ...value, size: 1, at: null })}>
+          {t.reset}
+        </button>
+      )}
       <RangeField
         label={t.volume}
         value={value.volume}

@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Api, BannerPick, CoverPick } from "../../../electron/ipc";
+import { maxBannerSize, placeBanner } from "../../core/bannerPlace";
+import { MIN_BANNER_SIZE } from "../../core/limits";
 import { footageSec, nominalTimeline, stateAt, timelineMisfit } from "../../core/timeline";
 import type { CopyOptions, MediaInfo } from "../../core/types";
 import { m } from "../../i18n";
 import { useLang } from "../lang";
+import type { BannerPatch } from "./BannerHandles";
 import { clockTime } from "./formatTime";
 import { PreviewStage, type Scene } from "./PreviewStage";
 import { PreviewTimeline } from "./PreviewTimeline";
 import { buildLook, hasRandomLook, outputAspect, previewRecipe, type PreviewLook } from "./previewLook";
 import { useClip } from "./useClip";
+import { useBannerPeek } from "./useBannerPeek";
 import { usePlayback } from "./usePlayback";
 
 export type PreviewApi = Pick<Api, "previewSource" | "previewBanner" | "previewCancel" | "previewBackgrounds">;
@@ -22,6 +26,8 @@ export interface PreviewPlayerProps {
   /** False (hidden, or a batch is running) pauses and releases the sound. */
   active: boolean;
   videoCount: number;
+  /** Moving and resizing the banner on the picture: absent while a batch runs. */
+  onBannerChange?: (patch: BannerPatch) => void;
   /** Tests and the harness pass a fake; the app uses `window.api`. */
   api?: PreviewApi;
 }
@@ -50,7 +56,7 @@ function useBackgrounds(wanted: boolean, api: PreviewApi): string[] | null {
 }
 
 export function PreviewPlayer(props: PreviewPlayerProps) {
-  const { source, options, banner, cover, active, videoCount } = props;
+  const { source, options, banner, cover, active, videoCount, onBannerChange } = props;
   const api = props.api ?? window.api;
   const lang = useLang();
   const t = m().preview;
@@ -78,26 +84,40 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
         },
         bannerSec
       ),
-    [info, options.frame, options.frameDelaySec, options.banner, bannerWanted, bannerSec]
+    [info, options.frame, options.frameDelaySec, options.banner?.atSec, options.banner?.pauseVideo, bannerWanted, bannerSec]
   );
   const misfit = video ? timelineMisfit(timeline) : null;
   const axisSec = Math.max(timeline.totalSec, timeline.banner ? timeline.banner.startSec + timeline.banner.durationSec : 0);
 
+  // The look does not read the banner, so a banner that is moved or resized
+  // must not rebuild it: the options it sees change only with the rest.
+  const lookKey = JSON.stringify({ ...options, banner: null });
+  const lookOptions = useMemo(() => options, [lookKey]);
   const look = useMemo((): { look: PreviewLook } | { error: string } | null => {
     if (!video || !info) return null;
-    if (options.frame && backgrounds === null) return null;
+    if (lookOptions.frame && backgrounds === null) return null;
     try {
-      const recipe = previewRecipe({ options, backgrounds: backgrounds ?? [] }, info, SEED_BASE + variant * SEED_STEP);
+      const recipe = previewRecipe({ options: lookOptions, backgrounds: backgrounds ?? [] }, info, SEED_BASE + variant * SEED_STEP);
       return { look: buildLook(recipe, info) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : m().preview.buildFailed };
     }
     // The language is a dependency because the failure's fallback sentence is in it.
-  }, [video, info, options, backgrounds, variant, lang]);
+  }, [video, info, lookOptions, backgrounds, variant, lang]);
+
+  const bannerPlan = useMemo(() => {
+    if (!bannerWanted || !banner || !look || !("look" in look)) return null;
+    const picture = { w: banner.width, h: banner.height };
+    const out = look.look.out;
+    return {
+      place: placeBanner(out, picture, banner.box, { size: options.banner?.size, at: options.banner?.at }),
+      maxSize: maxBannerSize(out, picture, banner.box),
+    };
+  }, [bannerWanted, banner, look, options.banner?.size, options.banner?.at]);
 
   const bannerOk = !bannerWanted || bannerClip.status === "ready" || bannerClip.status === "error";
   const ready = mainClip.status === "ready" && look !== null && "look" in look && bannerOk;
-  const pb = usePlayback({
+  const playback = usePlayback({
     timeline,
     endSec: axisSec,
     active,
@@ -108,6 +128,11 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
     bannerVolume: options.banner?.volume ?? 1,
     muted,
   });
+  const laid =
+    mainClip.status === "ready" && bannerClip.status === "ready" && banner
+      ? JSON.stringify([banner.path, options.banner?.size, options.banner?.at])
+      : null;
+  const pb = useBannerPeek(playback, timeline, laid);
 
   const state = stateAt(timeline, pb.t);
   const firstFrame: Scene["firstFrame"] =
@@ -124,11 +149,24 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           state,
           mainUrl: mainClip.url,
           bannerUrl: bannerClip.status === "ready" ? bannerClip.url : null,
+          bannerPlace: bannerPlan?.place ?? null,
           firstFrame,
           main: mainRef,
           banner: bannerRef,
         }
       : null;
+
+  const bannerEdit =
+    onBannerChange && bannerPlan
+      ? {
+          size: Math.min(options.banner?.size ?? 1, bannerPlan.maxSize),
+          minSize: MIN_BANNER_SIZE,
+          maxSize: bannerPlan.maxSize,
+          onChange: onBannerChange,
+          scrub: pb.scrub,
+          playing: pb.playing,
+        }
+      : undefined;
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== " " || (e.target instanceof Element && e.target.closest("button"))) return;
@@ -166,7 +204,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
       </header>
 
       <div className="pv-stage-box">
-        <PreviewStage aspect={aspect} scene={scene} onClick={pb.toggle}>
+        <PreviewStage aspect={aspect} scene={scene} onClick={pb.toggle} bannerEdit={bannerEdit}>
           {message}
         </PreviewStage>
       </div>

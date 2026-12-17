@@ -2049,6 +2049,9 @@ fieldset.lock {
   font-weight: 500;
   letter-spacing: -0.01em;
 }
+.banner-reset {
+  align-self: flex-start;
+}
 .banner-len {
   flex: none;
   font-family: var(--font-mono);

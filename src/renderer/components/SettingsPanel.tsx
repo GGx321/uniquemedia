@@ -1,5 +1,6 @@
 import type { CopyOptions, ExportFormat, PhotoCopyOptions, StartOptions } from "../../core/types";
-import { MAX_BATCH_COPIES } from "../../core/limits";
+import { isBannerMoved } from "../../core/bannerPlace";
+import { MAX_BANNER_SIZE, MAX_BATCH_COPIES } from "../../core/limits";
 import { m } from "../../i18n";
 import type { BannerPick } from "../../../electron/ipc";
 import type { BatchPlan, Verdict } from "../batchPlan";
@@ -80,7 +81,14 @@ export function settingsToOptions(s: SettingsState): CopyOptions {
     ...(s.advanced.frame ? { frameDelaySec: s.advanced.frameDelaySec } : {}),
     videoVolume: s.advanced.videoVolume,
     banner: s.banner
-      ? { path: s.banner.path, atSec: s.banner.atSec, volume: s.banner.volume, pauseVideo: s.banner.pauseVideo }
+      ? {
+          path: s.banner.path,
+          atSec: s.banner.atSec,
+          volume: s.banner.volume,
+          pauseVideo: s.banner.pauseVideo,
+          // Only a moved banner says where: an untouched one sends what it always did.
+          ...(isBannerMoved(s.banner) ? { size: s.banner.size, at: s.banner.at } : {}),
+        }
       : null,
     // Video only: the CapCut mark is a MOV-container key, so it rides with the
     // video options, not the photo ones (like `keepTrendAudio` above).
@@ -133,6 +141,7 @@ export function SettingsPanel({
   onStop,
   onPickCover,
   onPickBanner,
+  bannerMaxSize = MAX_BANNER_SIZE,
   poster = null,
 }: {
   files: string[];
@@ -150,6 +159,8 @@ export function SettingsPanel({
   onPickCover: () => void;
   /** Opens the host's dialog for the banner; the host puts the result on `state.banner`. */
   onPickBanner: () => void;
+  /** The largest banner size that fits the previewed video's frame. */
+  bannerMaxSize?: number;
   /** A frame of the first video for the distortion preview. */
   poster?: string | null;
 }) {
@@ -182,6 +193,7 @@ export function SettingsPanel({
           <BannerBlock
             value={state.banner}
             misfits={plan.misfits}
+            maxSize={bannerMaxSize}
             onPick={onPickBanner}
             onChange={(banner) => set({ banner })}
             onRemove={() => set({ banner: null })}

@@ -5,6 +5,7 @@ import {
   coverMissing,
   settingsToOptions,
   settingsToPhotoOptions,
+  withBanner,
   type SettingsState,
 } from "./SettingsPanel";
 import { planBatch } from "../batchPlan";
@@ -99,11 +100,25 @@ test("settingsToOptions maps every CopyOptions field", () => {
 test("the banner goes out as its path and its three choices, and the delay only with the frame on", () => {
   const banner = {
     path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true, box: { x: 0, y: 0, w: 1, h: 1 },
-    atSec: 3.5, volume: 0.6, pauseVideo: true,
+    atSec: 3.5, volume: 0.6, pauseVideo: true, size: 1, at: null,
   };
   const opts = settingsToOptions({ ...state, banner, advanced: { ...state.advanced, frame: false } });
   expect(opts.banner).toEqual({ path: "/b/promo.webm", atSec: 3.5, volume: 0.6, pauseVideo: true });
   expect("frameDelaySec" in opts).toBe(false);
+});
+
+test("a moved banner sends its size and place; a banner swapped for another keeps them", () => {
+  const banner = {
+    path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true, box: { x: 0, y: 0, w: 1, h: 1 },
+    atSec: 3.5, volume: 0.6, pauseVideo: true, size: 1.4, at: { x: 0.5, y: 0.25 },
+  };
+  expect(settingsToOptions({ ...state, banner }).banner).toEqual({
+    path: "/b/promo.webm", atSec: 3.5, volume: 0.6, pauseVideo: true, size: 1.4, at: { x: 0.5, y: 0.25 },
+  });
+  const sizeOnly = settingsToOptions({ ...state, banner: { ...banner, at: null } }).banner;
+  expect(sizeOnly).toMatchObject({ size: 1.4, at: null });
+  const swapped = withBanner({ ...state, banner }, { ...banner, path: "/b/other.webm" });
+  expect(swapped.banner).toMatchObject({ path: "/b/other.webm", size: 1.4, at: { x: 0.5, y: 0.25 } });
 });
 
 test("distortion rides with the video options and is dropped for a photo", () => {

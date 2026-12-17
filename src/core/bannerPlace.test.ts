@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isBannerMoved, maxBannerSize, placeBanner, WHOLE_PICTURE } from "./bannerPlace";
+import { clampCardMiddle, isBannerMoved, maxBannerSize, placeBanner, WHOLE_PICTURE } from "./bannerPlace";
 import { MAX_BANNER_SIZE } from "./limits";
 import type { PictureBox } from "./types";
 
@@ -64,4 +64,19 @@ test("a banner that fills the frame cannot grow", () => {
 
 test("the maximum never passes the limit for a tiny card", () => {
   expect(maxBannerSize(reels, picture, { x: 0.45, y: 0.45, w: 0.01, h: 0.01 })).toBe(MAX_BANNER_SIZE);
+});
+
+const clampOut = { w: 1080, h: 1920 };
+const clampCard = { w: 480, h: 200 };
+
+test("clampCardMiddle keeps the whole card inside, and lets an inside middle alone", () => {
+  expect(clampCardMiddle(clampOut, clampCard, { x: 540, y: 960 })).toEqual({ x: 540, y: 960 });
+  expect(clampCardMiddle(clampOut, clampCard, { x: -50, y: 5000 })).toEqual({ x: 240, y: 1820 });
+  // The limit itself is kept, one step past it is pulled back.
+  expect(clampCardMiddle(clampOut, clampCard, { x: 240, y: 100 })).toEqual({ x: 240, y: 100 });
+  expect(clampCardMiddle(clampOut, clampCard, { x: 239, y: 99 })).toEqual({ x: 240, y: 100 });
+});
+
+test("clampCardMiddle puts a card as wide as the frame in the frame's middle", () => {
+  expect(clampCardMiddle(clampOut, { w: 1080, h: 200 }, { x: 100, y: 960 }).x).toBe(540);
 });
