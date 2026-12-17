@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Point, Size } from "../../core/bannerPlace";
 import { m } from "../../i18n";
 import { DRAG_SLOP_PX, dragMiddle, dragSize, nudgeMiddle, nudgeSize } from "./bannerDrag";
@@ -61,12 +61,22 @@ export function BannerHandles({
   onToggle: () => void;
 }) {
   const layer = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
   const [guide, setGuide] = useState({ x: false, y: false });
   const scrub = useRef(edit.scrub);
   scrub.current = edit.scrub;
   const middle = { x: card.x + card.w / 2, y: card.y + card.h / 2 };
+
+  // The card goes away when the banner's time ends: the keyboard goes back to
+  // the player, or Space would stop working after a click on the banner.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    return () => {
+      if (el && el === document.activeElement) el.closest<HTMLElement>(".pv")?.focus({ preventScroll: true });
+    };
+  }, []);
 
   // Leaving the screen in the middle of a drag must not keep playback held.
   useEffect(
@@ -77,7 +87,7 @@ export function BannerHandles({
   );
 
   const down = (e: PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag.current) return;
     const corner = e.target instanceof HTMLElement && e.target.dataset.corner !== undefined;
     const origin = layer.current?.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -122,9 +132,9 @@ export function BannerHandles({
   };
 
   /** The one end of a drag: a release, a cancel, or the capture lost. */
-  const finish = (toggle: boolean): void => {
+  const finish = (e: PointerEvent<HTMLDivElement>, toggle: boolean): void => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || e.pointerId !== d.id) return;
     drag.current = null;
     setDragging(false);
     setGuide({ x: false, y: false });
@@ -158,6 +168,7 @@ export function BannerHandles({
       {guide.x && <span className="pv-guide is-v" style={{ left: `${(out.w / 2) * k}px` }} aria-hidden />}
       {guide.y && <span className="pv-guide is-h" style={{ top: `${(out.h / 2) * k}px` }} aria-hidden />}
       <div
+        ref={cardRef}
         className={`pv-card${edit.playing ? " is-quiet" : ""}${dragging ? " is-dragging" : ""}`}
         role="group"
         tabIndex={0}
@@ -165,9 +176,9 @@ export function BannerHandles({
         style={{ left: `${card.x * k}px`, top: `${card.y * k}px`, width: `${card.w * k}px`, height: `${card.h * k}px` }}
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={() => finish(true)}
-        onPointerCancel={() => finish(false)}
-        onLostPointerCapture={() => finish(false)}
+        onPointerUp={(e) => finish(e, true)}
+        onPointerCancel={(e) => finish(e, false)}
+        onLostPointerCapture={(e) => finish(e, false)}
         onKeyDown={key}
         // The press already did what a click on the stage does.
         onClick={(e) => e.stopPropagation()}

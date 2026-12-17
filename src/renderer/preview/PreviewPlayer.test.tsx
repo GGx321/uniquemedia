@@ -6,7 +6,6 @@ import { initialSettings, settingsToOptions } from "../components/SettingsPanel"
 import type { MediaInfo } from "../../core/types";
 import type { BannerPick } from "../../../electron/ipc";
 import type { BannerValue } from "../components/BannerBlock";
-import { WHOLE_PICTURE } from "../../core/bannerPlace";
 
 const api: PreviewApi = {
   previewSource: () => new Promise(() => {}),
@@ -35,7 +34,7 @@ test("a delay too long for the video is said under the preview", () => {
 const clipOf = (durationSec: number) =>
   Promise.resolve({ bytes: new Uint8Array([1]), width: 1080, height: 1920, durationSec, hasAudio: false });
 const readyApi: PreviewApi = { ...api, previewSource: () => clipOf(10), previewBanner: () => clipOf(4) };
-const pick: BannerPick = { path: "/b.webm", durationSec: 4, width: 1080, height: 1920, hasAudio: false, box: WHOLE_PICTURE };
+const pick: BannerPick = { path: "/b.webm", durationSec: 4, width: 1080, height: 1920, hasAudio: false, box: { x: 0.2, y: 0.4, w: 0.6, h: 0.2 } };
 const bannerAt = (size: number): BannerValue => ({ ...pick, atSec: 6, volume: 1, pauseVideo: false, size, at: null });
 const video = { path: "/v.mp4", info: { kind: "video", durationSec: 10, width: 1080, height: 1920, hasAudio: false } as const };
 
@@ -78,4 +77,21 @@ test("a moment the user has gone to is where Play starts", async () => {
   fireEvent.keyDown(r.getByRole("slider"), { key: "Home" });
   fireEvent.click(r.getByRole("button", { name: "Play" }));
   expect(clock().startsWith("0:00")).toBe(true);
+});
+
+test("the outline is round the banner's card, not round its whole picture", async () => {
+  URL.createObjectURL = () => "blob:test";
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  // Half the frame's width: a stage scale of 0.5.
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 540 });
+  try {
+    const b = bannerAt(1);
+    const r = render(
+      <PreviewPlayer source={video} options={settingsToOptions({ ...initialSettings, banner: b })} banner={b} cover={null} active videoCount={1} api={readyApi} onBannerChange={() => {}} />
+    );
+    const card = await waitFor(() => r.getByRole("group"));
+    expect([card.style.left, card.style.top, card.style.width, card.style.height]).toEqual(["108px", "384px", "324px", "192px"]);
+  } finally {
+    if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+  }
 });

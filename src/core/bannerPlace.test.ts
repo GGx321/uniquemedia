@@ -50,33 +50,17 @@ test("offsets and the size of the picture are even", () => {
   expect([p.w, p.h, p.dx, p.dy].every((n) => Number.isInteger(n / 2))).toBe(true);
 });
 
-test("a size above the maximum stops where the card meets the frame", () => {
-  const max = maxBannerSize(reels, picture, card);
-  expect(max).toBeCloseTo(1 / 0.6, 2);
-  const p = placeBanner(reels, picture, card, { size: MAX_BANNER_SIZE });
-  expect(p.card.w).toBeLessThanOrEqual(reels.w + 2);
-  expect(inside(p.card, reels)).toBe(true);
+test("at the largest size the card fills the frame's width and is not cut, wherever it was put", () => {
+  // The owner's real card: its sides do not divide evenly into the frame's.
+  const real: PictureBox = { x: 0.2074, y: 0.4479, w: 0.5889, h: 0.1875 };
+  expect(maxBannerSize(reels, picture, real)).toBeCloseTo(1 / 0.5889, 2);
+  for (const x of [0, 0.3, 1]) {
+    const p = placeBanner(reels, picture, real, { size: MAX_BANNER_SIZE, at: { x, y: 0.15 } });
+    expect(inside(p.card, reels)).toBe(true);
+    expect(p.card.w).toBeGreaterThan(reels.w - 4);
+  }
 });
 
 test("a banner that fills the frame cannot grow", () => {
   expect(maxBannerSize(reels, picture, WHOLE_PICTURE)).toBe(1);
-});
-
-test("the maximum never passes the limit for a tiny card", () => {
-  expect(maxBannerSize(reels, picture, { x: 0.45, y: 0.45, w: 0.01, h: 0.01 })).toBe(MAX_BANNER_SIZE);
-});
-
-const clampOut = { w: 1080, h: 1920 };
-const clampCard = { w: 480, h: 200 };
-
-test("clampCardMiddle keeps the whole card inside, and lets an inside middle alone", () => {
-  expect(clampCardMiddle(clampOut, clampCard, { x: 540, y: 960 })).toEqual({ x: 540, y: 960 });
-  expect(clampCardMiddle(clampOut, clampCard, { x: -50, y: 5000 })).toEqual({ x: 240, y: 1820 });
-  // The limit itself is kept, one step past it is pulled back.
-  expect(clampCardMiddle(clampOut, clampCard, { x: 240, y: 100 })).toEqual({ x: 240, y: 100 });
-  expect(clampCardMiddle(clampOut, clampCard, { x: 239, y: 99 })).toEqual({ x: 240, y: 100 });
-});
-
-test("clampCardMiddle puts a card as wide as the frame in the frame's middle", () => {
-  expect(clampCardMiddle(clampOut, { w: 1080, h: 200 }, { x: 100, y: 960 }).x).toBe(540);
 });

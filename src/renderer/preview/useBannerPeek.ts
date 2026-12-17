@@ -24,10 +24,16 @@ export function useBannerPeek(pb: Playback, timeline: Timeline, laid: string | n
   const b = timeline.banner;
 
   useEffect(() => {
-    if (seen.current === laid) return;
+    if (!b) {
+      seen.current = null;
+      peeking.current = false;
+      return;
+    }
+    // Null under a banner that is still there: a clip is being made, and the
+    // same banner coming back is not a change.
+    if (laid === null || seen.current === laid) return;
     seen.current = laid;
-    if (laid === null) peeking.current = false;
-    if (laid === null || !b || pb.playing || held.current) return;
+    if (pb.playing || held.current) return;
     const edge = Math.min(EDGE_SEC, b.durationSec / 4);
     const into = pb.t - b.startSec;
     if (into >= edge && into <= b.durationSec - edge) return;
@@ -47,10 +53,9 @@ export function useBannerPeek(pb: Playback, timeline: Timeline, laid: string | n
       pb.seek(sec);
     },
     scrub: {
-      // A drag over a running clip holds it and then lets it go on: not a
-      // pause to look at the banner in.
+      // The moment under a drag is the one the user is looking at.
       begin: () => {
-        held.current = pb.playing;
+        held.current = true;
         pb.scrub.begin();
       },
       end: () => {

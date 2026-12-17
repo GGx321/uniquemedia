@@ -1,6 +1,6 @@
 import type { CopyOptions, ExportFormat, PhotoCopyOptions, StartOptions } from "../../core/types";
 import { isBannerMoved } from "../../core/bannerPlace";
-import { MAX_BANNER_SIZE, MAX_BATCH_COPIES } from "../../core/limits";
+import { MAX_BATCH_COPIES } from "../../core/limits";
 import { m } from "../../i18n";
 import type { BannerPick } from "../../../electron/ipc";
 import type { BatchPlan, Verdict } from "../batchPlan";
@@ -141,7 +141,7 @@ export function SettingsPanel({
   onStop,
   onPickCover,
   onPickBanner,
-  bannerMaxSize = MAX_BANNER_SIZE,
+  bannerMaxSize,
   poster = null,
 }: {
   files: string[];
@@ -160,7 +160,7 @@ export function SettingsPanel({
   /** Opens the host's dialog for the banner; the host puts the result on `state.banner`. */
   onPickBanner: () => void;
   /** The largest banner size that fits the previewed video's frame. */
-  bannerMaxSize?: number;
+  bannerMaxSize: number;
   /** A frame of the first video for the distortion preview. */
   poster?: string | null;
 }) {

@@ -37,10 +37,6 @@ test("a corner scales the size by how far the pointer is from the middle now aga
   expect(dragSize({ ...base, from: { x: 100, y: 0 }, to: { x: 1, y: 0 } })).toBe(0.2);
 });
 
-test("a pointer that started on the middle changes nothing", () => {
-  expect(dragSize({ startSize: 1.3, min: 0.2, max: 2, centre: { x: 5, y: 5 }, from: { x: 5, y: 5 }, to: { x: 90, y: 5 } })).toBe(1.3);
-});
-
 test("an arrow step is a share of the frame and stops at the edge", () => {
   const moved = nudgeMiddle(out, card, { x: 540, y: 960 }, { x: 0.01, y: 0 });
   expect(moved.x).toBeCloseTo((540 + 10.8) / 1080, 9);

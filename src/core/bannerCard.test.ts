@@ -16,19 +16,11 @@ const join = (frames: Uint8Array[]): Uint8Array => {
   return out;
 };
 
-test("a burst that shows in a few frames does not widen the card", () => {
+test("a burst that shows for a moment does not widen the card, what stays for a tenth of the time does", () => {
   const card: [number, number, number, number] = [3, 2, 4, 3];
-  const frames = Array.from({ length: 8 }, () => frame(card));
-  frames[3] = frame(card, [0, 0, 1, 1]);
-  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0.3, y: 0.25, w: 0.4, h: 0.375 });
-});
-
-test("a pixel visible in exactly a quarter of the visible frames is part of the card", () => {
-  const card: [number, number, number, number] = [3, 2, 4, 3];
-  const frames = Array.from({ length: 8 }, () => frame(card));
-  frames[0] = frame(card, [0, 0, 1, 1]);
-  frames[1] = frame(card, [0, 0, 1, 1]);
-  expect(cardBoxOfAlpha(join(frames), W, H)?.x).toBe(0);
+  const withCorner = (n: number) => Array.from({ length: 20 }, (_, i) => (i < n ? frame(card, [0, 0, 1, 1]) : frame(card)));
+  expect(cardBoxOfAlpha(join(withCorner(1)), W, H)).toEqual({ x: 0.3, y: 0.25, w: 0.4, h: 0.375 });
+  expect(cardBoxOfAlpha(join(withCorner(2)), W, H)?.x).toBe(0);
 });
 
 test("frames that show nothing do not count against a pixel", () => {
@@ -40,8 +32,9 @@ test("frames that show nothing do not count against a pixel", () => {
 });
 
 test("when nothing stays long the box is everything that was ever visible", () => {
-  const frames = Array.from({ length: 8 }, (_, i) => frame([i, i % H, 1, 1]));
-  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0, y: 0, w: 0.8, h: 1 });
+  // Forty frames, each with one other pixel: none is there for a tenth of them.
+  const frames = Array.from({ length: 40 }, (_, i) => frame([i % W, Math.floor(i / W), 1, 1]));
+  expect(cardBoxOfAlpha(join(frames), W, H)).toEqual({ x: 0, y: 0, w: 1, h: 0.5 });
 });
 
 test("a banner that never shows anything has no card", () => {

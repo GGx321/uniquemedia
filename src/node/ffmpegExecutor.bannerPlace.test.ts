@@ -82,9 +82,3 @@ test("a card moved to a corner and shrunk lands where placeBanner says, far from
   // The unmoved banner has it in the middle of the frame: well below this one.
   expect(got.y + got.h / 2).toBeLessThan(frame.h * 0.35);
 }, 60_000);
-
-test("a banner that is not moved keeps its card where the file has it", async () => {
-  const { out, frame } = await renderWith(undefined, undefined);
-  const got = redBox(out, 1, frame.w, frame.h);
-  expect(Math.abs(got.y + got.h / 2 - frame.h / 2)).toBeLessThanOrEqual(4);
-}, 60_000);

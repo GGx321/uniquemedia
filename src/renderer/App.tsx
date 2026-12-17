@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { MetaOptions } from "../../electron/ipc";
 import {
@@ -66,6 +66,7 @@ export function App() {
     api.setListOpen(listOpen).catch(() => {});
   }, [listOpen]);
   const [side, setSide] = useState<Side>("preview");
+  const bannerPicks = useRef({ asked: 0, taken: 0 });
   const sideLabelId = useId();
   // The verdicts hold sentences, so the plan is made again when the language changes.
   const plan = useMemo(
@@ -159,8 +160,13 @@ export function App() {
 
   /** The same for the banner; the one chosen before keeps its settings. */
   async function pickBanner() {
+    // Reading a long file takes a second or two: its answer must not replace a
+    // banner chosen after it.
+    const picks = bannerPicks.current;
+    const mine = ++picks.asked;
     const pick = await api.pickBanner();
-    if (!pick) return;
+    if (!pick || mine < picks.taken) return;
+    picks.taken = mine;
     setState((s) => withBanner(s, pick));
   }
 

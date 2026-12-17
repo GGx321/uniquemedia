@@ -5,14 +5,15 @@ import type { PictureBox } from "./types";
 export const CARD_ALPHA = 32;
 
 /** A pixel belongs to the card when it shows in at least this share of the
- *  frames that show anything. */
-const CARD_SHARE = 1 / 4;
+ *  frames that show anything: enough to leave out a card's way in, and little
+ *  enough to keep a card that is there for a fifth of the time beside a logo. */
+const CARD_SHARE = 1 / 10;
 
 /**
  * The visible card of a banner, from its alpha channel: `frames` is
  * consecutive gray frames of `w` x `h`, one byte a pixel.
  *
- * A pixel is the card's when it is visible in at least a quarter of the frames
+ * A pixel is the card's when it is visible in at least a tenth of the frames
  * that show anything, so a burst of confetti or a card flying in does not blow
  * the box up. When nothing stays that long (something is always moving), the
  * box is that of everything ever visible. Null when nothing is visible at all.

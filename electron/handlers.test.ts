@@ -24,6 +24,7 @@ import {
 } from "./handlers";
 import { WHOLE_PICTURE } from "../src/core/bannerPlace";
 import { CH } from "./ipc";
+import { parseUniqueRequest } from "./requests";
 import { FFMPEG } from "../src/node/ffmpegRun";
 import { makeTestClip, makeTestHeif, makeTestPhoto } from "../src/node/testClip";
 import type { Backends, MediaBackend } from "../src/node/mediaRoute";
@@ -534,6 +535,18 @@ const stillIn = (name: string): string => {
   makeTestPhoto(path);
   return path;
 };
+
+test("a request hands on the size and the place of its banner, and nothing the window adds to them", () => {
+  const banner = { path: "/x.webm", atSec: 1, volume: 1, pauseVideo: false, size: 1.4, at: { x: 0.3, y: 0.1 } };
+  const parsed = parseUniqueRequest({
+    inputs: ["/a.mp4"], outDir: "/out", copies: 1,
+    opts: {
+      strength: 1, exportFormat: "reels", allowMirror: false, targetDistance: 38, identity: "iphone", edgeMode: "auto",
+      banner: { ...banner, box: { x: 0, y: 0, w: 9, h: 9 } },
+    },
+  });
+  expect(parsed.opts.banner).toEqual(banner);
+});
 
 test.each([
   ["the request is not an object", () => "x", /request/i],

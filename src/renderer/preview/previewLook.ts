@@ -1,3 +1,4 @@
+import type { Size } from "../../core/bannerPlace";
 import { FRAGMENTS } from "../../core/filters";
 import { plainRecipe } from "../../core/passthrough";
 import { sampleRecipe } from "../../core/sampler";
@@ -27,11 +28,6 @@ import { evalCorner, homographyOf, matrix3d, type Homography } from "./homograph
  */
 
 const even = (v: number): number => 2 * Math.floor(v / 2);
-
-export interface Size {
-  w: number;
-  h: number;
-}
 
 export interface Rect extends Size {
   x: number;

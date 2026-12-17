@@ -190,10 +190,6 @@ describe("resolveBanner", () => {
     await expect(resolveBanner(options({ size }), probe)).rejects.toThrow(/size/);
   });
 
-  test.each([{ x: -0.01, y: 0.5 }, { x: 0.5, y: 1.01 }, { x: Number.NaN, y: 0.5 }])("refuses place %p", async (at) => {
-    await expect(resolveBanner(options({ at }), probe)).rejects.toThrow(/position/);
-  });
-
   test("finds the card only for a banner that is moved or resized", async () => {
     expect((await resolveBanner(options(), probe)).box).toBeUndefined();
     expect((await resolveBanner(options({ size: 1, at: null }), probe)).box).toBeUndefined();

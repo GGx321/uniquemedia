@@ -58,6 +58,7 @@ function renderPanel(
       plan={plan}
       state={s}
       running={extra.running ?? false}
+      bannerMaxSize={3}
       onPickFiles={() => {}}
       onAddFiles={() => {}}
       onRemoveFile={() => {}}

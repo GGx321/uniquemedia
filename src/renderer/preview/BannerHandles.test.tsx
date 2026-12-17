@@ -76,3 +76,27 @@ test("arrows nudge by 1% of the frame, Shift by 5%, and plus enlarges", () => {
   fireEvent.keyDown(cardEl, { key: "+" });
   expect(onChange).toHaveBeenLastCalledWith({ size: 1.05 });
 });
+
+test("the keyboard stays with the player when the card it was on goes away", () => {
+  const edit: BannerEdit = { size: 1, minSize: 0.2, maxSize: 2, onChange: () => {}, scrub: { begin: () => {}, end: () => {} }, playing: false };
+  const view = (shown: boolean) => (
+    <section className="pv" tabIndex={-1}>
+      {shown && <BannerHandles edit={edit} out={out} k={0.5} card={card} onToggle={() => {}} />}
+    </section>
+  );
+  const r = render(view(true));
+  r.getByRole("group").focus();
+  r.rerender(view(false));
+  expect(document.activeElement?.className).toBe("pv");
+});
+
+test("a second finger does not take over a drag that is under way", () => {
+  const { cardEl, onChange, end } = mount();
+  fireEvent.pointerDown(cardEl, at(100, 100));
+  fireEvent.pointerMove(cardEl, at(150, 100));
+  fireEvent.pointerDown(cardEl, { ...at(300, 300), pointerId: 2 });
+  fireEvent.pointerMove(cardEl, at(160, 100));
+  expect(onChange).toHaveBeenLastCalledWith({ at: { x: 660 / 1080, y: 900 / 1920 } });
+  fireEvent.pointerUp(cardEl, at(160, 100));
+  expect(end).toHaveBeenCalledTimes(1);
+});

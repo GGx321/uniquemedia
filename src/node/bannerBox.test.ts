@@ -25,17 +25,24 @@ beforeAll(() => {
     "-c:v", "libx264", join(dir, "card.mp4"),
   ]);
   ffmpeg(["-f", "lavfi", "-i", "testsrc=s=320x240:d=1:r=10,format=yuv420p", "-c:v", "libx264", join(dir, "opaque.mp4")]);
+  // The same card on transparency instead of green.
+  ffmpeg([
+    "-f", "lavfi", "-i", "color=c=black@0:s=320x240:d=1:r=10,format=yuva420p,drawbox=x=100:y=80:w=120:h=80:color=gold@1:t=fill:replace=1",
+    "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", join(dir, "alpha.webm"),
+  ]);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-test("the card of a green screen banner is where the gold box is, not the whole canvas", async () => {
-  const file = join(dir, "card.mp4");
+test.each(["card.mp4", "alpha.webm"])("the card of %s is where the gold box is, not the whole canvas", async (name) => {
+  const file = join(dir, name);
   const { info, key } = await inspectBanner(file, probe);
   const box = await findBannerBox(file, info, key);
-  expect(box.x).toBeCloseTo(100 / 320, 1);
-  expect(box.y).toBeCloseTo(80 / 240, 1);
-  expect(box.w).toBeCloseTo(120 / 320, 1);
-  expect(box.h).toBeCloseTo(80 / 240, 1);
+  // Within three pixels of the file: a lossy edge and the colour's half resolution.
+  const near = (got: number, want: number, side: number) => expect(Math.abs(got * side - want)).toBeLessThanOrEqual(3);
+  near(box.x, 100, 320);
+  near(box.y, 80, 240);
+  near(box.w, 120, 320);
+  near(box.h, 80, 240);
 });
 
 test("a banner with no backdrop to key is its whole picture", async () => {

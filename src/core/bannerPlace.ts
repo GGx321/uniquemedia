@@ -51,18 +51,19 @@ const evenNearest = (n: number): number => Math.max(2, 2 * Math.round(n / 2));
  * One axis. `whole` is the picture's size on it, `from`/`len` the card's start
  * and length as fractions of the picture, `want` where the card's middle should
  * go. Returns the even offset from the centred picture, with the card kept
- * inside `frame` (rounded in so that even steps never push it out).
+ * inside `frame` (rounded in so that even steps never push it out). A card as
+ * long as the frame leaves no room between the two ends: it is centred, or the
+ * wanted middle would push it out.
  */
 function axis(frame: number, whole: number, from: number, len: number, want: number): number {
   const centred = (frame - whole) / 2;
   const cardStart = from * whole;
   const cardLen = len * whole;
-  // Offset that puts the card's middle on `want`, then the range that keeps it inside.
-  const ideal = want - cardLen / 2 - cardStart - centred;
+  // Offset that puts the card's middle on `middle`, then the range that keeps it inside.
+  const offsetFor = (middle: number): number => 2 * Math.round((middle - cardLen / 2 - cardStart - centred) / 2);
   const lo = Math.ceil((-centred - cardStart) / 2) * 2;
   const hi = Math.floor((frame - cardLen - centred - cardStart) / 2) * 2;
-  const rounded = 2 * Math.round(ideal / 2);
-  return lo > hi ? rounded : Math.min(hi, Math.max(lo, rounded));
+  return lo > hi ? offsetFor(frame / 2) : Math.min(hi, Math.max(lo, offsetFor(want)));
 }
 
 export function placeBanner(out: Size, picture: Size, box: PictureBox, b: Pick<BannerOptions, "size" | "at">): BannerPlacement {
