@@ -7,8 +7,8 @@ import type { CopyOptions, MediaInfo } from "../../core/types";
 import { m } from "../../i18n";
 import { useLang } from "../lang";
 import type { Selection } from "../selection";
+import type { CaptionLayout } from "../text/drawText";
 import { textTimes, usableTexts, type TextValue } from "../text/textLayer";
-import { useTextLayouts } from "../text/useTextLayouts";
 import type { CardPatch } from "./CardHandles";
 import { clockTime } from "./formatTime";
 import { PreviewStage, type CardSpec, type Scene } from "./PreviewStage";
@@ -18,7 +18,7 @@ import { buildLook, hasRandomLook, outputAspect, previewRecipe, type PreviewLook
 import { useClip } from "./useClip";
 import { usePeek, type PeekItem } from "./usePeek";
 import { usePlayback } from "./usePlayback";
-import { textPeekItems, usePreviewTexts } from "./usePreviewTexts";
+import { FIRST_FRAME_SEC, textPeekItems, usePreviewTexts } from "./usePreviewTexts";
 
 export type PreviewApi = Pick<Api, "previewSource" | "previewBanner" | "previewCancel" | "previewBackgrounds">;
 
@@ -33,6 +33,8 @@ export interface PreviewPlayerProps {
   videoCount: number;
   /** The captions of the window, blank ones included. */
   texts?: TextValue[];
+  /** Their pictures for the previewed video's shape, by id. */
+  layouts?: ReadonlyMap<string, CaptionLayout>;
   /** What is picked, in the panel or here. */
   selection?: Selection;
   onSelect?: (s: Selection) => void;
@@ -45,16 +47,15 @@ export interface PreviewPlayerProps {
   api?: PreviewApi;
 }
 
-/** Frame 0 of a copy lasts one frame at the usual rates. */
-const FIRST_FRAME_SEC = 1 / 30;
 const SEED_BASE = 20250;
 const SEED_STEP = 7919;
 const NO_TEXTS: TextValue[] = [];
+const NO_LAYOUTS: ReadonlyMap<string, CaptionLayout> = new Map();
 const NOBODY: Selection = null;
 
 export function PreviewPlayer(props: PreviewPlayerProps) {
   const { source, options, banner, cover, active, videoCount, onBannerChange, onTextChange, onTextRemove } = props;
-  const { texts = NO_TEXTS, selection = NOBODY } = props;
+  const { texts = NO_TEXTS, layouts = NO_LAYOUTS, selection = NOBODY } = props;
   const onSelect = props.onSelect ?? noSelect;
   const api = props.api ?? window.api;
   const lang = useLang();
@@ -131,16 +132,26 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
     bannerVolume: options.banner?.volume ?? 1,
     muted,
   });
-  const laid =
-    mainClip.status === "ready" && bannerClip.status === "ready" && banner
-      ? JSON.stringify([banner.path, options.banner?.size, options.banner?.at])
-      : null;
-  const bannerPeek: PeekItem[] = timeline.banner
-    ? [{ key: "banner", laid, startSec: timeline.banner.startSec, durationSec: timeline.banner.durationSec }]
+  const bt = timeline.banner;
+  // There as long as a banner is chosen, with nothing to show while its clip or
+  // the video is missing: coming back is not a change.
+  const bannerPeek: PeekItem[] = banner
+    ? [
+        {
+          key: "banner",
+          laid:
+            bt && mainClip.status === "ready" && bannerClip.status === "ready"
+              ? JSON.stringify([banner.path, options.banner?.size, options.banner?.at])
+              : null,
+          startSec: bt?.startSec ?? 0,
+          durationSec: bt?.durationSec ?? 0,
+          edgeSec: 1,
+        },
+      ]
     : [];
-  const pb = usePeek(playback, [...bannerPeek, ...textPeekItems(usable, timeline)]);
+  const firstFrameOn = options.firstFrame === "black" || (options.firstFrame === "photo" && cover !== null);
+  const pb = usePeek(playback, [...bannerPeek, ...textPeekItems(usable, timeline, firstFrameOn)]);
 
-  const layouts = useTextLayouts(usable, outputAspect(options, info));
   const out = look && "look" in look ? look.look.out : null;
   const captions = usePreviewTexts({
     usable,

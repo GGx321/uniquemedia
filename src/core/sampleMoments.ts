@@ -1,4 +1,5 @@
 import {
+  footageClockOf,
   FRAME_FADE_SEC,
   copyTimeOf,
   footageSec,
@@ -72,16 +73,6 @@ function merged(ws: Covered[]): Covered[] {
 
 const freeOf = (ws: Covered[], mainSec: number): number => mainSec - ws.reduce((sum, w) => sum + (w.hi - w.lo), 0);
 
-/** A moment of the copy brought back to the footage's own clock: a pausing
- *  banner holds the footage, so what is shown during the hold is the frame at
- *  its start, and what follows is the footage's own time less the hold. */
-function footageClockOf(t: Timeline, copySec: number): number {
-  const b = t.banner;
-  if (!b?.pauses) return copySec;
-  if (copySec <= b.startSec) return copySec;
-  return copySec < b.startSec + b.durationSec ? b.startSec : copySec - b.durationSec;
-}
-
 /** Where each caption lies over the footage, on the footage's clock and
  *  padded like a plain banner. A caption that lies wholly in a hold covers no
  *  footage of its own and is left out. */
@@ -99,16 +90,21 @@ function textsCovered(t: Timeline): Covered[] {
   return out;
 }
 
+/** Captions are kept clear of only while this share of the footage is left to
+ *  read. Moments crowded into a sliver would compare one instant several times
+ *  over, which says nothing about the copy. */
+const TEXT_FREE_SHARE = 0.5;
+
 /**
  * Where the finished copy does not show the footage as it is, on the footage's
  * clock: the hidden stretch of a delay (it is background only, and the fade
- * after it is partly so), and, padded, a caption and a plain banner (they lie
- * over the picture; a pausing banner holds the picture and covers nothing).
- * When everything together leaves nothing, the captions are dropped first and
- * then the banner, keeping the hidden stretch: a moment under the banner still
- * shows the footage, one under the background does not.
+ * after it is partly so), and, padded, a plain banner and, `withTexts`, the
+ * captions (they lie over the picture; a pausing banner holds the picture and
+ * covers nothing). When the banner leaves nothing it is dropped, keeping the
+ * hidden stretch: a moment under the banner still shows the footage, one under
+ * the background does not.
  */
-function coveredOf(t: Timeline): Covered[] {
+function coveredOf(t: Timeline, withTexts: boolean): Covered[] {
   const hidden: Covered[] = t.revealSec > 0 ? [{ lo: 0, hi: Math.min(t.mainSec, t.revealSec + FRAME_FADE_SEC) }] : [];
   const b = t.banner;
   const over: Covered[] =
@@ -120,8 +116,7 @@ function coveredOf(t: Timeline): Covered[] {
           },
         ]
       : [];
-  const withTexts = merged([...hidden, ...textsCovered(t), ...over]);
-  if (freeOf(withTexts, t.mainSec) > 0) return withTexts;
+  if (withTexts) return merged([...hidden, ...textsCovered(t), ...over]);
   const both = merged([...hidden, ...over]);
   return hidden.length > 0 && freeOf(both, t.mainSec) <= 0 ? hidden : both;
 }
@@ -141,12 +136,15 @@ function coveredOf(t: Timeline): Covered[] {
  */
 function clearOfCovered(recipe: Recipe, info: MediaInfo, t: Timeline, nominal: Timeline, count: number): SampleMoments | undefined {
   if (t.mainSec <= 0 || nominal.mainSec <= 0) return undefined;
-  const wanted = coveredOf(nominal);
+  // Decided on the nominal copy too, or two copies would be read in different places.
+  const clearOfTexts =
+    nominal.texts !== undefined && freeOf(coveredOf(nominal, true), nominal.mainSec) >= nominal.mainSec * TEXT_FREE_SHARE;
+  const wanted = coveredOf(nominal, clearOfTexts);
   const hit = Array.from({ length: count }, (_, i) => (nominal.mainSec * (i + 0.5)) / count).some((m) =>
     wanted.some((w) => m >= w.lo && m < w.hi)
   );
   if (!hit || freeOf(wanted, nominal.mainSec) <= 0) return undefined;
-  const own = coveredOf(t);
+  const own = coveredOf(t, clearOfTexts);
   const free = freeOf(own, t.mainSec);
   if (free <= 0) return undefined;
   const spans = playedSpans(recipe, info);

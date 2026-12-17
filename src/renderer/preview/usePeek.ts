@@ -1,9 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Playback } from "./usePlayback";
 
-/** The first and last moments of an object are its entrance and its exit, when
- *  there may be nothing to see yet. */
-const EDGE_SEC = 1;
 /** Play starts this long before the object, so that its entrance is seen. */
 const LEAD_SEC = 0.5;
 
@@ -15,6 +12,11 @@ export interface PeekItem {
   laid: string | null;
   startSec: number;
   durationSec: number;
+  /** An object that comes in and goes out on its own (the banner's card
+   *  unfolds): this long at each end there may be nothing to see. */
+  edgeSec?: number;
+  /** Where to look at it; its middle when absent. */
+  lookAtSec?: number;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface PeekItem {
  * resized, moved or restyled and is not in full view: otherwise the change
  * shows nothing. That is only a look at it, so Play then runs the object from
  * its entrance, unless the user has gone to another moment since. An object
- * that is on for the whole copy is not given: it needs no look.
+ * that can be seen from the start on is not given: it needs no look.
  *
  * Returns the playback to use in place of the one given.
  */
@@ -41,11 +43,11 @@ export function usePeek(pb: Playback, items: readonly PeekItem[]): Playback {
     for (const i of changed) if (i.laid !== null) seen.current.set(i.key, i.laid);
     const target = changed[0];
     if (!target || pb.playing || held.current) return;
-    const edge = Math.min(EDGE_SEC, target.durationSec / 4);
+    const edge = Math.min(target.edgeSec ?? 0, target.durationSec / 4);
     const into = pb.t - target.startSec;
     if (into >= edge && into <= target.durationSec - edge) return;
     peeking.current = target;
-    pb.seek(target.startSec + target.durationSec / 2);
+    pb.seek(target.lookAtSec ?? target.startSec + target.durationSec / 2);
   });
 
   return {

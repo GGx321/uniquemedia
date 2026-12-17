@@ -19,6 +19,7 @@ function timeLabel(v: TextValue): string {
 export function TextBlock({
   texts,
   selectedId,
+  maxSize,
   videoSec,
   misfits,
   onChange,
@@ -26,6 +27,8 @@ export function TextBlock({
 }: {
   texts: readonly TextValue[];
   selectedId: string | null;
+  /** The largest size the open caption can have on the previewed video. */
+  maxSize: number;
   /** The previewed video's length, for the stretch a timed caption starts with. */
   videoSec: number | null;
   /** How many files of the list a caption starts too late for. */
@@ -63,6 +66,7 @@ export function TextBlock({
               {x.id === selectedId ? (
                 <TextEditor
                   value={x}
+                  maxSize={maxSize}
                   videoSec={videoSec}
                   autoFocus={fresh.current === x.id}
                   onChange={(v) => onChange(texts.map((y) => (y.id === v.id ? v : y)))}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createLatest } from "../preview/latest";
-import { canvasMeasure, layoutText, unitFrameWidth, type Measure, type TextLayout } from "./drawText";
+import { canvasMeasure, layoutCaption, type CaptionLayout, type Measure } from "./drawText";
 import { loadFace } from "./fontsReady";
 import type { TextFontKey } from "./fonts";
 import type { TextValue } from "./textLayer";
@@ -15,7 +15,7 @@ const pageEnv: LayoutEnv = { load: loadFace, measureFor: canvasMeasure };
 /** What a layout depends on: not the colour and not the place. */
 const keyOf = (t: TextValue, aspect: number): string => [t.id, t.text, t.font, t.size, t.backing, aspect].join("\u0001");
 
-interface Entry { key: string; layout: TextLayout }
+interface Entry { key: string; caption: CaptionLayout }
 
 /**
  * The layout of every caption, once its face is there. A caption's layout is
@@ -24,10 +24,10 @@ interface Entry { key: string; layout: TextLayout }
  * nothing is drawn again. The newest request wins: a slow face for an older
  * text cannot replace the layout of a newer one.
  */
-export function useTextLayouts(texts: readonly TextValue[], aspect: number, env: LayoutEnv = pageEnv): ReadonlyMap<string, TextLayout> {
-  const [layouts, setLayouts] = useState<ReadonlyMap<string, TextLayout>>(new Map());
+export function useTextLayouts(texts: readonly TextValue[], aspect: number, env: LayoutEnv = pageEnv): ReadonlyMap<string, CaptionLayout> {
+  const [layouts, setLayouts] = useState<ReadonlyMap<string, CaptionLayout>>(new Map());
   const cache = useRef(new Map<string, Entry>());
-  const shown = useRef<ReadonlyMap<string, TextLayout>>(layouts);
+  const shown = useRef<ReadonlyMap<string, CaptionLayout>>(layouts);
   const latest = useRef(createLatest());
   const envRef = useRef(env);
   envRef.current = env;
@@ -45,7 +45,7 @@ export function useTextLayouts(texts: readonly TextValue[], aspect: number, env:
         await e.load(t.font, t.text);
         const measure = e.measureFor(t.font);
         if (!measure) return null;
-        return [t.id, { key, layout: layoutText({ text: t.text, size: t.size, frameW: unitFrameWidth(aspect), backing: t.backing, measure }) }];
+        return [t.id, { key, caption: layoutCaption({ text: t.text, size: t.size, aspect, backing: t.backing, measure }) }];
       })
     ).then((done) => {
       if (!isLatest()) return;
@@ -53,8 +53,8 @@ export function useTextLayouts(texts: readonly TextValue[], aspect: number, env:
       for (const d of done) if (d) next.set(d[0], d[1]);
       cache.current = next;
       const prev = shown.current;
-      if (prev.size === next.size && [...next].every(([id, entry]) => prev.get(id) === entry.layout)) return;
-      shown.current = new Map([...next].map(([id, entry]) => [id, entry.layout]));
+      if (prev.size === next.size && [...next].every(([id, entry]) => prev.get(id) === entry.caption)) return;
+      shown.current = new Map([...next].map(([id, entry]) => [id, entry.caption]));
       setLayouts(shown.current);
     });
     return () => current.cancel();

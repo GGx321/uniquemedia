@@ -9,6 +9,10 @@ import { axis, evenNearest, type Point, type Size } from "./bannerPlace";
  */
 export const TEXT_REF_SIDE = 2160;
 
+/** A caption takes at most this share of the frame on an axis, so that one
+ *  shrunk to fit does not touch the edges. */
+export const TEXT_FRAME_SHARE = 0.96;
+
 export interface TextPlacement {
   /** The caption's picture in the frame, output pixels, even size. */
   w: number;
@@ -29,7 +33,8 @@ const evenBelow = (n: number): number => 2 * Math.floor(n / 2);
  * made smaller on both, never cropped; the whole of it stays inside the frame.
  */
 export function placeText(out: Size, picture: Size, at: Point): TextPlacement {
-  const k = Math.min(Math.min(out.w, out.h) / TEXT_REF_SIDE, out.w / picture.w, out.h / picture.h);
+  const fits = (frame: number, side: number): number => (frame * TEXT_FRAME_SHARE) / side;
+  const k = Math.min(Math.min(out.w, out.h) / TEXT_REF_SIDE, fits(out.w, picture.w), fits(out.h, picture.h));
   // Rounding to even can reach past the frame by a pixel; the frame is even too.
   const w = Math.min(evenNearest(picture.w * k), evenBelow(out.w));
   const h = Math.min(evenNearest(picture.h * k), evenBelow(out.h));

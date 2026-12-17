@@ -51,7 +51,7 @@ test("two captions are laid in their order, one with its time and one for the wh
   expect(inputsOf(args)).toEqual(["-i", "/t/a.png", "-i", "/t/b.png"]);
   expect(pictureOf(args)).toBe(
     "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,split=1[v0];" +
-      "[v0]trim=start=0.000:end=10.000,setpts=(PTS-STARTPTS)/1[s0];[s0]concat=n=1:v=1:a=0[vt0];" +
+      "[v0]trim=start=0.000:end=10.000,setpts=(PTS-STARTPTS)/1[s0];[s0]concat=n=1:v=1:a=0,fps=30[vt0];" +
       `${chain(1, 600, 200, "tp0")};` +
       "[vt0][tp0]overlay=x=(W-w)/2+0:y=(H-h)/2+0:eof_action=repeat[vt1];" +
       `${chain(2, 400, 100, "tp1")};` +

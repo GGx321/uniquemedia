@@ -71,7 +71,7 @@ export function App() {
   }, [listOpen]);
   const [side, setSide] = useState<Side>("preview");
   const bannerPicks = useRef({ asked: 0, taken: 0 });
-  const captions = useCaptions(state, setState);
+  const starting = useRef(false);
   const sideLabelId = useId();
   // The verdicts hold sentences, so the plan is made again when the language changes.
   const plan = useMemo(
@@ -83,13 +83,12 @@ export function App() {
     () => previewSourceOf(uniqFiles.paths, uniqFiles.entries),
     [uniqFiles.paths, uniqFiles.entries]
   );
-  // The ratio is all the largest size depends on, so the frame is taken as aspect x 1.
-  const bannerMaxSize = useMemo(() => {
-    const b = state.banner;
-    if (!b) return MAX_BANNER_SIZE;
-    const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
-    return maxBannerSize({ w: aspect, h: 1 }, { w: b.width, h: b.height }, b.box);
-  }, [state.banner, previewOptions, previewSource]);
+  // The shape the preview has. Captions are laid out for it, in the window and
+  // for the files alike, and the banner's largest size depends on nothing else.
+  const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
+  const captions = useCaptions(state, setState, aspect);
+  const b = state.banner;
+  const bannerMaxSize = b ? maxBannerSize({ w: aspect, h: 1 }, { w: b.width, h: b.height }, b.box) : MAX_BANNER_SIZE;
   const previewSec = previewSource?.info.kind === "video" ? footageSec(previewSource.info) : null;
   // The first video's frame for the distortion preview; null while it loads
   // and when there is no video.
@@ -131,7 +130,17 @@ export function App() {
   /** `count` copies of every file the host can read. A file the banner does
    *  not fit is sent too: the host reports it on its cards. */
   async function run() {
-    if (plan.send.length === 0) return;
+    // Drawing the captions takes a moment: a second press must not start twice.
+    if (plan.send.length === 0 || starting.current) return;
+    starting.current = true;
+    try {
+      await startBatch();
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function startBatch() {
     const outDir = await api.chooseOutDir();
     if (!outDir) return;
     const inputs = plan.send.slice();
@@ -139,7 +148,6 @@ export function App() {
     // cannot be drawn stops the run: it is never left out in silence.
     let texts;
     try {
-      const aspect = outputAspect(previewOptions, previewSource?.info ?? null);
       texts = await textRequests(state.texts, plan.videos > 0, (t) => renderTextPng(t, aspect));
     } catch (e) {
       captions.setRunNote(e instanceof TextPictureError ? e.message : m().text.notDrawn);
@@ -247,8 +255,10 @@ export function App() {
               onPickCover={pickCover}
               onPickBanner={pickBanner}
               bannerMaxSize={bannerMaxSize}
-              selectedText={captions.selection?.kind === "text" ? captions.selection.id : null}
+              selectedText={captions.openId}
+              textMaxSize={captions.openMaxSize}
               onSelectText={(id) => captions.select(id === null ? null : { kind: "text", id })}
+              onSelectBanner={() => captions.select({ kind: "banner" })}
               videoSec={previewSec}
               runNote={captions.runNote}
               poster={poster}
@@ -309,6 +319,7 @@ export function App() {
               active={previewShown}
               videoCount={plan.videos}
               texts={state.texts}
+              layouts={captions.layouts}
               selection={captions.selection}
               onSelect={captions.select}
               onBannerChange={batch.running ? undefined : changeBanner}

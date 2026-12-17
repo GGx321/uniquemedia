@@ -303,7 +303,10 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
     cur = { text: `[${main}][bn]overlay=${pos}:eof_action=pass`, inline: false, rated: true };
   }
 
-  cur = overCaptions(recipe, info, tl, cur, lines);
+  // A caption with a time comes and goes on the output's own frames: switched
+  // on the source's, it would be up to two frames late after the conversion.
+  const timed = recipe.texts?.some((t) => t.fromSec > 0 || t.toSec !== null) ?? false;
+  cur = overCaptions(recipe, info, tl, timed ? rate(cur) : cur, lines);
 
   if (ff.mode === "black") {
     lines.push(`${extend(cur, blackFirstFrame(fps).slice(1), "vfr", lines)}[outv]`);

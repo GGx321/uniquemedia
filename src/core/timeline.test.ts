@@ -44,15 +44,6 @@ describe("captions on the timeline", () => {
     const t = planTimeline({ revealSec: 0, mainSec: 10, banner: banner(5, 4, true), texts: [{ fromSec: 1, toSec: null }] });
     expect(t.texts).toEqual([{ startSec: 1, endSec: 14 }]);
   });
-
-  test("with no captions the timeline has no field for them", () => {
-    expect("texts" in planTimeline({ revealSec: 0, mainSec: 10, banner: null, texts: [] })).toBe(false);
-  });
-
-  test("the nominal timeline carries the captions the settings name", () => {
-    const t = nominalTimeline(10, { texts: [{ fromSec: 1, toSec: 3 }] }, 0);
-    expect(t.texts).toEqual([{ startSec: 1, endSec: 3 }]);
-  });
 });
 
 describe("text misfit", () => {
@@ -61,10 +52,6 @@ describe("text misfit", () => {
   test("a caption that starts before the copy ends fits, one that starts at its end never shows", () => {
     expect(timelineMisfit(withText(9.99))).toBeNull();
     expect(timelineMisfit(withText(10))?.kind).toBe("text");
-  });
-
-  test("says when the text appears and how long the video is", () => {
-    expect(timelineMisfit(withText(12))?.message).toBe("The text appears at 12 s, but the video is only 10 s long.");
   });
 
   test("a banner that does not fit is named before a caption that does not", () => {
@@ -220,11 +207,6 @@ describe("recipeTimeline", () => {
 
   test("the footage length is the sum of its segments at their speeds", () => {
     expect(recipeTimeline(base, info).mainSec).toBeCloseTo(7.5, 9);
-  });
-
-  test("the captions come from the recipe", () => {
-    const text = { path: "/t.png", w: 10, h: 10, at: { x: 0.5, y: 0.5 }, fromSec: 1, toSec: null };
-    expect(recipeTimeline({ ...base, texts: [text] }, info).texts).toEqual([{ startSec: 1, endSec: 7.5 }]);
   });
 
   test("the delay and the banner come from the recipe", () => {

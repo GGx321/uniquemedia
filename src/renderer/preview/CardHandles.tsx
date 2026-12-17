@@ -46,7 +46,9 @@ interface Drag {
  * one, its four corner handles, drawn in screen pixels over the stage (not
  * inside the scaled world) so the lines keep their width at any scale. A card
  * that is not selected has a thin outline on hover, and a press on it selects
- * it and drags at once. `card` is in the frame's pixels and `k` the stage's
+ * it and drags at once. The cards lie in the order they are painted, so a press
+ * takes what is seen there; only the selected one's frame and corners are
+ * above them all. `card` is in the frame's pixels and `k` the stage's
  * scale; the pointer's way is divided by `k` once, in `dragMiddle`.
  */
 export function CardHandles({
@@ -116,6 +118,8 @@ export function CardHandles({
       startSize: edit.size,
       centre: { x: (origin?.left ?? 0) + middle.x * k, y: (origin?.top ?? 0) + middle.y * k },
     };
+    // A corner is outside the card, and the keys work on the card.
+    if (corner) cardRef.current?.focus({ preventScroll: true });
     if (!selected) onSelect();
   };
 
@@ -183,40 +187,49 @@ export function CardHandles({
     }
   };
 
+  const box = { left: `${card.x * k}px`, top: `${card.y * k}px`, width: `${card.w * k}px`, height: `${card.h * k}px` };
   return (
-    <div className={`pv-card-layer${selected ? " is-selected" : ""}`} ref={layer}>
+    <div
+      className="pv-card-layer"
+      ref={layer}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={(e) => finish(e, true)}
+      onPointerCancel={(e) => finish(e, false)}
+      onLostPointerCapture={(e) => finish(e, false)}
+      // The press already did what a click on the stage does.
+      onClick={(e) => e.stopPropagation()}
+    >
       {guide.x && <span className="pv-guide is-v" style={{ left: `${(out.w / 2) * k}px` }} aria-hidden />}
       {guide.y && <span className="pv-guide is-h" style={{ top: `${(out.h / 2) * k}px` }} aria-hidden />}
       <div
         ref={cardRef}
-        className={`pv-card${selected ? (edit.playing ? " is-quiet" : "") : " is-idle"}${dragging ? " is-dragging" : ""}`}
+        className={`pv-card${selected ? "" : " is-idle"}${dragging ? " is-dragging" : ""}`}
         role="group"
         tabIndex={0}
         aria-label={label}
         aria-current={selected ? "true" : undefined}
-        style={{ left: `${card.x * k}px`, top: `${card.y * k}px`, width: `${card.w * k}px`, height: `${card.h * k}px` }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={(e) => finish(e, true)}
-        onPointerCancel={(e) => finish(e, false)}
-        onLostPointerCapture={(e) => finish(e, false)}
+        style={box}
         onKeyDown={key}
-        // The press already did what a click on the stage does.
-        onClick={(e) => e.stopPropagation()}
-      >
-        {selected && CORNERS.map((c) => (
-          <span
-            key={c}
-            className={`pv-handle is-${c}`}
-            data-corner={c}
-            style={{
-              ...(c[0] === "t" ? { top: hang(card.y * k) } : { bottom: hang((out.h - card.y - card.h) * k) }),
-              ...(c[1] === "l" ? { left: hang(card.x * k) } : { right: hang((out.w - card.x - card.w) * k) }),
-            }}
-            aria-hidden
-          />
-        ))}
-      </div>
+      />
+      {selected && (
+        <div className={`pv-frame${edit.playing ? " is-quiet" : ""}${dragging ? " is-dragging" : ""}`} style={box}>
+          {CORNERS.map((c) => (
+            <span
+              key={c}
+              className={`pv-handle is-${c}`}
+              data-corner={c}
+              style={{
+                ...(c[0] === "t" ? { top: hang(card.y * k) } : { bottom: hang((out.h - card.y - card.h) * k) }),
+                ...(c[1] === "l" ? { left: hang(card.x * k) } : { right: hang((out.w - card.x - card.w) * k) }),
+              }}
+              // The press would hand the keyboard to the player behind.
+              onMouseDown={(e) => e.preventDefault()}
+              aria-hidden
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

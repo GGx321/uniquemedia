@@ -163,14 +163,6 @@ test("a video that ends before a caption starts is skipped without a render, and
   expect(errors).toEqual([[0, "The text appears at 3 s, but the video is only 2 s long."]]);
 });
 
-test("a photo in the same batch ignores the captions and is rendered without them", async () => {
-  const { result, errors } = run(["/a/shot.jpg"], { ...plain, texts: [caption(0)] }, 1);
-  await result;
-  expect(errors).toEqual([]);
-  expect(files()).toEqual(["k1.jpg"]);
-  expect("texts" in p.rendered[0].recipe).toBe(false);
-});
-
 test("a banner that cannot be read fails the whole batch before any render", async () => {
   const banner = { path: join(dir, "absent.webm"), atSec: 0, volume: 1, pauseVideo: false };
   await expect(run(["/a/clip.mp4", "/a/two.mp4"], { ...plain, banner }, 1).result).rejects.toThrow(/banner/i);

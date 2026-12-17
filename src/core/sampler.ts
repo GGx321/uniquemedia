@@ -3,7 +3,8 @@ import { makeRng, type Rng } from "./rng";
 import { PARAMS } from "./presets";
 import { round, clamp } from "./util";
 import { samplePhotoRecipe } from "./photo/sampler";
-import { REVEAL_MIN_SEC, planTimeline, timelineMisfit } from "./timeline";
+import { captionsNeedSec, openEnds } from "./captionFit";
+import { REVEAL_MIN_SEC, planTimeline, timelineMisfit, type Timeline } from "./timeline";
 import {
   EXPORT_DIMS,
   type ExportFormat,
@@ -144,30 +145,25 @@ export function drawTilt(opts: ResolvedCopyOptions, seed: number): Operation | u
 /**
  * Brings the drawn speeds back to what the copy needs of the footage's nominal
  * length: a banner that fits it, a delay that still leaves the picture time to
- * show. The draw can shorten the footage by a few percent, enough to leave a
+ * show, a caption near the end that is still seen. The draw can shorten the footage by a few percent, enough to leave a
  * banner that ends with the footage hanging past it; every segment's speed is
  * then scaled by the same factor, down, until the footage is as long as the
- * larger of the two needs. Nothing else moves and nothing is padded. Speeds are
+ * largest of the needs. Nothing else moves and nothing is padded. Speeds are
  * cut to four decimals downwards so the cut never shortens what was just
  * lengthened. What does not fit nominally is left alone: that file is skipped.
  */
 function fitSpeedsToTimeline(
   segments: SpeedSegment[],
-  footageSec: number,
-  revealSec: number,
+  nominal: Timeline,
   banner: ResolvedBanner | undefined
 ): SpeedSegment[] {
-  const nominal = planTimeline({
-    revealSec,
-    mainSec: footageSec,
-    banner: banner ? { atSec: banner.atSec, durationSec: banner.info.durationSec, pauseVideo: banner.pauseVideo } : null,
-  });
   if (timelineMisfit(nominal)) return segments;
+  const { mainSec: footageSec, revealSec } = nominal;
   const drawn = segments.reduce((sum, seg) => sum + (seg.fraction * footageSec) / seg.speed, 0);
   // A pausing banner needs the footage to run past its start; a plain one to
   // reach its end. A delay needs its picture time after it.
   const forBanner = !banner ? 0 : banner.pauseVideo ? banner.atSec + PAUSE_START_MARGIN_SEC : banner.atSec + banner.info.durationSec;
-  const needed = Math.max(forBanner, revealSec > 0 ? revealSec + REVEAL_MIN_SEC : 0);
+  const needed = Math.max(forBanner, revealSec > 0 ? revealSec + REVEAL_MIN_SEC : 0, captionsNeedSec(nominal));
   if (drawn >= needed) return segments;
   const k = drawn / needed;
   return segments.map((seg) => ({ ...seg, speed: Math.floor(seg.speed * k * 1e4) / 1e4 }));
@@ -179,8 +175,8 @@ const PAUSE_START_MARGIN_SEC = 0.05;
 
 /**
  * `footageSec` is the source's duration. It is only read when there is a
- * banner or a delay, to keep one that fits the footage fitting after the
- * speeds are drawn.
+ * banner, a delay or a caption, to keep one that fits the footage fitting
+ * after the speeds are drawn.
  */
 export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity = 1, footageSec?: number): Recipe {
   const rng = makeRng(seed);
@@ -254,10 +250,18 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
   const exportFormat: ExportFormat =
     opts.frame && opts.exportFormat === "original" ? "reels" : opts.exportFormat;
   const frame = drawFrame(opts, exportFormat === "original" ? "reels" : exportFormat, seed);
-  const segments =
-    (opts.banner || (opts.frame?.delaySec ?? 0) > 0) && footageSec !== undefined
-      ? fitSpeedsToTimeline(drawnSegments, footageSec, opts.frame?.delaySec ?? 0, opts.banner)
-      : drawnSegments;
+  const b = opts.banner;
+  const captioned = opts.texts !== undefined && opts.texts.length > 0;
+  const nominal =
+    (b || (opts.frame?.delaySec ?? 0) > 0 || captioned) && footageSec !== undefined
+      ? planTimeline({
+          revealSec: opts.frame?.delaySec ?? 0,
+          mainSec: footageSec,
+          banner: b ? { atSec: b.atSec, durationSec: b.info.durationSec, pauseVideo: b.pauseVideo } : null,
+          texts: opts.texts,
+        })
+      : null;
+  const segments = nominal ? fitSpeedsToTimeline(drawnSegments, nominal, b) : drawnSegments;
 
   return {
     seed,
@@ -268,7 +272,7 @@ export function sampleRecipe(opts: ResolvedCopyOptions, seed: number, intensity 
     firstFrame: firstFrameOf(opts, seed, intensity),
     ...(frame ? { frame } : {}),
     ...(opts.banner ? { banner: opts.banner } : {}),
-    ...(opts.texts && opts.texts.length > 0 ? { texts: opts.texts } : {}),
+    ...(captioned && opts.texts ? { texts: nominal ? openEnds(opts.texts, nominal) : opts.texts } : {}),
     ...(opts.videoVolume !== undefined && opts.videoVolume !== 1 ? { videoVolume: opts.videoVolume } : {}),
     segments,
     video: [...video, { id: "encode", params: { crf, fps, gop, keyintMin, preset, audioKbps } }],

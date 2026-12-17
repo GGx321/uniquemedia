@@ -145,6 +145,13 @@ describe("sampleMoments", () => {
       expect(sampleMoments({ ...base, texts: [text(0, null)] }, info, 4)).toBeUndefined();
     });
 
+    test("a caption over most of the video is read under, in every copy, rather than crowd the moments into what is left", () => {
+      for (const speed of [0.95, 1, 1.05]) {
+        const copy = { ...base, segments: [{ fraction: 1, speed }], texts: [text(0.5, null)] };
+        expect(sampleMoments(copy, info, 4)).toBeUndefined();
+      }
+    });
+
     test("a caption is on the footage's clock after a pause: the copy's time is moved back by its length", () => {
       const paused: ResolvedBanner = {
         path: "/b.mov", atSec: 3, volume: 1, pauseVideo: true,

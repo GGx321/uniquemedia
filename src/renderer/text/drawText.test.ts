@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { layoutText, unitFrameWidth, type Measure } from "./drawText";
+import { layoutCaption, layoutText, unitFrameWidth, type Measure } from "./drawText";
+import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "./textLayer";
 
 // Every letter is half an em wide, 0.7 em above the baseline and 0.2 em below it.
 const measure: Measure = (line, px) => ({
@@ -73,4 +74,28 @@ test("letters that hang over their advance widen the picture: nothing is clipped
   expect(first.x + 324 + 0.2 * 162).toBeLessThanOrEqual(l.w);
   expect(first.y - 1.1 * 162).toBeGreaterThanOrEqual(0);
   expect(first.y + 0.5 * 162).toBeLessThanOrEqual(l.h);
+});
+
+test("the largest size is the one at which a long word still fits the frame, and a bigger one changes nothing", () => {
+  const word = "x".repeat(20);
+  const at = (size: number) => layoutCaption({ text: word, size, aspect: 9 / 16, backing: "plate", measure });
+  const { maxSize, layout } = at(3);
+  expect(maxSize).toBeGreaterThan(1);
+  expect(maxSize).toBeLessThan(MAX_TEXT_SIZE);
+  expect(layout.w).toBeLessThanOrEqual(0.96 * 2160);
+  expect(at(maxSize).layout).toEqual(layout);
+  expect(at(maxSize - 0.05).layout.w).toBeLessThan(layout.w);
+});
+
+test("words that can be wrapped are held back by the frame's height alone, and a hopeless word by the smallest size", () => {
+  const max = (text: string, aspect: number) => layoutCaption({ text, size: 1, aspect, backing: "outline", measure }).maxSize;
+  expect(max("one two three", 9 / 16)).toBe(MAX_TEXT_SIZE);
+  expect(max("a b c d e f g h\n".repeat(6), 16 / 9)).toBeLessThan(2);
+  expect(max("x".repeat(200), 9 / 16)).toBe(MIN_TEXT_SIZE);
+});
+
+test("a plate reaches above a letter with a high mark", () => {
+  const tall: Measure = (line, px) => ({ ...measure(line, px), ascent: 0.95 * px });
+  const l = layoutText({ text: "Й", size: 1, frameW: 2160, backing: "plate", measure: tall });
+  expect(l.lines[0].y - 0.95 * 162 - l.plates[0].y).toBeGreaterThan(0.05 * 162);
 });

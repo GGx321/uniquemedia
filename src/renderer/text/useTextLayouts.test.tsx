@@ -22,9 +22,9 @@ test("a late answer for an older text does not replace the layout of the newer o
   const r = renderHook((p: { t: TextValue }) => useTextLayouts([p.t], 9 / 16, env), { initialProps: { t: caption({ text: "old" }) } });
   r.rerender({ t: caption({ text: "new" }) });
   await act(async () => answer("new"));
-  expect(r.result.current.get("a")?.lines[0]?.text).toBe("new");
+  expect(r.result.current.get("a")?.layout.lines[0]?.text).toBe("new");
   await act(async () => answer("old"));
-  expect(r.result.current.get("a")?.lines[0]?.text).toBe("new");
+  expect(r.result.current.get("a")?.layout.lines[0]?.text).toBe("new");
 });
 
 test("moving or colouring a caption hands back the same layout, so nothing is drawn again", async () => {

@@ -128,52 +128,58 @@
   object-fit: cover;
 }
 
-/* The banner's outline and handles: screen pixels over the stage, outside the
-   scaled world, so the lines keep their width at any scale. */
+/* The outline and handles of the banner and the captions: screen pixels over the
+   stage, outside the scaled world, so the lines keep their width at any scale.
+   The layers make no stacking context of their own: all cards lie in one, in the
+   order they are painted, and the selected one's frame is above them. */
 .pv-card-layer {
   position: absolute;
   inset: 0;
-  z-index: 4;
   pointer-events: none;
-}
-.pv-card-layer.is-selected {
-  z-index: 5;
 }
 .pv-card {
   position: absolute;
+  z-index: 4;
   box-sizing: border-box;
-  border: 1.5px solid var(--accent-2);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   cursor: move;
   touch-action: none;
   user-select: none;
   outline: none;
-  transition: opacity 0.12s;
-}
-.pv-card:focus-visible {
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent-2);
-}
-/* While it plays the outline stays out of the picture until the pointer or the
-   keyboard comes to it. */
-.pv-card.is-quiet {
-  opacity: 0;
-}
-.pv-stage:hover .pv-card.is-quiet,
-.pv-card.is-quiet:focus-visible,
-.pv-card.is-quiet.is-dragging {
-  opacity: 1;
 }
 /* a card that is not selected: only a thin outline, on hover */
 .pv-card.is-idle {
-  border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
   opacity: 0;
+  transition: opacity 0.12s;
 }
 .pv-card.is-idle:hover,
 .pv-card.is-idle:focus-visible,
 .pv-card.is-idle.is-dragging {
   opacity: 1;
+}
+.pv-frame {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent-2);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.12s;
+}
+/* While it plays the outline stays out of the picture until the pointer or the
+   keyboard comes to it. */
+.pv-frame.is-quiet {
+  opacity: 0;
+}
+.pv-stage:hover .pv-frame.is-quiet,
+.pv-card:focus-visible + .pv-frame,
+.pv-frame.is-dragging {
+  opacity: 1;
+}
+.pv-card.is-idle:focus-visible,
+.pv-card:focus-visible + .pv-frame {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent-2);
 }
 .pv-handle {
   position: absolute;
@@ -183,6 +189,8 @@
   background: #fff;
   border: 1.5px solid var(--accent-2);
   border-radius: 2px;
+  pointer-events: auto;
+  touch-action: none;
 }
 /* a larger target than it looks */
 .pv-handle::after {
@@ -202,6 +210,7 @@
 }
 .pv-guide {
   position: absolute;
+  z-index: 5;
   background: var(--accent-2);
   opacity: 0.8;
 }

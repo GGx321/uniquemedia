@@ -5,7 +5,6 @@ import { backingColour } from "../text/drawText";
 import { fontStyle, TEXT_FONTS } from "../text/fonts";
 import {
   isWhole,
-  MAX_TEXT_SIZE,
   MIN_TEXT_SIZE,
   MIN_TEXT_SPAN_SEC,
   TEXT_COLORS,
@@ -44,12 +43,15 @@ const Check = ({ on }: { on: string }) => (
 /** The caption that is open: its text and everything it looks like. */
 export function TextEditor({
   value,
+  maxSize,
   videoSec,
   autoFocus,
   onChange,
   onRemove,
 }: {
   value: TextValue;
+  /** A word that fills the frame cannot grow further; the slider ends there. */
+  maxSize: number;
   videoSec: number | null;
   autoFocus: boolean;
   onChange: (v: TextValue) => void;
@@ -155,10 +157,10 @@ export function TextEditor({
 
       <RangeField
         label={t.size}
-        value={value.size}
+        value={Math.min(value.size, maxSize)}
         min={MIN_TEXT_SIZE}
-        max={MAX_TEXT_SIZE}
-        step={0.05}
+        max={maxSize}
+        step={0.01}
         onChange={(size) => set({ size })}
       />
 

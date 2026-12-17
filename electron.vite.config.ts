@@ -13,7 +13,12 @@ export default defineConfig({
   renderer: {
     root: ".",
     define: { __APP_VERSION__: JSON.stringify(version) },
-    build: { rollupOptions: { input: resolve(import.meta.dirname, "index.html") } },
+    build: {
+      rollupOptions: { input: resolve(import.meta.dirname, "index.html") },
+      // A small font file would be written into the CSS as `data:`, which the
+      // page's Content-Security-Policy refuses: its letters would be missing.
+      assetsInlineLimit: 0,
+    },
     plugins: [react()],
   },
 });

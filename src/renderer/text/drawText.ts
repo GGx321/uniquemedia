@@ -1,6 +1,6 @@
-import { TEXT_REF_SIDE } from "../../core/textPlace";
+import { TEXT_FRAME_SHARE, TEXT_REF_SIDE } from "../../core/textPlace";
 import { fontShorthand, type TextFontKey } from "./fonts";
-import type { TextBacking } from "./textLayer";
+import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextBacking } from "./textLayer";
 
 /**
  * A caption's picture, laid out in the unit the engine places it in: a frame
@@ -19,6 +19,8 @@ const BASELINE_EM = 0.32;
 const OUTLINE_EM = 0.16;
 const PLATE_PAD_X_EM = 0.32;
 const PLATE_RADIUS_EM = 0.3;
+/** What a plate leaves above and below the ink: a «Й» is taller than a line. */
+const PLATE_PAD_Y_EM = 0.08;
 const MARGIN_PX = 2;
 
 /** One line as the font draws it: the advance and how far the ink reaches
@@ -41,6 +43,7 @@ export interface TextLayout {
 
 /** The unit frame's width for a video of this shape (width over height). */
 export const unitFrameWidth = (aspect: number): number => (aspect >= 1 ? TEXT_REF_SIDE * aspect : TEXT_REF_SIDE);
+const unitFrameHeight = (aspect: number): number => unitFrameWidth(aspect) / aspect;
 
 function wrap(text: string, widthOf: (s: string) => number, maxW: number): string[] {
   const out: string[] = [];
@@ -73,9 +76,15 @@ export function layoutText(a: {
   const lineH = LINE_HEIGHT_EM * fontPx;
   const stroke = a.backing === "outline" ? OUTLINE_EM * fontPx : 0;
   const padX = a.backing === "plate" ? PLATE_PAD_X_EM * fontPx : 0;
-  const lines = wrap(a.text, (s) => a.measure(s, fontPx).width, WRAP_SHARE * a.frameW).map((text, i) => {
+  // Big letters have a wide backing: it has to fit beside the line.
+  const maxLineW = Math.min(WRAP_SHARE * a.frameW, TEXT_FRAME_SHARE * a.frameW - 2 * padX - stroke - 2 * MARGIN_PX);
+  const lines = wrap(a.text, (s) => a.measure(s, fontPx).width, maxLineW).map((text, i) => {
     const m = a.measure(text, fontPx);
-    return { text, m, x0: -m.width / 2, top: i * lineH, y: i * lineH + lineH / 2 + BASELINE_EM * fontPx, inked: text.trim() !== "" };
+    const y = i * lineH + lineH / 2 + BASELINE_EM * fontPx;
+    const padY = PLATE_PAD_Y_EM * fontPx;
+    const top = Math.min(i * lineH, y - m.ascent - padY);
+    const bottom = Math.max((i + 1) * lineH, y + m.descent + padY);
+    return { text, m, x0: -m.width / 2, top, bottom, y, inked: text.trim() !== "" };
   });
 
   let minX = Infinity;
@@ -92,7 +101,7 @@ export function layoutText(a: {
     if (!l.inked) continue;
     const reach = stroke / 2;
     grow(l.x0 - l.m.left - reach, l.y - l.m.ascent - reach, l.x0 + l.m.right + reach, l.y + l.m.descent + reach);
-    if (padX > 0) grow(l.x0 - padX, l.top, l.x0 + l.m.width + padX, l.top + lineH);
+    if (padX > 0) grow(l.x0 - padX, l.top, l.x0 + l.m.width + padX, l.bottom);
   }
   if (minX > maxX) return { w: 0, h: 0, fontPx, lines: [], plates: [], stroke };
 
@@ -107,10 +116,44 @@ export function layoutText(a: {
       padX > 0
         ? lines
             .filter((l) => l.inked)
-            .map((l) => ({ x: l.x0 - padX - originX, y: l.top - originY, w: l.m.width + 2 * padX, h: lineH, r: PLATE_RADIUS_EM * fontPx }))
+            .map((l) => ({ x: l.x0 - padX - originX, y: l.top - originY, w: l.m.width + 2 * padX, h: l.bottom - l.top, r: PLATE_RADIUS_EM * fontPx }))
         : [],
     stroke,
   };
+}
+
+/** A caption laid out for a video of some shape, and the largest size it can
+ *  have there. */
+export interface CaptionLayout {
+  layout: TextLayout;
+  maxSize: number;
+}
+
+/** The sizes are tried in hundredths, which is what the slider shows. */
+const SIZE_STEP = 0.01;
+
+/**
+ * The caption at its size, or at the largest one that fits when that is
+ * smaller: a word that cannot be wrapped stops growing at the frame's edge, and
+ * the size field with it, instead of going on with nothing to show for it.
+ */
+export function layoutCaption(a: { text: string; size: number; aspect: number; backing: TextBacking; measure: Measure }): CaptionLayout {
+  const frameW = unitFrameWidth(a.aspect);
+  const at = (size: number): TextLayout => layoutText({ text: a.text, size, frameW, backing: a.backing, measure: a.measure });
+  const fits = (size: number): boolean => {
+    const l = at(size);
+    return l.w <= TEXT_FRAME_SHARE * frameW && l.h <= TEXT_FRAME_SHARE * unitFrameHeight(a.aspect);
+  };
+  let lo = Math.round(MIN_TEXT_SIZE / SIZE_STEP);
+  let hi = Math.round(MAX_TEXT_SIZE / SIZE_STEP);
+  if (fits(MAX_TEXT_SIZE)) lo = hi;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (fits(mid * SIZE_STEP)) lo = mid;
+    else hi = mid;
+  }
+  const maxSize = Math.round(lo * SIZE_STEP * 100) / 100;
+  return { layout: at(Math.min(a.size, maxSize)), maxSize };
 }
 
 /** Black behind light letters, white behind dark ones. */

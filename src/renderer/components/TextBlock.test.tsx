@@ -10,7 +10,7 @@ const caption = (patch: Partial<TextValue>): TextValue => ({ ...newText(0), text
 function mount(texts: TextValue[], selectedId: string | null, videoSec: number | null = 10) {
   const onChange = mock((_t: TextValue[]) => {});
   const onSelect = mock((_id: string | null) => {});
-  render(<TextBlock texts={texts} selectedId={selectedId} videoSec={videoSec} misfits={0} onChange={onChange} onSelect={onSelect} />);
+  render(<TextBlock texts={texts} selectedId={selectedId} maxSize={3} videoSec={videoSec} misfits={0} onChange={onChange} onSelect={onSelect} />);
   return { onChange, onSelect };
 }
 
@@ -57,7 +57,7 @@ test("the arrow keys move through the colours and pick as they go", () => {
 });
 
 test("the chosen colour is marked by a tick as well as a ring, and the add button is gone at the limit", () => {
-  const view = render(<TextBlock texts={[caption({ id: "a", color: "#ff3b30" })]} selectedId="a" videoSec={null} misfits={0} onChange={() => {}} onSelect={() => {}} />);
+  const view = render(<TextBlock texts={[caption({ id: "a", color: "#ff3b30" })]} selectedId="a" maxSize={3} videoSec={null} misfits={0} onChange={() => {}} onSelect={() => {}} />);
   const red = view.getByRole("radio", { name: "Red" });
   expect(red.querySelector("svg")).not.toBeNull();
   expect(view.getByRole("radio", { name: "White" }).querySelector("svg")).toBeNull();

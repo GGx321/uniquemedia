@@ -148,7 +148,9 @@ export function SettingsPanel({
   onPickBanner,
   bannerMaxSize,
   selectedText,
+  textMaxSize,
   onSelectText,
+  onSelectBanner,
   videoSec,
   runNote = null,
   poster = null,
@@ -172,7 +174,11 @@ export function SettingsPanel({
   bannerMaxSize: number;
   /** The caption that is open, here and on the preview. */
   selectedText: string | null;
+  /** The largest size the open caption can have on the previewed video. */
+  textMaxSize: number;
   onSelectText: (id: string | null) => void;
+  /** Setting the banner up picks it on the preview too. */
+  onSelectBanner: () => void;
   /** The previewed video's length, for the stretch of a caption that gets timed. */
   videoSec: number | null;
   /** Why Run did not start, when it did not. */
@@ -211,7 +217,10 @@ export function SettingsPanel({
             misfits={plan.misfits}
             maxSize={bannerMaxSize}
             onPick={onPickBanner}
-            onChange={(banner) => set({ banner })}
+            onChange={(banner) => {
+              set({ banner });
+              onSelectBanner();
+            }}
             onRemove={() => set({ banner: null })}
           />
         )}
@@ -232,6 +241,7 @@ export function SettingsPanel({
           <TextBlock
             texts={state.texts}
             selectedId={selectedText}
+            maxSize={textMaxSize}
             videoSec={videoSec}
             misfits={plan.textMisfits}
             onChange={(texts) => set({ texts })}

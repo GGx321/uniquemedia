@@ -61,8 +61,10 @@ export function textFiles(texts: readonly TextRequest[], tempDir: string = tmpdi
     remove: async () => {
       // A write still going is waited for, or its folder would outlive the batch.
       const w = await written?.catch(() => undefined);
-      if (w) await rm(w.dir, { recursive: true, force: true });
       written = undefined;
+      // The batch is over and its copies are made: a folder that Windows still
+      // holds is tried again and then left to the system, not reported.
+      if (w) await rm(w.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
     },
   };
 }

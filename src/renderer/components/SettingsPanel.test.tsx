@@ -62,6 +62,8 @@ function renderPanel(
       bannerMaxSize={3}
       selectedText={null}
       onSelectText={() => {}}
+      textMaxSize={3}
+      onSelectBanner={() => {}}
       videoSec={null}
       onPickFiles={() => {}}
       onAddFiles={() => {}}

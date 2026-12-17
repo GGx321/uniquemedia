@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { usePeek, type PeekItem } from "./usePeek";
 import type { Playback } from "./usePlayback";
 
-const banner = (laid: string | null): PeekItem => ({ key: "banner", laid, startSec: 0, durationSec: 7 });
+const banner = (laid: string | null): PeekItem => ({ key: "banner", laid, startSec: 0, durationSec: 7, edgeSec: 1 });
 const caption = (laid: string | null, startSec = 4, durationSec = 2): PeekItem => ({ key: "text-1", laid, startSec, durationSec });
 
 function mount(t: number, items: PeekItem[]) {
@@ -47,8 +47,9 @@ test("a timed caption that is added or edited off the picture brings the player 
 });
 
 test("a caption already in view is not sought, and one that was not changed is left alone", () => {
-  const { r, seek } = mount(5, [caption("one")]);
+  const { r, seek } = mount(4.1, [caption("one")]);
   expect(seek).not.toHaveBeenCalled();
   r.rerender({ items: [caption("one")] });
+  r.rerender({ items: [caption("one, restyled")] });
   expect(seek).not.toHaveBeenCalled();
 });

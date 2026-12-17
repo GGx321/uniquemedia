@@ -1,14 +1,17 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { SettingsState } from "../components/SettingsPanel";
 import type { CardPatch } from "../preview/CardHandles";
 import type { Selection } from "../selection";
+import { MAX_TEXT_SIZE, usableTexts } from "./textLayer";
+import { useTextLayouts } from "./useTextLayouts";
 
 /**
  * What the window knows about its captions beyond the list itself: which
  * object is picked (shared by the panel and the preview), why the last Run
- * did not start, and the two changes the preview makes to a caption.
+ * did not start, the two changes the preview makes to a caption, and every
+ * caption laid out for a video of the shape `aspect`.
  */
-export function useCaptions(state: SettingsState, setState: Dispatch<SetStateAction<SettingsState>>) {
+export function useCaptions(state: SettingsState, setState: Dispatch<SetStateAction<SettingsState>>, aspect: number) {
   const [picked, select] = useState<Selection>(null);
   const [runNote, setRunNote] = useState<string | null>(null);
   // A sentence about a caption is stale once the captions change.
@@ -29,5 +32,11 @@ export function useCaptions(state: SettingsState, setState: Dispatch<SetStateAct
     }));
   const remove = (id: string): void => setState((s) => ({ ...s, texts: s.texts.filter((x) => x.id !== id) }));
 
-  return { selection, select, runNote, setRunNote, change, remove };
+  const usable = useMemo(() => usableTexts(state.texts), [state.texts]);
+  const layouts = useTextLayouts(usable, aspect);
+  /** The caption that is open in the panel, and the largest size it can have. */
+  const openId = selection?.kind === "text" ? selection.id : null;
+  const openMaxSize = (openId === null ? undefined : layouts.get(openId)?.maxSize) ?? MAX_TEXT_SIZE;
+
+  return { selection, select, runNote, setRunNote, change, remove, layouts, openId, openMaxSize };
 }

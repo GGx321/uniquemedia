@@ -136,6 +136,16 @@ export function copyTimeOf(t: Timeline, mainSec: number): number {
   return t.banner?.pauses && mainSec > t.banner.startSec ? mainSec + t.banner.durationSec : mainSec;
 }
 
+/** A moment of the copy brought back to the footage's own clock: a pausing
+ *  banner holds the footage, so what is shown during the hold is the frame at
+ *  its start, and what follows is the footage's own time less the hold. */
+export function footageClockOf(t: Timeline, copySec: number): number {
+  const b = t.banner;
+  if (!b?.pauses) return copySec;
+  if (copySec <= b.startSec) return copySec;
+  return copySec < b.startSec + b.durationSec ? b.startSec : copySec - b.durationSec;
+}
+
 /** What a player shows at one moment of the copy. */
 export interface TimelineState {
   /** The footage's own time, which runs under the delay too. */

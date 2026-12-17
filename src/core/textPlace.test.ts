@@ -31,13 +31,12 @@ test("a caption asked for at a corner is kept wholly inside the frame, on even n
 
 test("a picture wider than the frame is made smaller to fit it, keeping its shape", () => {
   const p = placeText(reels, { w: 4000, h: 300 }, { x: 0.5, y: 0.5 });
-  expect(p.w).toBeLessThanOrEqual(reels.w);
-  expect(p.w).toBe(1080);
+  // 96% of 1080: it does not touch the edges.
+  expect(p.w).toBe(1036);
   expect(Math.abs(p.h / p.w - 300 / 4000)).toBeLessThan(0.002);
 });
 
 test("a picture taller than a wide frame is made smaller on that axis", () => {
   const p = placeText({ w: 1920, h: 1080 }, { w: 300, h: 4000 }, { x: 0.5, y: 0.5 });
-  expect(p.h).toBeLessThanOrEqual(1080);
-  expect(p.h).toBe(1080);
+  expect(p.h).toBe(1036);
 });

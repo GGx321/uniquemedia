@@ -1,6 +1,6 @@
 import { MAX_TEXT_PIXELS, MAX_TEXT_PNG_BYTES, MAX_TEXT_SIDE } from "../../core/limits";
 import { m } from "../../i18n";
-import { canvasMeasure, drawLayout, layoutText, unitFrameWidth } from "./drawText";
+import { canvasMeasure, drawLayout, layoutCaption } from "./drawText";
 import { loadFace } from "./fontsReady";
 import type { TextValue } from "./textLayer";
 
@@ -16,7 +16,7 @@ export async function renderTextPng(t: TextValue, aspect: number): Promise<Uint8
   await loadFace(t.font, t.text);
   const measure = canvasMeasure(t.font);
   if (!measure) throw new TextPictureError(m().text.notDrawn);
-  const layout = layoutText({ text: t.text, size: t.size, frameW: unitFrameWidth(aspect), backing: t.backing, measure });
+  const { layout } = layoutCaption({ text: t.text, size: t.size, aspect, backing: t.backing, measure });
   if (layout.w <= 0 || layout.h <= 0) throw new TextPictureError(m().text.notDrawn);
   if (layout.w > MAX_TEXT_SIDE || layout.h > MAX_TEXT_SIDE || layout.w * layout.h > MAX_TEXT_PIXELS) {
     throw new TextPictureError(m().text.tooBig);
