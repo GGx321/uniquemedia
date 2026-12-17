@@ -45,6 +45,16 @@ test.each(["card.mp4", "alpha.webm"])("the card of %s is where the gold box is, 
   near(box.h, 80, 240);
 });
 
+test("a card that comes after the first seconds of a long banner is still found", async () => {
+  const file = join(dir, "late.mp4");
+  ffmpeg([
+    "-f", "lavfi", "-i", "color=c=0x00b140:s=160x120:d=23:r=5,drawbox=x=40:y=40:w=80:h=40:color=gold:t=fill:enable='gte(t,21)',format=yuv420p",
+    "-c:v", "libx264", file,
+  ]);
+  const { info, key } = await inspectBanner(file, probe);
+  expect((await findBannerBox(file, info, key)).w).toBeCloseTo(0.5, 1);
+});
+
 test("a banner with no backdrop to key is its whole picture", async () => {
   const file = join(dir, "opaque.mp4");
   const { info, key } = await inspectBanner(file, probe);
