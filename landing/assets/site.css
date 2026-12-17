@@ -188,6 +188,7 @@ code, .file { font-family: var(--mono); font-size: 0.82em; color: var(--text); b
 .tl-track { position: relative; height: 18px; background: rgba(255, 255, 255, 0.025); border-radius: 4px; }
 .clip { position: absolute; top: 0; bottom: 0; border-radius: 4px; border: 1px solid var(--accent); background: rgba(124, 108, 255, 0.26); }
 .clip.bg { border-color: rgba(79, 224, 176, 0.7); background: rgba(79, 224, 176, 0.16); }
+.clip.text { border-color: rgba(79, 224, 176, 0.85); background: rgba(79, 224, 176, 0.3); }
 .clip.hidden { border-style: dashed; border-color: rgba(124, 108, 255, 0.5); background: rgba(124, 108, 255, 0.07); }
 .clip.held { background: repeating-linear-gradient(135deg, rgba(124, 108, 255, 0.34) 0 5px, rgba(124, 108, 255, 0.1) 5px 10px); }
 .clip.banner { border-color: #c9c2ff; background: rgba(166, 155, 255, 0.4); }

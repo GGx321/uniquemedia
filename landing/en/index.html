@@ -6,7 +6,7 @@
     <title>uniquemedia — unique copies of your videos and photos for Instagram</title>
     <meta
       name="description"
-      content="An app for macOS and Windows: add a batch of videos and photos, and each comes out as its own copy with a different picture, sound, speed and metadata. Banner, frame, live preview. Runs on your computer, free."
+      content="An app for macOS and Windows: add a batch of videos and photos, and each comes out as its own copy with a different picture, sound, speed and metadata. Banner, text, frame, live preview. Runs on your computer, free."
     />
     <meta name="theme-color" content="#07070b" />
     <link rel="canonical" href="https://uniquemedia.asmlk.dev/en/" />
@@ -21,7 +21,7 @@
     <meta property="og:title" content="uniquemedia — unique copies of your videos and photos. In bulk" />
     <meta
       property="og:description"
-      content="Every file comes out as its own copy. Banner, frame, live preview, metadata change. Local and free, for macOS and Windows."
+      content="Every file comes out as its own copy. Banner, text, frame, live preview, metadata change. Local and free, for macOS and Windows."
     />
     <meta property="og:image" content="https://uniquemedia.asmlk.dev/assets/en/og.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -53,6 +53,7 @@
         </a>
         <nav aria-label="Sections">
           <a href="#effects">Banner and frame</a>
+          <a href="#text">Text</a>
           <a href="#check">The check</a>
           <a href="#meta">Metadata</a>
           <a class="keep" href="#download">First launch</a>
@@ -74,7 +75,7 @@
             <div class="rise d1">
               <p class="lead">
                 Add all your files at once. Each one comes out as its own copy that differs from the source in picture,
-                sound, speed and metadata. You can lay a banner on top and put the video in a frame.
+                sound, speed and metadata. You can lay a banner and text on top and put the video in a frame.
               </p>
               <div class="downloads">
                 <a class="btn disabled" id="mac" aria-disabled="true">
@@ -100,7 +101,7 @@
                   srcset="/assets/en/window-1200.webp 1200w, /assets/en/window-2000.webp 2000w"
                   sizes="(max-width: 1280px) 94vw, 1200px"
                   width="2000" height="1371" fetchpriority="high" decoding="async"
-                  alt="The uniquemedia window. On the left, a list of five files and the banner settings: appears after 4 seconds, pause video is on, and a warning that one file will be skipped because the banner does not fit. On the right, a preview of a video in a frame with a “Sale” banner, and a timeline with Background, Video and Banner tracks."
+                  alt="The uniquemedia window. On the left, a list of five files and the banner settings: appears after 4 seconds, pause video is on, and a warning that one file will be skipped because the banner does not fit. On the right, a preview of a video in a frame with the caption “New collection” and a “Sale” banner, whose corners can be pulled to resize it, and a timeline with Background, Video, Banner and Text tracks."
                 />
               </picture>
             </div>
@@ -125,7 +126,7 @@
           <div class="demo" id="demo">
             <div class="player">
               <video id="demo-video" muted loop playsinline preload="none" poster="/assets/en/result-poster.webp" width="432" height="768"
-                aria-label="A sample of a finished video: at first only a nature background shows, then the video fades in inside a frame; at second four a “Sale” banner slides in and the video under it freezes for three seconds.">
+                aria-label="A sample of a finished video: at first only a nature background shows, then the video fades in inside a frame; at second four a “Sale” banner slides in and the video under it freezes for three seconds; at second seven the video carries on and the caption “New collection” appears.">
                 <source src="/assets/en/result.mp4" type="video/mp4" />
               </video>
               <button class="play" id="demo-play" type="button" aria-pressed="false" data-play="Play" data-pause="Pause">
@@ -153,14 +154,14 @@
                 <button class="step on" type="button" data-at="4">
                   <time>0:04</time>
                   <h3>The banner slides in, the video freezes</h3>
-                  <p>A banner is your promo video on a green or blue background, or a transparent <span class="file">.webm</span>. You pick the second it appears at. With the pause on, the picture and sound under it stop.</p>
+                  <p>A banner is your promo video on a green or blue background, or a transparent <span class="file">.webm</span>. You pick the second it appears at. With the pause on, the picture and sound under it stop; without it, the banner simply plays over the video.</p>
                 </button>
               </li>
               <li>
                 <button class="step" type="button" data-at="7">
                   <time>0:07</time>
-                  <h3>The video carries on</h3>
-                  <p>From exactly where it stopped. Without the pause, the banner simply plays over it.</p>
+                  <h3>The video carries on, text appears</h3>
+                  <p>The video goes on from exactly where it stopped. The caption stays on screen for as long as you set.</p>
                 </button>
               </li>
             </ol>
@@ -178,6 +179,8 @@
                 </div>
                 <span class="tl-name">Banner</span>
                 <div class="tl-track"><i class="clip banner" style="left:40%;width:30%"></i></div>
+                <span class="tl-name">Text</span>
+                <div class="tl-track"><i class="clip text" style="left:70%;width:30%"></i></div>
                 <div class="tl-head"><i></i></div>
               </div>
               <ul class="tl-key">
@@ -189,16 +192,41 @@
 
           <div class="demo-foot">
             <div class="ui">
-              <img src="/assets/en/panel-banner.webp" width="670" height="556" loading="lazy" decoding="async"
-                alt="The Banner block in the app: the file promo-green.mp4, 3 seconds long, “Appears after” set to 4 s, banner volume at 100%, “Pause video during the banner” switched on, and the warning “1 file will be skipped: the banner does not fit.”" />
+              <img src="/assets/en/panel-banner.webp" width="670" height="648" loading="lazy" decoding="async"
+                alt="The Banner block in the app: the file promo-green.mp4, 3 seconds long, “Appears after” set to 4 s, banner size and volume at 100%, “Pause video during the banner” switched on, and the warning “1 file will be skipped: the banner does not fit.”" />
             </div>
             <ul class="ticks">
+              <li><b>Placed with the mouse.</b> Drag the banner right on the preview, pull a corner to resize it. It will be in the same place in the finished file.</li>
               <li><b>Two volumes.</b> One for the video, one for the banner.</li>
               <li><b>If it doesn’t fit, you know before you start.</b> When a video is too short for the banner, the app says so right in the list and skips only that file. The rest are made as usual.</li>
               <li><b>One banner for the whole batch.</b> Set it up once and it goes onto every video.</li>
             </ul>
           </div>
-          <p class="small">The video is scaled down for this page. The “Sale” banner is made up for the example; the photos come from the app’s own set of backgrounds.</p>
+          <p class="small">The video is scaled down for this page. The banner and the caption are made up for the example; the photos come from the app’s own set of backgrounds.</p>
+        </section>
+
+        <section id="text" aria-labelledby="h-text">
+          <div class="split flip">
+            <div class="ui pan">
+              <img src="/assets/en/text.webp" width="1400" height="941" loading="lazy" decoding="async"
+                alt="The Text block in the app: the caption “New collection”, ten fonts, each shown in its own face, a row of colours, the Outline backing, size at 100%, and the time from second 2 to 8. On the right, the preview: the same caption on the video, with a frame and corners to resize it by." />
+            </div>
+            <div>
+              <div class="sec-head">
+                <p class="lane">Text</p>
+                <h2 id="h-text">Text right on the video</h2>
+              </div>
+              <div class="prose">
+                <p>Type a caption, pick a font and a colour, and put it where you want with the mouse. In the finished file it looks just as it does in the preview.</p>
+              </div>
+              <ul class="ticks">
+                <li><b>For the whole video or for a while.</b> You set the second it appears and the second it goes. Up to ten captions in one video.</li>
+                <li><b>Ten fonts and any colour.</b> All of them have Cyrillic letters too. Emoji work as well.</li>
+                <li><b>Readable on any background.</b> Put an outline or a plate behind the letters.</li>
+                <li><b>Set up once.</b> The captions go onto every video in the batch.</li>
+              </ul>
+            </div>
+          </div>
         </section>
 
         <section aria-labelledby="h-preview">
@@ -206,13 +234,13 @@
             <p class="lane">Preview</p>
             <h2 id="h-preview">See the result before you run it</h2>
             <p>
-              The preview shows the first video in your list with the current settings: frame, banner, pause, first frame,
-              tilt. Under it is a timeline, like in a video editor. Play it or scrub through it to see what happens at any second.
+              The preview shows the first video in your list with the current settings: frame, banner, text, pause,
+              first frame, tilt. Under it is a timeline, like in a video editor. Play it or scrub through it to see what happens at any second.
             </p>
           </div>
           <div class="ui pan">
-            <img src="/assets/en/timeline.webp" width="2008" height="274" loading="lazy" decoding="async"
-              alt="The preview’s timeline: 0:05.4 of 0:15.0, with Background, Video and Banner tracks. On the Video track the paused stretch under the banner is hatched." />
+            <img src="/assets/en/timeline.webp" width="2008" height="312" loading="lazy" decoding="async"
+              alt="The preview’s timeline: 0:05.4 of 0:15.0, with Background, Video, Banner and Text tracks. On the Video track the paused stretch under the banner is hatched." />
           </div>
           <p class="small">Grain and the small speed changes aren’t shown in the preview. They appear in the finished file.</p>
         </section>
@@ -250,7 +278,7 @@
             <div>
               <dl class="changes">
                 <div><dt>Color</dt><dd>Contrast up to +6%, saturation up to +8%. Brightness and hue are left alone.</dd></div>
-                <div><dt>Picture</dt><dd>Zoomed in by 5–8% with the edges cropped, rotated by up to ±0.05°. Mirroring only if you turn it on: it flips text.</dd></div>
+                <div><dt>Picture</dt><dd>Zoomed in by 5–8% with the edges cropped, rotated by up to ±0.05°. Mirroring only if you turn it on: it also flips any text already in the video.</dd></div>
                 <div><dt>Grain</dt><dd>Light, and different in every copy.</dd></div>
                 <div><dt>Speed</dt><dd>The video is split into 3–5 parts, each playing at 0.95–1.05×. Voices don’t get higher or lower.</dd></div>
                 <div><dt>Sound</dt><dd>A light equalizer, up to ±2.5 dB. “Keep the original sound” turns it off.</dd></div>
