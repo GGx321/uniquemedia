@@ -140,6 +140,8 @@ export const enWindow = {
 
   frame: {
     label: "In a frame",
+    background: "Background",
+    backdrops: { nature: "Nature", firstFrame: "Blurred first frame", video: "Blurred video" },
     delay: "Video appears after",
     delayHint: "background only until then, sound plays",
     misfit: (n: number): string =>

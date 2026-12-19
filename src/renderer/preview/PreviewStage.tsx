@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { BannerPlacement } from "../../core/bannerPlace";
 import type { TimelineState } from "../../core/timeline";
+import { BlurBackdrop } from "./BlurBackdrop";
 import { CardHandles, type CardEdit } from "./CardHandles";
 import type { PreviewLook } from "./previewLook";
 import { TextCanvas, type SceneText } from "./TextCanvas";
@@ -136,6 +137,16 @@ function Layers({ scene, k }: { scene: Scene; k: number }) {
   return (
     <>
       {look.background && <img className="pv-bg" src={`./frame-backgrounds/${look.background}`} alt="" draggable={false} />}
+      {look.backdrop && (
+        <BlurBackdrop
+          blur={look.backdrop}
+          out={look.out}
+          mirror={look.mirror}
+          filter={look.filter}
+          main={scene.main}
+          mainUrl={scene.mainUrl}
+        />
+      )}
       <div
         className="pv-footage"
         style={{ left: px(place.x), top: px(place.y), width: px(place.w), height: px(place.h), opacity: state.mainOpacity }}

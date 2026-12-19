@@ -56,6 +56,7 @@ export const enHost = {
       uniquify: "Uniquify",
       trendAudio: "Trend sound",
       frame: "Frame",
+      frameBackdrop: "Frame background",
       distortion: "Distortion",
       firstFrame: "First frame",
       axis: "Distortion axis",

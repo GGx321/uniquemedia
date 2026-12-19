@@ -56,6 +56,7 @@ export const ruHost: typeof enHost = {
       uniquify: "Уникализация",
       trendAudio: "Звук тренда",
       frame: "Рамка",
+      frameBackdrop: "Фон рамки",
       distortion: "Искажение",
       firstFrame: "Первый кадр",
       axis: "Ось искажения",

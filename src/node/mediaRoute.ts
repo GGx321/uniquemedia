@@ -364,6 +364,12 @@ export function resolveFrameDelay(requested: unknown): number {
   return requested;
 }
 
+/** Whether a batch reads the background pack: frame mode over a nature picture.
+ *  The blurred backdrops are made of the footage and never open it. */
+export function needsFramePack(opts: Pick<StartOptions, "frame" | "frameBackdrop">): boolean {
+  return opts.frame === true && (opts.frameBackdrop ?? "nature") === "nature";
+}
+
 /**
  * Everything of a video batch that is the BATCH's and not a file's: the cover,
  * the banner, the background list and the numbers. Resolved once, before the
@@ -373,7 +379,7 @@ export function resolveFrameDelay(requested: unknown): number {
 export interface BatchShared {
   firstFrame: ResolvedFirstFrame;
   banner?: ResolvedBanner;
-  /** Present when frame mode is on. */
+  /** Present when frame mode is on over the nature pack; the blurred backdrops read no pack. */
   backgrounds?: string[];
   videoVolume?: number;
   frameDelaySec: number;
@@ -389,7 +395,7 @@ export async function resolveBatchShared(
   const frameDelaySec = resolveFrameDelay(opts.frameDelaySec);
   const firstFrame = await resolveFirstFrame(backends.photo, opts, signal);
   const banner = opts.banner ? await resolveBanner(opts.banner, (p) => backends.video.probe(p, signal), signal) : undefined;
-  const backgrounds = opts.frame
+  const backgrounds = needsFramePack(opts)
     ? await listFrameBackgrounds(framePackDir ?? DEFAULT_FRAME_PACK_DIR)
     : undefined;
   return {
@@ -436,6 +442,7 @@ export async function uniquifyRoute(
       coverPath: _coverPath,
       frame: _frame,
       frameDelaySec: _frameDelaySec,
+      frameBackdrop: _frameBackdrop,
       videoVolume: _videoVolume,
       banner: _banner,
       texts: _texts,
@@ -463,6 +470,7 @@ export async function uniquifyRoute(
     coverPath: _coverPath,
     frame,
     frameDelaySec: _frameDelaySec,
+    frameBackdrop = "nature",
     videoVolume: _videoVolume,
     banner: _banner,
     ...rest
@@ -479,11 +487,13 @@ export async function uniquifyRoute(
     firstFrame: resolved.firstFrame,
     ...(resolved.banner ? { banner: resolved.banner } : {}),
     ...(resolved.videoVolume !== undefined ? { videoVolume: resolved.videoVolume } : {}),
-    ...(frame && resolved.backgrounds
+    // A blurred backdrop needs no pack, so it lists none.
+    ...(frame && (resolved.backgrounds || frameBackdrop !== "nature")
       ? {
           frame: {
-            backgrounds: resolved.backgrounds,
+            backgrounds: resolved.backgrounds ?? [],
             ...(resolved.frameDelaySec > 0 ? { delaySec: resolved.frameDelaySec } : {}),
+            ...(frameBackdrop !== "nature" ? { backdrop: frameBackdrop } : {}),
           },
         }
       : {}),

@@ -857,6 +857,25 @@ input[type="range"]:active::-webkit-slider-thumb {
   }
 }
 
+/* ── the frame's background: the segmented control as a column ── */
+/* Three names too long to stand side by side in the panel, so the same pills
+   are stacked; the label sits level with the first of them. */
+.seg-stack {
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 14px;
+}
+.seg-stack .seg-btn {
+  text-align: left;
+  border-radius: 11px;
+}
+.frame-bg-row {
+  align-items: flex-start;
+}
+.frame-bg-row .adv-label {
+  padding-top: 7px;
+}
+
 /* ── «Искажение»: live preview of the tilt ── */
 /* A dark stage clipping a framed card that leans in perspective; the
    transform is set inline from the axis and strength. */

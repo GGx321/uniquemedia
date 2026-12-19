@@ -6,6 +6,7 @@ import { sourceToBt709 } from "./colour";
 import { placeText } from "./textPlace";
 import { FRAME_FADE_SEC, type Timeline } from "./timeline";
 import { boundaries, bannerInput, heldFrame, num, splitLabels, textInput } from "./graphCommon";
+import { backdropLine } from "./frameBackdrop";
 import { EXPORT_DIMS, type FirstFrame, type MediaInfo, type Recipe, type ResolvedBanner } from "./types";
 
 /** Spatial filter chain (everything except per-segment speed). Applied once to
@@ -252,7 +253,6 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
     // first-frame branch then works on the composed picture. The background
     // input follows the cover's, if there is one.
     const { w: W, h: H } = EXPORT_DIMS[recipe.exportFormat === "original" ? "reels" : recipe.exportFormat];
-    const bg = ff.mode === "photo" ? 2 : 1;
     // Fitted footage is smaller than its box on one axis; centre it in the box
     // on even coordinates (the overlay's own w/h are the scaled footage's).
     const scaleTo = fr.fit
@@ -266,16 +266,27 @@ export function videoComplex(recipe: Recipe, info: MediaInfo, fps: number, zscal
     // alpha at 0 before its start).
     const delayed =
       tl.revealSec > 0 ? `,format=yuva420p,fade=t=in:st=${num(tl.revealSec)}:d=${FRAME_FADE_SEC}:alpha=1` : "";
-    lines.push(
-      `${extend(cur, `fps=${fps},${scaleTo},setsar=1${delayed}`, "vcat", lines)}[vsm]`,
-      // The background is a JPEG (full-range BT.601); the video is BT.709
-      // limited range, and the overlay would read the JPEG's numbers as
-      // BT.709 and come out darker. It is scaled, converted and cached as ONE
-      // frame (`loop` replays it) so the still is not decoded and scaled again
-      // for every frame of the clip.
-      `[${bg}:v]scale=${W}:${H}:force_original_aspect_ratio=increase:in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,` +
-        `crop=${W}:${H},setsar=1,format=yuv420p,loop=loop=-1:size=1,setpts=N/(${fps}*TB),fps=${fps}[bg]`
-    );
+    const boxed = `${scaleTo},setsar=1${delayed}`;
+    if (fr.blur) {
+      // The footage is split once it is at the output rate: one branch is the
+      // box, the other the blurred canvas under it (see `frameBackdrop.ts`).
+      lines.push(
+        `${extend(cur, `fps=${fps},split=2`, "vcat", lines)}[vfg][vbd]`,
+        `[vfg]${boxed}[vsm]`,
+        backdropLine(fr.blur, { w: W, h: H }, fps, "vbd", "bg")
+      );
+    } else {
+      lines.push(
+        `${extend(cur, `fps=${fps},${boxed}`, "vcat", lines)}[vsm]`,
+        // The background is a JPEG (full-range BT.601); the video is BT.709
+        // limited range, and the overlay would read the JPEG's numbers as
+        // BT.709 and come out darker. It is scaled, converted and cached as ONE
+        // frame (`loop` replays it) so the still is not decoded and scaled again
+        // for every frame of the clip.
+        `[${ff.mode === "photo" ? 2 : 1}:v]scale=${W}:${H}:force_original_aspect_ratio=increase:in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,` +
+          `crop=${W}:${H},setsar=1,format=yuv420p,loop=loop=-1:size=1,setpts=N/(${fps}*TB),fps=${fps}[bg]`
+      );
+    }
     cur = { text: `[bg][vsm]overlay=${at}:shortest=1`, inline: false, rated: true };
   }
 

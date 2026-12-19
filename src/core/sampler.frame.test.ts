@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { sampleRecipe } from "./sampler";
+import { BACKDROP_SIGMA_MAX, BACKDROP_SIGMA_MIN } from "./frameBackdrop";
 import { EXPORT_DIMS, type ResolvedCopyOptions } from "./types";
 
 const PACK = ["/pack/a.jpg", "/pack/b.jpg", "/pack/c.jpg", "/pack/d.jpg"];
@@ -79,8 +80,8 @@ test("frame on: the background is one of the pack, and every one gets used", () 
   const used = new Set<string>();
   for (let seed = 0; seed < 200; seed++) {
     const f = sampleRecipe(on, seed, 1).frame!;
-    expect(PACK).toContain(f.background);
-    used.add(f.background);
+    expect(PACK).toContain(f.background ?? "");
+    used.add(f.background ?? "");
   }
   expect(used.size).toBe(PACK.length);
 });
@@ -127,4 +128,33 @@ test("frame on with a fixed export format keeps that format's crop", () => {
 
 test("frame on with an empty pack is refused rather than drawing from nothing", () => {
   expect(() => sampleRecipe({ ...base, frame: { backgrounds: [] } }, 1, 1)).toThrow(/backgrounds/);
+});
+
+// ── the blurred backdrops ───────────────────────────────────────────────────
+
+test("nature: a seed draws the frame it drew before there was a choice of backdrop", () => {
+  expect(sampleRecipe({ ...base, frame: { backgrounds: PACK, delaySec: 2 } }, 77, 1).frame).toEqual({
+    background: "/pack/a.jpg", w: 1002, h: 1780, x: 24, y: 88, fit: false, delaySec: 2,
+  });
+});
+
+test("a blurred backdrop reads no pack, keeps the box nature draws, and draws its blur in range", () => {
+  for (const backdrop of ["firstFrame", "video"] as const) {
+    const sigmas = new Set<number>();
+    for (let seed = 0; seed < 100; seed++) {
+      const nature = sampleRecipe(on, seed, 1);
+      const blurred = sampleRecipe({ ...base, frame: { backgrounds: [], backdrop } }, seed, 1);
+      const { background: _bg, ...box } = nature.frame!;
+      const { blur, ...rest } = blurred.frame!;
+      expect(rest).toEqual(box);
+      expect(blur?.source).toBe(backdrop);
+      const sigma = blur?.sigma ?? 0;
+      expect(sigma).toBeGreaterThanOrEqual(BACKDROP_SIGMA_MIN);
+      expect(sigma).toBeLessThanOrEqual(BACKDROP_SIGMA_MAX);
+      sigmas.add(sigma);
+      expect(blurred.video).toEqual(nature.video);
+      expect(blurred.segments).toEqual(nature.segments);
+    }
+    expect(sigmas.size).toBeGreaterThan(10);
+  }
 });

@@ -231,3 +231,16 @@ test("--distort-strength is read as a number, and defaults to 0.5", () => {
 test("--distort-axis refuses an axis it does not know, naming it", () => {
   expect(parseError(line("--distort", "--distort-axis", "diagonal"))).toContain("diagonal");
 });
+
+// ── --frame-bg ──────────────────────────────────────────────────────────────
+
+test("--frame-bg names what is under a framed copy; absent it is nature", () => {
+  expect(parseStartOptions(line("--frame", "on", "--frame-bg", "first-frame"), route).frameBackdrop).toBe("firstFrame");
+  expect(parseStartOptions(line("--frame", "on", "--frame-bg", "video"), route).frameBackdrop).toBe("video");
+  expect(parseStartOptions(line("--frame", "on"), route).frameBackdrop).toBe("nature");
+});
+
+test("--frame-bg with a value it does not know, or without the frame on, is refused", () => {
+  expect(() => parseStartOptions(line("--frame", "on", "--frame-bg", "sepia"), route)).toThrow(/--frame-bg/);
+  expect(() => parseStartOptions(line("--frame-bg", "video"), route)).toThrow(/--frame on/);
+});

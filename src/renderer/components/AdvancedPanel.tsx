@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { RangeField } from "./RangeField";
 import { EDGE_MODES, FIRST_FRAME_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../../core/types";
-import type { EdgeMode, FirstFrameMode, MediaKind, TiltAxis, WindowIdentityMode } from "../../core/types";
+import type { EdgeMode, FirstFrameMode, FrameBackdrop, MediaKind, TiltAxis, WindowIdentityMode } from "../../core/types";
 import type { CoverPick } from "../../../electron/ipc";
 import { m } from "../../i18n";
 import { basename } from "../util";
@@ -19,7 +19,7 @@ export interface AdvancedValue {
    *  was read from. Kept across mode changes: flicking to «Чёрный» to compare
    *  should not cost the user the file they picked. */
   cover: CoverPick | null;
-  /** «В рамке»: the video is shrunk onto a random nature background. Video only. */
+  /** «В рамке»: the video is shrunk onto a background (`frameBackdrop`). Video only. */
   frame: boolean;
   /** «Метка CapCut»: adds the vicut/CapCut export key a file edited in CapCut
    *  carries. Only meaningful for a video in `iphone` mode; off by default, and
@@ -28,6 +28,9 @@ export interface AdvancedValue {
   /** Seconds the frame shows the background alone before the footage fades in.
    *  Read only while `frame` is on; 0 means at once. */
   frameDelaySec: number;
+  /** What the frame sits on: a nature picture, or the footage itself blurred.
+   *  Read only while `frame` is on. */
+  frameBackdrop: FrameBackdrop;
   /** The footage's own loudness over the whole copy, 0..1. Video only. */
   videoVolume: number;
   /** «Искажение»: a slight perspective tilt of the picture. Video only. */

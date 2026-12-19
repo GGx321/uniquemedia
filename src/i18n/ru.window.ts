@@ -138,6 +138,8 @@ export const ruWindow: typeof enWindow = {
 
   frame: {
     label: "В рамке",
+    background: "Фон",
+    backdrops: { nature: "Природа", firstFrame: "Первый кадр в блюре", video: "Видео в блюре" },
     delay: "Видео появится через",
     delayHint: "до этого виден только фон, звук уже идёт",
     misfit: (n) =>

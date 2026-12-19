@@ -50,6 +50,7 @@ export const initialSettings: SettingsState = {
     cover: null,
     frame: false,
     frameDelaySec: 0,
+    frameBackdrop: "nature",
     videoVolume: 1,
     // The CapCut export mark is off by default; it is offered only for a video
     // in iPhone mode (see AdvancedPanel).
@@ -82,8 +83,8 @@ export function settingsToOptions(s: SettingsState): CopyOptions {
     // The path alone: the thumbnail is the panel's, and main reads the file.
     coverPath: s.advanced.cover?.path ?? null,
     frame: s.advanced.frame,
-    // The delay belongs to the frame: with the frame off it is not sent.
-    ...(s.advanced.frame ? { frameDelaySec: s.advanced.frameDelaySec } : {}),
+    // The delay and the background belong to the frame: with it off they are not sent.
+    ...(s.advanced.frame ? { frameDelaySec: s.advanced.frameDelaySec, frameBackdrop: s.advanced.frameBackdrop } : {}),
     videoVolume: s.advanced.videoVolume,
     banner: s.banner
       ? {
@@ -253,8 +254,10 @@ export function SettingsPanel({
             frame={adv.frame}
             delaySec={adv.frameDelaySec}
             misfits={plan.delayMisfits}
+            backdrop={adv.frameBackdrop}
             onFrame={(frame) => setAdv({ frame })}
             onDelay={(frameDelaySec) => setAdv({ frameDelaySec })}
+            onBackdrop={(frameBackdrop) => setAdv({ frameBackdrop })}
           />
         )}
         <UniquenessBlock

@@ -6,7 +6,7 @@ import {
   MIN_BANNER_SIZE,
 } from "../src/core/limits";
 import { pngSize } from "../src/node/textFiles";
-import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, IDENTITY_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../src/core/types";
+import { EDGE_MODES, EXPORT_FORMATS, FIRST_FRAME_MODES, FRAME_BACKDROPS, IDENTITY_MODES, TILT_AXES, WINDOW_IDENTITY_MODES } from "../src/core/types";
 import type { BannerOptions, MetaOptions, StartOptions, TextRequest } from "../src/core/types";
 import type { UniqueStartRequest } from "./ipc";
 
@@ -148,6 +148,7 @@ export function parseUniqueRequest(raw: unknown): Omit<UniqueStartRequest, "batc
   const firstFrame = get("firstFrame");
   const videoVolume = get("videoVolume");
   const frameDelaySec = get("frameDelaySec");
+  const frameBackdrop = get("frameBackdrop");
   const distortionAxis = get("distortionAxis");
   const distortionStrength = get("distortionStrength");
   const f = m().host.request.fields;
@@ -168,6 +169,7 @@ export function parseUniqueRequest(raw: unknown): Omit<UniqueStartRequest, "batc
     banner: parseBanner(get("banner")),
     coverPath: coverPath ?? null,
     ...(firstFrame !== undefined ? { firstFrame: oneOf(FIRST_FRAME_MODES, firstFrame, f.firstFrame) } : {}),
+    ...(frameBackdrop !== undefined ? { frameBackdrop: oneOf(FRAME_BACKDROPS, frameBackdrop, f.frameBackdrop) } : {}),
     ...(distortionAxis !== undefined ? { distortionAxis: oneOf(TILT_AXES, distortionAxis, f.axis) } : {}),
     ...(distortionStrength !== undefined ? { distortionStrength: numberIn(distortionStrength, f.distortionStrength, 0, 1) } : {}),
   };

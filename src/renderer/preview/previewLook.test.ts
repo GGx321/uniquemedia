@@ -74,7 +74,7 @@ describe("box", () => {
     const recipe = previewRecipe({ options: options({ frame: true }), backgrounds: ["a.jpg", "b.jpg"] }, portrait, 7);
     const look = buildLook(recipe, portrait);
     expect(look.place).toEqual({ x: recipe.frame!.x, y: recipe.frame!.y, w: recipe.frame!.w, h: recipe.frame!.h });
-    expect(look.background).toBe(recipe.frame!.background);
+    expect(look.background).toBe(recipe.frame!.background ?? "");
     expect(look.place.w).toBeLessThan(look.out.w);
   });
 
@@ -87,6 +87,14 @@ describe("box", () => {
     expect(look.place.x).toBeGreaterThanOrEqual(box.x - 1e-6);
     expect(look.place.x + look.place.w).toBeLessThanOrEqual(box.x + box.w + 1e-6);
     expect(look.place.y + look.place.h).toBeLessThanOrEqual(box.y + box.h + 1e-6);
+  });
+
+  test("a blurred backdrop needs no background and hands the look the recipe's blur", () => {
+    const recipe = previewRecipe({ options: options({ frame: true, frameBackdrop: "video" }), backgrounds: [] }, portrait, 7);
+    const look = buildLook(recipe, portrait);
+    expect(look.background).toBeNull();
+    expect(look.backdrop?.source).toBe("video");
+    expect(look.backdrop?.sigma).toBe(recipe.frame?.blur?.sigma ?? -1);
   });
 
   test("frame mode without a background says so", () => {

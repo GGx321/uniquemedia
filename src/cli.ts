@@ -10,7 +10,8 @@ async function main() {
     console.error("usage: uniquify <input.mp4|input.jpg> --count N [--strength 1.0] " +
       "[--format original|reels|feed|square] [--edges crop|fit|auto] [--out DIR] " +
       "[--target 45] [--seed 1] [--identity engine|iphone|clean] " +
-      "[--first-frame off|black|photo] [--cover <image>] [--frame on|off] [--capcut-mark]\n" +
+      "[--first-frame off|black|photo] [--cover <image>] [--frame on|off] [--frame-bg nature|first-frame|video]\n" +
+      "[--capcut-mark] " +
       "[--distort] [--distort-axis h|v|both] [--distort-strength 0..1]\n" +
       "  --capcut-mark (video, iphone identity only) adds a CapCut/vicut export mark; off by default.\n" +
       "  --format defaults to reels for video and original for photo, so a still keeps its framing.\n" +
@@ -26,6 +27,9 @@ async function main() {
       "  --frame on puts every video copy in a frame: scaled to 90-95% of the canvas (the\n" +
       "  --format size, 9:16 for original), kept off the edges, at a random offset, over a\n" +
       "  random nature background from the bundled pack. Off by default.\n" +
+      "  --frame-bg says what that frame sits on: nature (the default) is the pack's picture,\n" +
+      "  first-frame the copy's own first frame blurred and held, video its own footage blurred\n" +
+      "  and playing. Only with --frame on.\n" +
       "  --distort (video only) leans every copy in perspective, as if shot at a slight angle;\n" +
       "  --distort-axis h|v|both picks the axis (h by default), --distort-strength 0..1 sets how far\n" +
       "  (0.5 by default, 1 is a ~10% lean). The direction is drawn per copy. Off by default.\n" +

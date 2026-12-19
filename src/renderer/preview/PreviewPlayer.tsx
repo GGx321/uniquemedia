@@ -66,7 +66,9 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
 
   const mainClip = useClip(video ? source.path : null, "source", api.previewSource, api.previewCancel);
   const bannerClip = useClip(bannerWanted ? banner.path : null, "banner", api.previewBanner, api.previewCancel);
-  const backgrounds = useBackgrounds(video && options.frame, api);
+  // The blurred backdrops are made of the footage: no pack to list for them.
+  const nature = options.frame && (options.frameBackdrop ?? "nature") === "nature";
+  const backgrounds = useBackgrounds(video && nature, api);
   const [variant, setVariant] = useState(0);
   const [muted, setMuted] = useState(false);
   const mainRef = useRef<HTMLVideoElement | null>(null);
@@ -99,7 +101,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   const lookOptions = useMemo(() => options, [lookKey]);
   const look = useMemo((): { look: PreviewLook } | { error: string } | null => {
     if (!video || !info) return null;
-    if (lookOptions.frame && backgrounds === null) return null;
+    if (nature && backgrounds === null) return null;
     try {
       const recipe = previewRecipe({ options: lookOptions, backgrounds: backgrounds ?? [] }, info, SEED_BASE + variant * SEED_STEP);
       return { look: buildLook(recipe, info) };
@@ -107,7 +109,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
       return { error: e instanceof Error ? e.message : m().preview.buildFailed };
     }
     // The language is a dependency because the failure's fallback sentence is in it.
-  }, [video, info, lookOptions, backgrounds, variant, lang]);
+  }, [video, info, lookOptions, nature, backgrounds, variant, lang]);
 
   const bannerPlan = useMemo(() => {
     if (!bannerWanted || !banner || !look || !("look" in look)) return null;

@@ -5,6 +5,7 @@ import { round, clamp } from "./util";
 import { samplePhotoRecipe } from "./photo/sampler";
 import { captionsNeedSec, nominalOf, openEnds } from "./captionFit";
 import { REVEAL_MIN_SEC, timelineMisfit, type Timeline } from "./timeline";
+import { BACKDROP_SIGMA_MAX, BACKDROP_SIGMA_MIN } from "./frameBackdrop";
 import {
   EXPORT_DIMS,
   type ExportFormat,
@@ -96,9 +97,9 @@ function middleHalfOffset(rng: Rng, free: number): number {
 
 /**
  * Where the video sits in a frame: 90-95% of the canvas, at a random offset
- * from the middle half of the free space, over a background picked from the pack. The
- * canvas is the export format's size, and `original` has none, so it becomes
- * reels (9:16).
+ * from the middle half of the free space, over a background picked from the
+ * pack or over its own footage blurred. The canvas is the export format's
+ * size, and `original` has none, so it becomes reels (9:16).
  */
 export function drawFrame(
   opts: ResolvedCopyOptions,
@@ -106,8 +107,8 @@ export function drawFrame(
   seed: number
 ): FrameSpec | undefined {
   if (!opts.frame) return undefined;
-  const { backgrounds } = opts.frame;
-  if (backgrounds.length === 0) {
+  const { backgrounds, backdrop } = opts.frame;
+  if (!backdrop && backgrounds.length === 0) {
     throw new Error(m().engine.noBackgrounds);
   }
   const rng = makeRng((seed ^ FRAME_RNG_SALT) >>> 0);
@@ -118,10 +119,14 @@ export function drawFrame(
   const x = middleHalfOffset(rng, W - w);
   const y = middleHalfOffset(rng, H - h);
   const delaySec = opts.frame.delaySec ?? 0;
-  return {
-    background: pick(rng, backgrounds), w, h, x, y, fit: opts.exportFormat === "original",
-    ...(delaySec > 0 ? { delaySec } : {}),
-  };
+  const box = { w, h, x, y, fit: opts.exportFormat === "original", ...(delaySec > 0 ? { delaySec } : {}) };
+  // The blur is drawn where nature picks its picture, the frame stream's last
+  // draw: the box is the same in every mode, and nature's draws do not move.
+  if (backdrop) {
+    const sigma = round(BACKDROP_SIGMA_MIN + rng() * (BACKDROP_SIGMA_MAX - BACKDROP_SIGMA_MIN), 1);
+    return { ...box, blur: { source: backdrop, sigma } };
+  }
+  return { background: pick(rng, backgrounds), ...box };
 }
 
 /**

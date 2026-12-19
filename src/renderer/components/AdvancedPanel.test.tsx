@@ -15,6 +15,7 @@ const base: AdvancedValue = {
   cover: null,
   frame: false,
   frameDelaySec: 0,
+  frameBackdrop: "nature",
   videoVolume: 1,
   capcutMark: false,
   distortion: false,

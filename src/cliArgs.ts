@@ -6,7 +6,7 @@ import {
   resolveTiltAxis,
   type MediaRoute,
 } from "./node/mediaRoute";
-import type { FirstFrameMode, StartOptions } from "./core/types";
+import type { FirstFrameMode, FrameBackdrop, StartOptions } from "./core/types";
 
 /**
  * The CLI's argument reading, apart from the process so it can be exercised
@@ -55,7 +55,7 @@ function parseFirstFrame(argv: readonly string[]): { firstFrame: FirstFrameMode;
   return { firstFrame, coverPath: null };
 }
 
-/** `--frame on|off`: every video copy goes in a frame over a nature background. Off by default. */
+/** `--frame on|off`: every video copy goes in a frame (over what, `--frame-bg` says). Off by default. */
 function parseFrame(argv: readonly string[]): boolean {
   if (!flag(argv, "frame")) return false;
   const value = arg(argv, "frame");
@@ -64,9 +64,29 @@ function parseFrame(argv: readonly string[]): boolean {
   throw new Error(`--frame takes one of: on, off (got ${value === undefined ? "nothing" : value}).`);
 }
 
+/** `--frame-bg` spellings, kebab-case like the rest of the line. */
+const FRAME_BG: Record<string, FrameBackdrop> = { nature: "nature", "first-frame": "firstFrame", video: "video" };
+
+/**
+ * `--frame-bg nature|first-frame|video`: what a framed copy sits on. Nature by
+ * default. Without `--frame on` it would be a flag that does nothing, in
+ * silence, so it is refused, as `--cover` is without a photo first frame.
+ */
+function parseFrameBackdrop(argv: readonly string[], frame: boolean): FrameBackdrop {
+  if (!flag(argv, "frame-bg")) return "nature";
+  const value = arg(argv, "frame-bg");
+  const backdrop = value !== undefined && Object.hasOwn(FRAME_BG, value) ? FRAME_BG[value] : undefined;
+  if (backdrop === undefined) {
+    throw new Error(`--frame-bg takes one of: ${Object.keys(FRAME_BG).join(", ")} (got ${value ?? "nothing"}).`);
+  }
+  if (!frame) throw new Error("--frame-bg only applies with --frame on.");
+  return backdrop;
+}
+
 /** The options a batch starts with, as the command line states them. The route
  *  is needed for one of them: the export format defaults differently per medium. */
 export function parseStartOptions(argv: readonly string[], route: MediaRoute): StartOptions {
+  const frame = parseFrame(argv);
   return {
     strength: Number(arg(argv, "strength", "1.0")),
     exportFormat: resolveExportFormat(arg(argv, "format"), route),
@@ -80,7 +100,8 @@ export function parseStartOptions(argv: readonly string[], route: MediaRoute): S
     identity: resolveIdentityMode(arg(argv, "identity"), flag(argv, "no-spoof") ? "engine" : "iphone"),
     edgeMode: resolveEdgeMode(arg(argv, "edges"), "auto"),
     ...parseFirstFrame(argv),
-    frame: parseFrame(argv),
+    frame,
+    frameBackdrop: parseFrameBackdrop(argv, frame),
     capcutMark: flag(argv, "capcut-mark"),
     distortion: flag(argv, "distort"),
     distortionAxis: resolveTiltAxis(arg(argv, "distort-axis"), "h"),

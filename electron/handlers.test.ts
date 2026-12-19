@@ -412,6 +412,23 @@ test("a framed batch with no pack reports the folder instead of rendering", asyn
   expect(JSON.stringify(error?.payload)).toContain(missing);
 });
 
+test("a batch over a blurred backdrop never asks for the pack, and its copies get the blur", async () => {
+  const asked: string[] = [];
+  const lazy = async (): Promise<string | undefined> => (asked.push("pack"), join(dir, "no-such-pack"));
+  const clip = join(dir, "blur-in.mp4");
+  makeTestClip(clip);
+  const video = new RecipeRecorder(videoInfo, () => frameOfDistance(5));
+  const sent = await runRequest(
+    { inputs: [clip], opts: { ...startOpts, frame: true, frameBackdrop: "video" }, copies: 1, outDir: join(dir, "blur-out") },
+    video,
+    { framePackDir: lazy }
+  );
+  expect(asked).toEqual([]);
+  expect(sent.some((s) => s.channel === CH.evtError)).toBe(false);
+  expect(video.recipes.length).toBeGreaterThan(0);
+  for (const recipe of video.recipes) expect(JSON.stringify(recipe)).toContain('"blur":{"source":"video"');
+});
+
 // ── the poster frame behind the distortion preview ─────────────────────────
 
 test("a video's poster frame is the thumbnail its own backend extracts", async () => {
@@ -563,6 +580,7 @@ test.each([
   ["a target distance that is not a number", (b: Req) => ({ ...b, opts: { ...b.opts, targetDistance: Number.NaN } }), /distance/i],
   ["a volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, videoVolume: 1.5 } }), /video volume/i],
   ["a frame delay of minus one", (b: Req) => ({ ...b, opts: { ...b.opts, frameDelaySec: -1 } }), /delay/i],
+  ["a frame background it does not know", (b: Req) => ({ ...b, opts: { ...b.opts, frame: true, frameBackdrop: "sepia" } }), /background/i],
   ["a banner time below zero", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: -2, volume: 1, pauseVideo: false } } }), /banner|start/i],
   ["a banner volume above 100%", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 3, pauseVideo: false } } }), /banner volume/i],
   ["a banner pause flag that is text", (b: Req) => ({ ...b, opts: { ...b.opts, banner: { path: "/x.webm", atSec: 0, volume: 1, pauseVideo: "yes" } } }), /pause/i],

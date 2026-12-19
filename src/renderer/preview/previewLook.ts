@@ -6,6 +6,7 @@ import {
   EXPORT_DIMS,
   type CopyOptions,
   type ExportFormat,
+  type FrameBlur,
   type MediaInfo,
   type Recipe,
   type ResolvedCopyOptions,
@@ -19,7 +20,7 @@ import { evalCorner, homographyOf, matrix3d, type Homography } from "./homograph
  *
  * Shown: contrast, saturation, the zoom-crop, rotation, the tilt (the true
  * homography of ffmpeg's `perspective` corners), the mirror, the export
- * format's crop and frame mode's box and background.
+ * format's crop and frame mode's box and background, blurred footage included.
  * Not shown, on purpose: noise, lens correction, the tiny `perspective` op
  * and the +-5% speed changes. They are invisible at a glance and the
  * preview plays at speed 1.
@@ -39,6 +40,8 @@ export interface PreviewLook {
   out: Size;
   /** The file name of the frame-mode background, or null. */
   background: string | null;
+  /** Frame mode over the footage itself, blurred, or null. */
+  backdrop: FrameBlur | null;
   /** Where the footage's canvas lands in the output frame. */
   place: Rect;
   /** The footage canvas in its own pixels, scaled by `scale` onto `place`. */
@@ -65,11 +68,12 @@ export interface PreviewOptionsInput {
 /** The settings the sampler takes: nothing resolved from files, no banner and
  *  no first frame, because the player lays those over the footage itself. */
 function resolveOptions(options: CopyOptions, backgrounds: string[]): ResolvedCopyOptions {
-  const { firstFrame: _f, coverPath: _c, frame, frameDelaySec, banner: _b, ...rest } = options;
+  const { firstFrame: _f, coverPath: _c, frame, frameDelaySec, frameBackdrop = "nature", banner: _b, ...rest } = options;
+  const backdrop = frameBackdrop !== "nature" ? { backdrop: frameBackdrop } : {};
   return {
     ...rest,
     firstFrame: { mode: "off" },
-    ...(frame ? { frame: { backgrounds, delaySec: frameDelaySec ?? 0 } } : {}),
+    ...(frame ? { frame: { backgrounds, delaySec: frameDelaySec ?? 0, ...backdrop } } : {}),
   };
 }
 
@@ -149,6 +153,7 @@ export function buildLook(recipe: Recipe, info: MediaInfo): PreviewLook {
   return {
     out,
     background: fr?.background ?? null,
+    backdrop: fr?.blur ?? null,
     place,
     canvas,
     scale,

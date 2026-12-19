@@ -146,6 +146,16 @@ export const TILT_AXES = ["h", "v", "both"] as const;
 
 export type TiltAxis = (typeof TILT_AXES)[number];
 
+/**
+ * What frame mode lays under the footage: `nature`, a picture drawn from the
+ * bundled pack; `firstFrame`, the copy's own first frame, blurred and held;
+ * `video`, the copy's own footage, blurred and playing. Same list-first shape
+ * as EXPORT_FORMATS, so a host can validate the choice against the real set.
+ */
+export const FRAME_BACKDROPS = ["nature", "firstFrame", "video"] as const;
+
+export type FrameBackdrop = (typeof FRAME_BACKDROPS)[number];
+
 /** What the pipeline itself needs, regardless of media type. */
 export interface UniquifyOptions {
   targetDistance: number; // Hamming distance (0..256) the copy must exceed
@@ -247,7 +257,7 @@ export interface CopyOptions extends PhotoCopyOptions {
    * cover field can legitimately be empty until the mode asks for it.
    */
   coverPath: string | null;
-  /** Put each copy in a frame over a nature background. */
+  /** Put each copy in a frame over a background (`frameBackdrop`). */
   frame: boolean;
   /** Frame mode only: seconds of the footage's own time during which only the
    *  background is seen. The footage and its sound run from the start of the
@@ -255,6 +265,8 @@ export interface CopyOptions extends PhotoCopyOptions {
    *  has got to; the copy is no longer for it. Absent means 0: no delay and
    *  no fade. */
   frameDelaySec?: number;
+  /** Frame mode only: what is under the footage. Absent means `nature`. */
+  frameBackdrop?: FrameBackdrop;
   /** Video only: the footage's own loudness over the whole copy, 0..1.
    *  Absent means 1. The banner's sound is not affected by it. */
   videoVolume?: number;
@@ -297,7 +309,7 @@ export type ResolvedFirstFrame =
  * file read cannot reach it by mistake.
  */
 export interface ResolvedCopyOptions
-  extends Omit<CopyOptions, "firstFrame" | "coverPath" | "frame" | "frameDelaySec" | "banner"> {
+  extends Omit<CopyOptions, "firstFrame" | "coverPath" | "frame" | "frameDelaySec" | "frameBackdrop" | "banner"> {
   firstFrame: ResolvedFirstFrame;
   banner?: ResolvedBanner;
   /** Present when the copies go "in a frame": the pack the sampler draws each
@@ -307,18 +319,33 @@ export interface ResolvedCopyOptions
 
 /** The background images frame mode draws from, listed where the files are. */
 export interface ResolvedFrame {
+  /** Listed for `nature` only; the blurred backdrops read no pack and leave it empty. */
   backgrounds: string[];
   /** See `CopyOptions.frameDelaySec`; absent means 0. */
   delaySec?: number;
+  /** Absent means `nature`: a background from `backgrounds`. */
+  backdrop?: Exclude<FrameBackdrop, "nature">;
+}
+
+/** The copy's own footage under the frame, blurred. `sigma` is the Gaussian's
+ *  spread in OUTPUT pixels at the full canvas size, however the graph gets
+ *  there; the preview's CSS blur takes it in the same units. */
+export interface FrameBlur {
+  source: Exclude<FrameBackdrop, "nature">;
+  sigma: number;
 }
 
 /**
  * Where the finished video sits in frame mode: scaled to `w`x`h` and placed at
- * `x`,`y` on the canvas (the export format's size), over `background`. All four
- * numbers are even, and `x + w`/`y + h` never pass the canvas.
+ * `x`,`y` on the canvas (the export format's size), over `background` or over
+ * its own footage blurred (`blur`), never both. All four numbers are even, and
+ * `x + w`/`y + h` never pass the canvas.
  */
-export interface FrameSpec {
-  background: string;
+export type FrameSpec = FrameBox &
+  ({ background: string; blur?: never } | { blur: FrameBlur; background?: never });
+
+/** The part of a FrameSpec that is the same whatever lies under the footage. */
+export interface FrameBox {
   w: number;
   h: number;
   x: number;
@@ -343,9 +370,10 @@ export type StartOptions = PhotoCopyOptions & {
   keepTrendAudio?: boolean;
   firstFrame?: FirstFrameMode;
   coverPath?: string | null;
-  /** Video only: put each copy in a frame over a nature background. */
+  /** Video only: put each copy in a frame over a background (`frameBackdrop`). */
   frame?: boolean;
   frameDelaySec?: number;
+  frameBackdrop?: FrameBackdrop;
   videoVolume?: number;
   banner?: BannerOptions | null;
   texts?: TextLayer[];

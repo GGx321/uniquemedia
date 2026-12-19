@@ -134,10 +134,11 @@ export function buildArgs(recipe: Recipe, info: MediaInfo, zscale = true, encode
   // The cover is the graph's second input, named here so the executor's
   // `-i <source>` is followed by `-i <cover>` and `[1:v]` means the still.
   // Frame mode's background is the next input after it, a single frame the
-  // graph loops itself.
+  // graph loops itself; a blurred backdrop is made of the footage and has none.
+  const background = recipe.frame?.background;
   const inputs = [
     ...(recipe.firstFrame.mode === "photo" ? ["-i", recipe.firstFrame.path] : []),
-    ...(recipe.frame ? ["-i", recipe.frame.background] : []),
+    ...(background !== undefined ? ["-i", background] : []),
     ...bannerInputArgs(recipe),
     ...textInputArgs(recipe),
   ];

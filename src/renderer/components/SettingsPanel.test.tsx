@@ -30,6 +30,7 @@ const state: SettingsState = {
     cover: null,
     frame: true,
     frameDelaySec: 2.5,
+    frameBackdrop: "video",
     videoVolume: 0.4,
     capcutMark: false,
     distortion: false,
@@ -95,6 +96,7 @@ test("settingsToOptions maps every CopyOptions field", () => {
     coverPath: null,
     frame: true,
     frameDelaySec: 2.5,
+    frameBackdrop: "video",
     videoVolume: 0.4,
     banner: null,
     capcutMark: false,
@@ -104,7 +106,7 @@ test("settingsToOptions maps every CopyOptions field", () => {
   });
 });
 
-test("the banner goes out as its path and its three choices, and the delay only with the frame on", () => {
+test("the banner goes out as its path and its three choices, and the delay and the background only with the frame on", () => {
   const banner = {
     path: "/b/promo.webm", durationSec: 5, width: 1080, height: 1920, hasAudio: true, box: { x: 0, y: 0, w: 1, h: 1 },
     atSec: 3.5, volume: 0.6, pauseVideo: true, size: 1, at: null,
@@ -112,6 +114,7 @@ test("the banner goes out as its path and its three choices, and the delay only 
   const opts = settingsToOptions({ ...state, banner, advanced: { ...state.advanced, frame: false } });
   expect(opts.banner).toEqual({ path: "/b/promo.webm", atSec: 3.5, volume: 0.6, pauseVideo: true });
   expect("frameDelaySec" in opts).toBe(false);
+  expect("frameBackdrop" in opts).toBe(false);
 });
 
 test("a moved banner sends its size and place; a banner swapped for another keeps them", () => {

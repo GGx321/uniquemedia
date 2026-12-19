@@ -39,9 +39,10 @@ export function heldFrame(startSec: number, tl: Timeline, fps: number): number {
 /** A time or a count without float dust: 0.1 + 0.2 must read 0.3 in a filter. */
 export const num = (x: number): string => String(Number(x.toFixed(4)));
 
-/** The input index of the banner: after the source, the cover and the background. */
+/** The input index of the banner: after the source, the cover and the
+ *  background (a blurred backdrop is made of the footage and takes none). */
 export const bannerInput = (recipe: Recipe): number =>
-  1 + (recipe.firstFrame.mode === "photo" ? 1 : 0) + (recipe.frame ? 1 : 0);
+  1 + (recipe.firstFrame.mode === "photo" ? 1 : 0) + (recipe.frame?.background !== undefined ? 1 : 0);
 
 /** The input index of the `k`-th caption: after the banner (which only takes
  *  one when there is one), in the order the captions are given. */

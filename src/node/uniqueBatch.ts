@@ -4,7 +4,7 @@ import { footageSec, nominalTimeline, timelineMisfit } from "../core/timeline";
 import { assertDurationAllowed } from "../core/util";
 import { createOutputNamer } from "./outputNames";
 import { runPool } from "./pool";
-import { resolveBatchShared, routeForInput, uniquifyRoute, type BatchShared, type Backends, type MediaRoute } from "./mediaRoute";
+import { needsFramePack, resolveBatchShared, routeForInput, uniquifyRoute, type BatchShared, type Backends, type MediaRoute } from "./mediaRoute";
 import type { MediaInfo, MediaKind, StartOptions, TextLayer, VerifyResult } from "../core/types";
 
 export interface BatchCopyDone {
@@ -92,7 +92,7 @@ export async function uniquifyBatch(
   const hasVideo = entries.some((e) => "route" in e && e.route.kind === "video");
   let shared: BatchShared | undefined;
   if (hasVideo && !aborted()) {
-    const dir = opts.frame
+    const dir = needsFramePack(opts)
       ? typeof config.framePackDir === "function"
         ? await config.framePackDir()
         : config.framePackDir
